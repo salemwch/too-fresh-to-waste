@@ -121,6 +121,7 @@ describe('Order creation: idempotency and stock - against a real MongoDB replica
       establishmentId,
       title: 'Surprise bag',
       status: OfferStatus.ACTIVE,
+      isActive: true,
       totalQuantity: total,
       reservedQuantity: 0,
       soldQuantity: 0,

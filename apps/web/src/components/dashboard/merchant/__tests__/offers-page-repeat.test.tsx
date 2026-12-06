@@ -7,6 +7,7 @@ import en from '@/messages/en.json';
 
 import { MerchantOffersView } from '../offers-page';
 
+import { myEstablishment } from '@/test-support/my-establishment-fixtures';
 import type { OfferShortcut } from '@/types/dashboard';
 
 /**
@@ -41,7 +42,9 @@ const mockDashboard = (
   }
 ).dashboardService;
 
-jest.mock('../surprise-bag-panel', () => ({ SurpriseBagPanel: () => null }));
+jest.mock('../one-off-offer-panel', () => ({ OneOffOfferPanel: () => null }));
+// Under test in daily-bags/__tests__/bag-listings-section.test.tsx.
+jest.mock('../daily-bags/bag-listings-section', () => ({ BagListingsSection: () => null }));
 jest.mock('@/components/dashboard/organization/location-switcher', () => ({
   LocationSwitcher: () => null,
 }));
@@ -99,7 +102,7 @@ beforeEach(() => {
     },
   });
   mockDashboard.getMyEstablishment.mockResolvedValue({
-    data: { data: [{ _id: 'est-1', status: 'active', subscriptionStatus: 'paid' }] },
+    data: { data: [myEstablishment({ _id: 'est-1', subscriptionStatus: 'paid' })] },
   });
 });
 

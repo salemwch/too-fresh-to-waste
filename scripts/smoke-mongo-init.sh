@@ -78,7 +78,7 @@ for i in $(seq 1 "$RUNS"); do
   # and the app account the init script creates must exist
   users="$(docker exec mongoinit-smoke-mongodb mongosh \
       "mongodb://${MONGO_ROOT_USERNAME}:${MONGO_ROOT_PASSWORD}@localhost:27017/admin?directConnection=true" \
-      --quiet --eval 'print(db.getSiblingDB("foodwaste").getUsers().users.map(u=>u.user).join(","))' 2>/dev/null | tail -1)"
+      --quiet --eval 'print(db.getSiblingDB(process.env.MONGO_INITDB_DATABASE).getUsers().users.map(u=>u.user).join(","))' 2>/dev/null | tail -1)"
   if [ "$users" != "$MONGO_APP_USERNAME" ]; then
     printf 'FAIL (expected app user %s, got "%s")\n' "$MONGO_APP_USERNAME" "$users"
     failures=$((failures + 1))

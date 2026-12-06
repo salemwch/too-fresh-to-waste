@@ -1,4 +1,4 @@
-import { formatCount, MISSING_COUNT, seasonProgressPercent } from '../format';
+import { formatCount, MISSING_VALUE, seasonProgressPercent } from '../format';
 
 /**
  * `cycle.seasonBagTarget.toLocaleString()` threw "Cannot read properties of
@@ -25,14 +25,14 @@ describe('formatCount', () => {
     // A season that has genuinely saved nothing is not the same as a season
     // whose progress we failed to read.
     expect(formatCount(LOCALE, 0)).toBe('0');
-    expect(formatCount(LOCALE, 0)).not.toBe(MISSING_COUNT);
+    expect(formatCount(LOCALE, 0)).not.toBe(MISSING_VALUE);
   });
 
   it.each([
     ['undefined', undefined],
     ['null', null],
   ])('renders a dash for %s rather than throwing', (_label, value) => {
-    expect(formatCount(LOCALE, value)).toBe(MISSING_COUNT);
+    expect(formatCount(LOCALE, value)).toBe(MISSING_VALUE);
   });
 
   it.each([
@@ -41,7 +41,7 @@ describe('formatCount', () => {
     ['-Infinity', -Infinity],
   ])('renders a dash for %s', (_label, value) => {
     // Intl renders these as "NaN" and "∞", which mean nothing to an admin.
-    expect(formatCount(LOCALE, value)).toBe(MISSING_COUNT);
+    expect(formatCount(LOCALE, value)).toBe(MISSING_VALUE);
   });
 
   it('follows the locale', () => {
@@ -105,6 +105,6 @@ describe('seasonProgressPercent', () => {
     // A cycle with neither counter: the exact shape behind the Sentry report.
     expect(() => seasonProgressPercent(undefined, undefined)).not.toThrow();
     expect(seasonProgressPercent(undefined, undefined)).toBeNull();
-    expect(formatCount(LOCALE, undefined)).toBe(MISSING_COUNT);
+    expect(formatCount(LOCALE, undefined)).toBe(MISSING_VALUE);
   });
 });

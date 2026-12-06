@@ -2,15 +2,8 @@
 
 import { useId, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import {
-  Button,
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  Input,
-  Label,
-} from '@foodwaste/ui';
+import { Button, Input, Label } from '@foodwaste/ui';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
   CycleStatus,
   DEFAULT_SEASON_DISCOUNT_PERCENT,

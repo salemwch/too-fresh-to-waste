@@ -133,15 +133,29 @@ describe('the admin restart', () => {
     await waitFor(() => expect(mockGet.mock.calls.length).toBeGreaterThan(loads));
   });
 
-  it('another failure: says the restart failed and keeps the dialog for a retry', async () => {
+  it("another failure: the server's reason, and the dialog kept for a retry", async () => {
     poolAnswers(3);
     mockPost.mockRejectedValue(refused(500, 'INTERNAL_ERROR'));
     renderPage();
 
     await confirmRestart();
 
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Refused', expect.anything()));
+    expect(screen.getByText(t.reset.confirmTitle)).toBeInTheDocument();
+  });
+
+  it('no answer at all: says the restart failed, with no reference', async () => {
+    poolAnswers(3);
+    mockPost.mockRejectedValue(new Error('Network Error'));
+    renderPage();
+
+    await confirmRestart();
+
     await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith(t.reset.failed, expect.anything()),
+      expect(toast.error).toHaveBeenCalledWith(
+        t.reset.failed,
+        expect.objectContaining({ description: undefined }),
+      ),
     );
     expect(screen.getByText(t.reset.confirmTitle)).toBeInTheDocument();
   });

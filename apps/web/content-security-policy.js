@@ -27,6 +27,24 @@ const GSI_CLIENT = 'https://accounts.google.com/gsi/client';
 const GSI_STYLE = 'https://accounts.google.com/gsi/style';
 const GSI_FRAMES = 'https://accounts.google.com/gsi/';
 
+// Browser alerts (Firebase Cloud Messaging, src/lib/browser-alerts.ts). The
+// worker public/firebase-messaging-sw.js imports Firebase's compat scripts from
+// this exact versioned path (the pattern in
+// https://firebase.google.com/docs/cloud-messaging/web/receive-messages); a
+// worker's script is governed by the CSP of its own response, which is this
+// one. Same version as the web app's firebase dependency, held together by
+// src/__tests__/browser-alerts-worker.test.ts.
+const FIREBASE_SDK_CDN = 'https://www.gstatic.com/firebasejs/13.4.0/';
+// The hosts the messaging SDK calls to register the browser: Firebase
+// Installations (its FID and auth token) and FCM registrations. Firebase's
+// CSP notes (https://firebase.google.com/docs/web/environments-js-sdk) list no
+// host for messaging; these are the endpoints in the SDK 13.4.0 itself
+// (@firebase/installations INSTALLATIONS_API_URL, @firebase/messaging ENDPOINT).
+const FIREBASE_MESSAGING_HOSTS = [
+  'https://firebaseinstallations.googleapis.com',
+  'https://fcmregistrations.googleapis.com',
+];
+
 /**
  * @param {{ isDev: boolean, apiOrigin: string, wsOrigin: string }} options
  * @returns {string}
@@ -45,7 +63,7 @@ function buildContentSecurityPolicy({ isDev, apiOrigin, wsOrigin }) {
     // is Sign In With Google on /login and /merchant-signup, with exactly the
     // paths Google lists
     // (https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid#content_security_policy).
-    `script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com https://www.google-analytics.com https://va.vercel-scripts.com https://maps.googleapis.com https://maps.gstatic.com ${GSI_CLIENT}`,
+    `script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com https://www.google-analytics.com https://va.vercel-scripts.com https://maps.googleapis.com https://maps.gstatic.com ${GSI_CLIENT} ${FIREBASE_SDK_CDN}`,
     `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com ${GSI_STYLE}`,
     // Map tiles are images from several Google hosts; marker and control
     // sprites come from gstatic. The backend origin serves uploaded images.
@@ -60,6 +78,7 @@ function buildContentSecurityPolicy({ isDev, apiOrigin, wsOrigin }) {
     [
       "connect-src 'self' https://www.google-analytics.com https://region1.google-analytics.com https://vitals.vercel-insights.com https://maps.googleapis.com",
       GSI_FRAMES,
+      ...FIREBASE_MESSAGING_HOSTS,
       ...backend,
     ].join(' '),
     // The Google button renders in an iframe from accounts.google.com.
@@ -73,4 +92,4 @@ function buildContentSecurityPolicy({ isDev, apiOrigin, wsOrigin }) {
   ].join('; ');
 }
 
-module.exports = { buildContentSecurityPolicy };
+module.exports = { buildContentSecurityPolicy, FIREBASE_SDK_CDN };

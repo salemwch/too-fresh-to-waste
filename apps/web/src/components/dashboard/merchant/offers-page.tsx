@@ -21,11 +21,14 @@ import {
 import { useTranslations } from 'next-intl';
 import { cn } from '@foodwaste/ui';
 import { Button } from '@/components/ui/button';
+import { OfferStatus } from '@foodwaste/shared';
 import { OfferCard } from './offer-card';
-import { SurpriseBagPanel } from './surprise-bag-panel';
+import { MERCHANT_OFFER_STATUS, MERCHANT_OFFER_STATUS_TABS } from './offer-status';
+import { OneOffOfferPanel } from './one-off-offer-panel';
 import {
   useMerchantOffersFiltered,
-  useOfferStatusCount,
+  useOfferStatusCounts,
+  useOfferPause,
   useMyEstablishment,
   useUpdateOfferStatus,
   useDeleteOffer,
@@ -41,11 +44,31 @@ import {
   type ReactivatableOffer,
 } from '@/components/dashboard/merchant/reactivate-modal';
 import { UsualOffersRow } from '@/components/dashboard/merchant/usual-offers-row';
+import { BagListingsSection } from '@/components/dashboard/merchant/daily-bags/bag-listings-section';
 import type { MerchantOffer, OfferShortcut } from '@/types/dashboard';
 import type { MerchantOfferFilters } from '@/services/dashboard.service';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
-import { serverMessage } from '@/lib/server-message';
+import { useFailureCopy } from '@/lib/use-failure-copy';
+import { FailureReference } from '@/components/failure-reference';
 import { actionErrorToast } from '@/lib/action-error-toast';
+import { shopStatusBlock, type ShopPublishBlock, type ShopStatusBlock } from './shop-publish-block';
+
+/** The banner (title, message) of each shop status that cannot publish. */
+const STATUS_BANNER = {
+  pending: ['merchantOffers.approvalTitle', 'merchantOffers.approvalMessage'],
+  suspended: ['merchantOffers.suspendedTitle', 'merchantOffers.suspendedMessage'],
+  rejected: ['merchantOffers.rejectedTitle', 'merchantOffers.rejectedMessage'],
+  inactive: ['merchantOffers.inactiveTitle', 'merchantOffers.inactiveMessage'],
+} as const satisfies Record<ShopStatusBlock, readonly [string, string]>;
+
+/** Why the shortcuts cannot put an offer back on sale, for each block. */
+const SHORTCUTS_BLOCKED = {
+  subscriptionSuspended: 'merchantOffers.blockedSuspended',
+  pending: 'merchantOffers.blockedApproval',
+  suspended: 'merchantOffers.blockedShopSuspended',
+  rejected: 'merchantOffers.blockedRejected',
+  inactive: 'merchantOffers.blockedInactive',
+} as const satisfies Record<ShopPublishBlock, string>;
 
 /**
  * The Repeat yesterday dialog opens only on a click, so it is not in the
@@ -65,17 +88,13 @@ const PAGE_SIZE = 10;
 /** One toast for a failed offer action, taken down by the next action that goes through. */
 const actionError = actionErrorToast('merchant-offer-action-error');
 
-const TAB_KEYS = ['all', 'active', 'draft', 'sold_out', 'expired', 'cancelled'] as const;
-type TabKey = (typeof TAB_KEYS)[number];
-
-const TAB_I18N_MAP: Record<TabKey, string> = {
-  all: 'tabAll',
-  active: 'tabActive',
-  draft: 'tabDraft',
-  sold_out: 'tabSoldOut',
-  expired: 'tabExpired',
-  cancelled: 'tabCancelled',
-};
+/**
+ * All, then one tab per offer status (`MERCHANT_OFFER_STATUS`, a `Record` over
+ * the shared enum), so no status is left without a tab: a paused offer used
+ * to show under All only.
+ */
+type TabKey = 'all' | OfferStatus;
+const TAB_KEYS: readonly TabKey[] = Object.freeze(['all', ...MERCHANT_OFFER_STATUS_TABS]);
 
 const TYPE_FILTER_KEYS = [
   { value: '', i18nKey: 'allTypes' },
@@ -191,6 +210,7 @@ function EmptyOffers({
 
 export function MerchantOffersView() {
   const t = useTranslations('dashboard');
+  const failureCopy = useFailureCopy();
   const tCommon = useTranslations('common');
 
   // ── UI state ────────────────────────────────────────────────────────────────
@@ -216,21 +236,12 @@ export function MerchantOffersView() {
   const [editTarget, setEditTarget] = useState<MerchantOffer | null>(null);
 
   // ── Status counts (lightweight — limit=1, reads meta.total) ────────────────
-  const activeCount = useOfferStatusCount('active').data ?? 0;
-  const draftCount = useOfferStatusCount('draft').data ?? 0;
-  const soldOutCount = useOfferStatusCount('sold_out').data ?? 0;
-  const expiredCount = useOfferStatusCount('expired').data ?? 0;
-  const cancelledCount = useOfferStatusCount('cancelled').data ?? 0;
-  const totalCount = activeCount + draftCount + soldOutCount + expiredCount + cancelledCount;
-
-  const TAB_COUNTS: Record<TabKey, number> = {
-    all: totalCount,
-    active: activeCount,
-    draft: draftCount,
-    sold_out: soldOutCount,
-    expired: expiredCount,
-    cancelled: cancelledCount,
-  };
+  const statusCounts = useOfferStatusCounts();
+  // All is every status, paused and suspended offers among them.
+  const totalCount = MERCHANT_OFFER_STATUS_TABS.reduce((sum, s) => sum + statusCounts[s], 0);
+  const tabCount = (key: TabKey): number => (key === 'all' ? totalCount : statusCounts[key]);
+  const tabLabel = (key: TabKey): string =>
+    t(`merchantOffers.${key === 'all' ? 'tabAll' : MERCHANT_OFFER_STATUS[key].tabKey}`);
 
   // ── Data ────────────────────────────────────────────────────────────────────
   const statusParam = activeTab === 'all' ? undefined : activeTab;
@@ -243,6 +254,9 @@ export function MerchantOffersView() {
     [settledSearch, typeFilter, sort],
   );
   const offersQuery = useMerchantOffersFiltered(page, PAGE_SIZE, statusParam, offerFilters);
+  // The heading says the list did not load; under it only the server's own
+  // words ('' when none came) and its reference.
+  const loadFailure = offersQuery.isError ? failureCopy(offersQuery.error, '') : null;
   const { refetch: refetchOffers } = offersQuery;
   const retryOffers = useCallback(() => {
     void refetchOffers();
@@ -250,13 +264,13 @@ export function MerchantOffersView() {
   const estabQuery = useMyEstablishment();
   const isEstablishmentApproved = estabQuery.data?.status === 'active';
   const isSuspended = estabQuery.data?.subscriptionStatus === 'suspended';
-  // Why the shortcuts cannot put anything on sale now; null while the shop is
-  // still loading (nothing is said before it is known).
-  const shortcutsBlockedReason = isSuspended
-    ? t('merchantOffers.blockedSuspended')
-    : !estabQuery.isLoading && !isEstablishmentApproved
-      ? t('merchantOffers.blockedApproval')
-      : null;
+  // The shop status's own reason it cannot publish (awaiting approval,
+  // suspended, not approved, inactive); null while it is still loading.
+  const statusBlock = estabQuery.isLoading ? null : shopStatusBlock(estabQuery.data?.status);
+  // Why the shortcuts cannot put anything on sale now: a suspended
+  // subscription first (the API checks it first), then the shop's status.
+  const publishBlock: ShopPublishBlock | null = isSuspended ? 'subscriptionSuspended' : statusBlock;
+  const shortcutsBlockedReason = publishBlock ? t(SHORTCUTS_BLOCKED[publishBlock]) : null;
   const shortcutsQuery = useOfferShortcuts();
   const { refetch: refetchShortcuts } = shortcutsQuery;
   const retryShortcuts = useCallback(() => {
@@ -287,14 +301,19 @@ export function MerchantOffersView() {
   const deleteOffer = useDeleteOffer();
   const reactivate = useReactivateOffer();
   const updateOffer = useUpdateOffer();
-  const anyPending = updateStatus.isPending || deleteOffer.isPending || reactivate.isPending;
+  const offerPause = useOfferPause();
+  const anyPending =
+    updateStatus.isPending || deleteOffer.isPending || reactivate.isPending || offerPause.isPending;
 
   // A failed action says why, and stays until dismissed (DESIGN.md §13.10):
   // the offer list does not change, so nothing else on the page records it.
   // The next action that goes through takes it down.
   const showActionError = useCallback(
-    (error: unknown) => actionError.show(serverMessage(error) ?? t('merchantOffers.actionFailed')),
-    [t],
+    (error: unknown) => {
+      const { message, reference } = failureCopy(error, t('merchantOffers.actionFailed'));
+      actionError.show(message, reference);
+    },
+    [failureCopy, t],
   );
   const actionCallbacks = useMemo(
     () => ({ onSuccess: actionError.clear, onError: showActionError }),
@@ -333,7 +352,7 @@ export function MerchantOffersView() {
   return (
     <>
       {/* Create offer slide-in panel */}
-      <SurpriseBagPanel open={panelOpen} onClose={() => setPanelOpen(false)} />
+      <OneOffOfferPanel open={panelOpen} onClose={() => setPanelOpen(false)} />
 
       {/* Reactivate modal */}
       {reactivateTarget && (
@@ -422,17 +441,20 @@ export function MerchantOffersView() {
         </div>
 
         {/* ── Establishment approval banner ─────────────────────────────────── */}
-        {!estabQuery.isLoading && !isEstablishmentApproved && (
+        {statusBlock && (
           <div className='flex items-start gap-md rounded-xl bg-amber-50 border border-amber-200 px-lg py-md'>
             <TriangleAlert className='h-4 w-4 text-amber-600 shrink-0 mt-xxs' />
             <div>
               <p className='text-sm font-semibold text-amber-800'>
-                {t('merchantOffers.approvalTitle')}
+                {t(STATUS_BANNER[statusBlock][0])}
               </p>
-              <p className='text-xs text-amber-700 mt-xxs'>{t('merchantOffers.approvalMessage')}</p>
+              <p className='text-xs text-amber-700 mt-xxs'>{t(STATUS_BANNER[statusBlock][1])}</p>
             </div>
           </div>
         )}
+
+        {/* ── Surprise Bags: set up once, on sale day after day ────────────── */}
+        <BagListingsSection />
 
         {/* ── Your usual offers · Repeat yesterday ─────────────────────────── */}
         <UsualOffersRow
@@ -452,7 +474,7 @@ export function MerchantOffersView() {
           <StatChip
             icon={Sparkles}
             label={t('merchantOffers.tabActive')}
-            count={activeCount}
+            count={statusCounts[OfferStatus.ACTIVE]}
             bg='bg-[#c8e6df]'
             text='text-primary-500'
             iconColor='text-primary-500/50'
@@ -460,7 +482,7 @@ export function MerchantOffersView() {
           <StatChip
             icon={FilePen}
             label={t('merchantOffers.tabDraft')}
-            count={draftCount}
+            count={statusCounts[OfferStatus.DRAFT]}
             bg='bg-slate-100'
             text='text-slate-700'
             iconColor='text-slate-400'
@@ -468,7 +490,7 @@ export function MerchantOffersView() {
           <StatChip
             icon={PackageOpen}
             label={t('merchantOffers.tabSoldOut')}
-            count={soldOutCount}
+            count={statusCounts[OfferStatus.SOLD_OUT]}
             bg='bg-red-100'
             text='text-red-500'
             iconColor='text-red-400/70'
@@ -476,7 +498,7 @@ export function MerchantOffersView() {
           <StatChip
             icon={CalendarX2}
             label={t('merchantOffers.tabExpired')}
-            count={expiredCount}
+            count={statusCounts[OfferStatus.EXPIRED]}
             bg='bg-amber-100'
             text='text-amber-700'
             iconColor='text-amber-500/70'
@@ -484,7 +506,7 @@ export function MerchantOffersView() {
           <StatChip
             icon={Ban}
             label={t('merchantOffers.tabCancelled')}
-            count={cancelledCount}
+            count={statusCounts[OfferStatus.CANCELLED]}
             bg='bg-white border border-slate-200'
             text='text-slate-400'
             iconColor='text-slate-300'
@@ -506,14 +528,14 @@ export function MerchantOffersView() {
               )}
             >
               {key === 'all' && <LayoutGrid className='h-2.5 w-2.5' />}
-              {t(`merchantOffers.${TAB_I18N_MAP[key]}`)}
+              {tabLabel(key)}
               <span
                 className={cn(
                   'min-w-[18px] px-xs py-px rounded-full text-[10px] font-bold tabular-nums text-center',
                   activeTab === key ? 'bg-white/25 text-white' : 'bg-slate-100 text-slate-500',
                 )}
               >
-                {TAB_COUNTS[key]}
+                {tabCount(key)}
               </span>
             </button>
           ))}
@@ -594,9 +616,10 @@ export function MerchantOffersView() {
             <p className='text-sm font-medium text-red-700'>{t('merchantOffers.errorLoading')}</p>
             {/* The server's own message only: an Axios message ("Request failed
                 with status code 500") is technical text. */}
-            {serverMessage(offersQuery.error) !== null && (
-              <p className='text-xs text-red-500 mt-xs'>{serverMessage(offersQuery.error)}</p>
+            {loadFailure && loadFailure.message !== '' && (
+              <p className='text-xs text-red-500 mt-xs'>{loadFailure.message}</p>
             )}
+            <FailureReference reference={loadFailure?.reference ?? null} className='mt-xs' />
             <Button
               variant='outline'
               size='sm'
@@ -633,6 +656,12 @@ export function MerchantOffersView() {
                 onDelete={() => deleteOffer.mutate(offer.id, actionCallbacks)}
                 onReactivate={() => setReactivateTarget(offer)}
                 onEdit={() => setEditTarget(offer)}
+                onPause={() =>
+                  offerPause.mutate({ offerId: offer.id, action: 'pause' }, actionCallbacks)
+                }
+                onResume={() =>
+                  offerPause.mutate({ offerId: offer.id, action: 'resume' }, actionCallbacks)
+                }
               />
             ))}
           </div>

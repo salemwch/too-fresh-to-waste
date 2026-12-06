@@ -11,6 +11,9 @@ import { NextRequest } from 'next/server';
 
 import { GET } from '../app/api/auth/silent-refresh/route';
 import { SERVER_API_BASE_URL } from '../lib/server-api-base-url';
+import ar from '../messages/ar.json';
+import en from '../messages/en.json';
+import fr from '../messages/fr.json';
 
 const fetchMock = jest.fn();
 
@@ -131,5 +134,48 @@ describe('silent refresh', () => {
 
     expect(response.status).toBe(307);
     expect(response.headers.get('location')).toBe('https://example.test/fr/%E0%A4%A');
+  });
+});
+
+/**
+ * The API out of reach: a page that waits and tries again in 3 seconds,
+ * instead of the login form. It was English for every reader; it now speaks
+ * the language of the page being returned to, and runs right to left in Arabic.
+ */
+describe('the reconnecting page', () => {
+  const MESSAGES = { en, fr, ar } as const;
+
+  it.each([
+    ['en', '/en/merchant/dashboard', 'ltr'],
+    ['fr', '/fr/merchant/dashboard', 'ltr'],
+    ['ar', '/ar/merchant/dashboard', 'rtl'],
+  ] as const)('in %s, says it is reconnecting in that language', async (locale, path, dir) => {
+    fetchMock.mockRejectedValue(new TypeError('fetch failed'));
+
+    const response = await GET(requestTo(path));
+    const html = await response.text();
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get('retry-after')).toBe('3');
+    const copy = MESSAGES[locale].silentRefresh;
+    expect(html).toContain(`<title>${copy.title}</title>`);
+    expect(html).toContain(`<p>${copy.body}</p>`);
+    expect(html).toContain(`<html lang="${locale}" dir="${dir}">`);
+  });
+
+  it('a page outside the site languages reads in the default one', async () => {
+    fetchMock.mockRejectedValue(new TypeError('fetch failed'));
+
+    const html = await (await GET(requestTo('/de/merchant'))).text();
+
+    expect(html).toContain(`<p>${en.silentRefresh.body}</p>`);
+  });
+
+  it('the French page is not the English one', async () => {
+    fetchMock.mockRejectedValue(new TypeError('fetch failed'));
+
+    const html = await (await GET(requestTo('/fr/merchant'))).text();
+
+    expect(html).not.toContain('Reconnecting');
   });
 });

@@ -57,6 +57,15 @@ function landingPathname(href: RouterHref, locale: string): string | null {
  * it runs at once as before. `back` and `forward` have no known target, so a
  * dirty form always asks. `prefetch` and `refresh` never leave the page.
  */
+/**
+ * next-intl's router without the unsaved-changes guard, for a navigation the
+ * app makes on its own that the reader cannot decline: a lost session sent to
+ * sign-in, a role without access sent home, a verified address sent on.
+ * Asking "leave this page?" there would only leave the reader on a page they
+ * can no longer use. Anything the reader asks for goes through `useRouter`.
+ */
+export const useRedirectRouter = navigation.useRouter;
+
 export function useRouter(): Router {
   const router = navigation.useRouter();
   const current = useLocale();

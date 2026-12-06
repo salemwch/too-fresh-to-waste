@@ -13,7 +13,7 @@ import { useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, Button } from '@foodwaste/ui';
 import { useAdminDonationHistory } from '@/hooks/use-admin';
 import { Link } from '@/i18n/routing';
-import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 
 const CATEGORY_LABELS: Record<string, string> = {
   TSHIRTS: 'T-Shirts',
@@ -199,7 +199,7 @@ export default function AdminDonationHistoryPage() {
                                   </div>
                                 </td>
                                 <td className='px-md py-sm text-end text-muted-foreground'>
-                                  {fmt.date(pool.startDate) ?? MISSING_COUNT}
+                                  {fmt.date(pool.startDate) ?? MISSING_VALUE}
                                 </td>
                               </tr>
                             );

@@ -42,6 +42,8 @@ export const PER_REQUEST = {
     'any unknown path; it only renders the 404, and caching it would store one copy per junk URL',
   '/[locale]/r/[code]':
     'one page per referral code, any string: caching it would store one copy per code anyone types; it calls no API',
+  '/[locale]/merchant/orders/[orderId]':
+    'one page per order id, opened from a new-order alert: caching it would store one copy per id anyone types; the server only checks the id, the order is read in the browser',
 };
 
 const isExempt = route =>

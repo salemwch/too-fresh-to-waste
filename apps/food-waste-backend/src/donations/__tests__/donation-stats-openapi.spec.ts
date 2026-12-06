@@ -2,13 +2,11 @@
  * `GET /donations/stats` and `GET /admin/donations/pool` answer `data: null`
  * while no pool is shown: they stopped creating one on a read (owner,
  * 2026-11-14). The null is documented by `nullableRef`; this holds the
- * document the controllers build to the committed `openapi.json`, so a lost
- * null branch fails here instead of at the next `pnpm generate`.
+ * document the controllers build to it, so a lost null branch fails here.
+ * That openapi.json carries the same body is
+ * `test/contract/openapi-document-sync.spec.ts`, for every route.
  */
-import {
-  buildOpenApiDocument,
-  committedOpenApiDocument,
-} from '../../../test/helpers/openapi-document';
+import { buildOpenApiDocument } from '../../../test/helpers/openapi-document';
 import { DonationsAdminController } from '../donations-admin.controller';
 import { DonationsController } from '../donations.controller';
 
@@ -22,15 +20,14 @@ const okBody = (document: OpenAPIObject, path: string): unknown =>
     'application/json'
   ];
 
-describe('openapi.json documents the null the donation fund reads answer', () => {
+describe('the donation fund reads document the null they answer', () => {
   let built: OpenAPIObject;
-  const committed = committedOpenApiDocument();
 
   beforeAll(async () => {
     built = await buildOpenApiDocument([DonationsController, DonationsAdminController]);
   });
 
-  it.each(ROUTES)('GET %s: the pool or null, in the controller and openapi.json', path => {
+  it.each(ROUTES)('GET %s: the pool or null', path => {
     expect(okBody(built, path)).toEqual({
       schema: {
         anyOf: [
@@ -39,6 +36,5 @@ describe('openapi.json documents the null the donation fund reads answer', () =>
         ],
       },
     });
-    expect(okBody(committed, path)).toEqual(okBody(built, path));
   });
 });

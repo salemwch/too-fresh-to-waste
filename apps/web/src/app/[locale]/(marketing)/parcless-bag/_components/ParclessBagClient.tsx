@@ -8,6 +8,7 @@ import { AlertCircle } from 'lucide-react';
 import { MARK_DURATION, marks } from '@/components/handdrawn';
 import { MarqueeTicker } from '@/components/sections/MarqueeTicker';
 import { useEnterpriseInquiryForm } from '@/components/sections/use-enterprise-inquiry-form';
+import { FailureReference } from '@/components/failure-reference';
 import { UnsavedChangesGuard } from '@/components/unsaved-changes-guard';
 
 // ── Constants ────────────────────────────────────────────────
@@ -448,7 +449,7 @@ const BENEFIT_STYLES: Record<BenefitType, { bg: string; title: string; body: str
     body: 'text-[hsl(var(--pb-ink))]',
   },
   light: {
-    bg: 'bg-[hsl(var(--pb-surface-2))] border border-[rgba(30,68,72,0.1)]',
+    bg: 'bg-[hsl(var(--pb-surface-2))] border border-primary-500/10',
     title: 'text-[hsl(var(--pb-ink))]',
     body: 'text-[hsl(var(--pb-ink))]',
   },
@@ -601,7 +602,7 @@ function CTASection() {
   const inquiry = useEnterpriseInquiryForm({ fields: CTA_FIELD_NAMES, fixed: CTA_FIXED });
   const { status } = inquiry;
   const successRef = useRef<HTMLParagraphElement>(null);
-  const alertRef = useRef<HTMLParagraphElement>(null);
+  const alertRef = useRef<HTMLDivElement>(null);
 
   // The form is replaced by the thank-you, and a refusal is announced: focus
   // follows each, so a keyboard or screen-reader user lands on what changed.
@@ -689,14 +690,18 @@ function CTASection() {
             })}
 
             {status === 'error' && (
-              <p
+              <div
                 ref={alertRef}
                 role='alert'
                 tabIndex={-1}
                 className='rounded-xl border border-[hsl(var(--pb-terracotta))] px-lg py-md text-sm text-[hsl(var(--pb-surface))] outline-none'
               >
-                {t('error')}
-              </p>
+                <p>{inquiry.failure?.message ?? t('error')}</p>
+                <FailureReference
+                  reference={inquiry.failure?.reference ?? null}
+                  className='mt-xs text-[hsl(var(--pb-surface))]'
+                />
+              </div>
             )}
 
             <button

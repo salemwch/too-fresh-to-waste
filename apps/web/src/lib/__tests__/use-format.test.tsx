@@ -2,7 +2,7 @@ import { renderHook } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import type { ReactNode } from 'react';
 
-import { MISSING_COUNT } from '../format';
+import { MISSING_VALUE } from '../format';
 import { useFormat } from '../use-format';
 
 /**
@@ -113,8 +113,8 @@ describe('useFormat', () => {
       // there is no third rendering, so it answers rather than deferring.
       const { result } = renderHook(() => useFormat(), { wrapper: wrapperFor('en') });
 
-      expect(result.current.count(undefined)).toBe(MISSING_COUNT);
-      expect(result.current.count(null)).toBe(MISSING_COUNT);
+      expect(result.current.count(undefined)).toBe(MISSING_VALUE);
+      expect(result.current.count(null)).toBe(MISSING_VALUE);
     });
 
     it('accepts Date and epoch milliseconds as well as ISO strings', () => {

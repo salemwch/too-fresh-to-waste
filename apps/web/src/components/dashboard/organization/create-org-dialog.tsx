@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Building2, LoaderCircle, CircleCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -12,16 +13,23 @@ import {
 } from '@/components/ui/dialog';
 import { useCreateOrganization } from '@/hooks/use-organization';
 import { useMyEstablishment } from '@/hooks/use-merchant-dashboard';
+import { FailureReference } from '@/components/failure-reference';
+import { useFailureCopy, type FailureCopy } from '@/lib/use-failure-copy';
+
+/** A refusal decided here, before anything is sent: no reference. */
+const said = (message: string): FailureCopy => ({ message, reference: null });
 
 interface CreateOrgDialogProps {
   trigger: React.ReactNode;
 }
 
 export function CreateOrgDialog({ trigger }: CreateOrgDialogProps) {
+  const t = useTranslations('dashboard.organization.createOrg');
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState<FailureCopy | null>(null);
   const [success, setSuccess] = useState(false);
+  const failureCopy = useFailureCopy();
 
   const { data: establishment } = useMyEstablishment();
   const createOrg = useCreateOrganization();
@@ -30,15 +38,15 @@ export function CreateOrgDialog({ trigger }: CreateOrgDialogProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError('');
+    setError(null);
 
     if (!name.trim() || name.trim().length < 2) {
-      setError('Organization name must be at least 2 characters');
+      setError(said(t('nameTooShort')));
       return;
     }
 
     if (!establishmentId) {
-      setError('No establishment found. Complete your establishment profile first.');
+      setError(said(t('noEstablishment')));
       return;
     }
 
@@ -46,16 +54,7 @@ export function CreateOrgDialog({ trigger }: CreateOrgDialogProps) {
       await createOrg.mutateAsync({ name: name.trim(), establishmentId });
       setSuccess(true);
     } catch (err: unknown) {
-      const raw = (err as { response?: { data?: { message?: unknown } } }).response?.data?.message;
-      const message =
-        typeof raw === 'string'
-          ? raw
-          : Array.isArray(raw)
-            ? (raw as unknown[])
-                .map(item => (typeof item === 'string' ? item : 'Validation error'))
-                .join(' ')
-            : 'Failed to create organization. Please try again.';
-      setError(message);
+      setError(failureCopy(err, t('failed')));
     }
   };
 
@@ -63,7 +62,7 @@ export function CreateOrgDialog({ trigger }: CreateOrgDialogProps) {
     setOpen(isOpen);
     if (!isOpen) {
       setName('');
-      setError('');
+      setError(null);
       setSuccess(false);
     }
   };
@@ -75,26 +74,23 @@ export function CreateOrgDialog({ trigger }: CreateOrgDialogProps) {
         {success ? (
           <div className='flex flex-col items-center py-2xl gap-md text-center'>
             <CircleCheck className='size-12 text-success' />
-            <h3 className='text-lg font-semibold'>Organization Created</h3>
-            <p className='text-sm text-muted-foreground max-w-xs'>
-              Your organization is pending admin approval. Once approved, you can add more locations
-              and invite location managers.
-            </p>
-            <Button onClick={() => handleOpenChange(false)}>Done</Button>
+            <h3 className='text-lg font-semibold'>{t('createdTitle')}</h3>
+            <p className='text-sm text-muted-foreground max-w-xs'>{t('createdBody')}</p>
+            <Button onClick={() => handleOpenChange(false)}>{t('done')}</Button>
           </div>
         ) : (
           <>
             <DialogHeader>
               <DialogTitle className='flex items-center gap-sm'>
                 <Building2 className='size-5' />
-                Create Organization
+                {t('title')}
               </DialogTitle>
             </DialogHeader>
 
             <form onSubmit={handleSubmit} className='space-y-lg'>
               <div className='space-y-sm'>
                 <label htmlFor='orgName' className='text-sm font-medium'>
-                  Organization Name
+                  {t('nameLabel')}
                 </label>
                 {/*
                   No autoFocus: Radix Dialog already moves focus into the
@@ -106,36 +102,35 @@ export function CreateOrgDialog({ trigger }: CreateOrgDialogProps) {
                   type='text'
                   value={name}
                   onChange={e => setName(e.target.value)}
-                  placeholder='e.g. Movenpick Tunisia'
+                  placeholder={t('namePlaceholder')}
                   className='w-full px-md py-sm border border-border rounded-md text-sm bg-background focus:outline-none focus:ring-2 focus:ring-primary/30'
                   required
                   minLength={2}
                   maxLength={100}
                 />
-                <p className='text-xs text-muted-foreground'>
-                  The brand or company name that groups your locations.
-                </p>
+                <p className='text-xs text-muted-foreground'>{t('nameHint')}</p>
               </div>
 
               {establishment && (
                 <div className='rounded-md bg-muted/50 p-md text-sm'>
-                  <p className='text-muted-foreground'>
-                    Your current establishment will be the first location:
-                  </p>
+                  <p className='text-muted-foreground'>{t('firstLocation')}</p>
                   <p className='font-medium mt-xs'>{establishment.name}</p>
                 </div>
               )}
 
               {!establishment && (
                 <div className='rounded-md bg-destructive/10 p-md text-sm text-destructive'>
-                  You need at least one establishment before creating an organization. Complete your
-                  establishment profile first.
+                  {t('needsEstablishment')}
                 </div>
               )}
 
               {error && (
-                <div className='rounded-md bg-destructive/10 p-md text-sm text-destructive break-words overflow-hidden'>
-                  {error}
+                <div
+                  role='alert'
+                  className='rounded-md bg-destructive/10 p-md text-sm text-destructive break-words overflow-hidden'
+                >
+                  <p>{error.message}</p>
+                  <FailureReference reference={error.reference} />
                 </div>
               )}
 
@@ -145,7 +140,7 @@ export function CreateOrgDialog({ trigger }: CreateOrgDialogProps) {
                 disabled={createOrg.isPending || !establishmentId}
               >
                 {createOrg.isPending && <LoaderCircle className='size-4 me-sm animate-spin' />}
-                Create Organization
+                {t('title')}
               </Button>
             </form>
           </>

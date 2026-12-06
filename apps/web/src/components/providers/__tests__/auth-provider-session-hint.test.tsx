@@ -8,6 +8,7 @@
  * protected page, and any check that is requested rather than run on mount.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { NextIntlClientProvider } from 'next-intl';
 import { act, render, waitFor } from '@testing-library/react';
 
 import { useAuthStore } from '@/lib/auth';
@@ -33,9 +34,11 @@ function setHint(present: boolean): void {
 function renderProvider(): void {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <AuthProvider>
-        <p>page</p>
-      </AuthProvider>
+      <NextIntlClientProvider locale='fr' messages={{}}>
+        <AuthProvider>
+          <p>page</p>
+        </AuthProvider>
+      </NextIntlClientProvider>
     </QueryClientProvider>,
   );
 }

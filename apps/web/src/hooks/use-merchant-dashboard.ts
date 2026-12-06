@@ -1,9 +1,18 @@
 'use client';
 
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useCallback } from 'react';
+import {
+  useQuery,
+  useQueries,
+  useMutation,
+  useQueryClient,
+  type UseQueryResult,
+} from '@tanstack/react-query';
+import type { OfferStatus } from '@foodwaste/shared';
 import { dashboardService } from '@/services/dashboard.service';
 import type { MerchantOfferFilters } from '@/services/dashboard.service';
 import { useAuthStore } from '@/lib/auth';
+import { OFFER_STATUSES } from '@/lib/offer-enums';
 import type {
   OrderStatsResponse,
   MerchantOrder,
@@ -12,7 +21,7 @@ import type {
   OfferShortcuts,
   PaginationMeta,
   MyEstablishment,
-  CreateSurpriseBagPayload,
+  CreateOneOffOfferPayload,
   ReactivateOfferPayload,
   UpdateOfferPayload,
   EsgTierResponse,
@@ -66,6 +75,18 @@ export const dashboardKeys = {
   donationStats: () => [...dashboardKeys.all, 'donation-stats'] as const,
   monthlyBagGoal: () => [...dashboardKeys.all, 'community-goal'] as const,
   myEstablishment: () => [...dashboardKeys.all, 'my-establishment'] as const,
+  /** Every shop the merchant owns (`useMyEstablishments`), under `myEstablishment`. */
+  myEstablishments: () => [...dashboardKeys.myEstablishment(), 'all'] as const,
+  /** A shop's Surprise Bags (`GET /establishments/:id/bag-listings`). */
+  bagListings: (estId: string) => [...dashboardKeys.all, 'bag-listings', estId] as const,
+  /** A shop's daily bag suggestions (`GET /establishments/:id/bag-listings/suggestions`). */
+  bagSuggestions: (estId: string) => [...dashboardKeys.all, 'bag-suggestions', estId] as const,
+  /** A shop's Surprise Bags today (`GET /establishments/:id/bag-listings/today`). */
+  todayBags: (estId: string) => [...dashboardKeys.all, 'today-bags', estId] as const,
+  /** Mutation key of a decision on one of a shop's bags today (`useDayChange`). */
+  dayChange: (estId: string) => [...dashboardKeys.all, 'day-change', estId] as const,
+  /** Mutation key of an offer's pause or resume (`useOfferPause`). */
+  offerPause: () => [...dashboardKeys.all, 'offer-pause'] as const,
   esgTier: (estId?: string) => [...dashboardKeys.all, 'esg-tier', estId ?? 'all'] as const,
   monthlyGoal: (estId?: string) => [...dashboardKeys.all, 'monthly-goal', estId ?? 'all'] as const,
   carbonMetrics: (period?: SalesPeriod, since?: string, estId?: string) =>
@@ -139,20 +160,41 @@ export function useOrderStats(period?: SalesPeriod) {
   });
 }
 
+/** Stale for 10 min: a merchant's shops rarely change. */
+const MY_ESTABLISHMENTS_STALE_MS = 10 * 60 * 1000;
+
+async function fetchMyEstablishments(): Promise<MyEstablishment[]> {
+  const response = await dashboardService.getMyEstablishment();
+  const list = response.data.data;
+  return Array.isArray(list) ? list : [];
+}
+
 /**
- * The first establishment owned by the authenticated merchant.
+ * The shop the owner picked in the location switcher (`activeEstablishmentId`),
+ * or the first shop when none is picked ("All locations") or the pick is no
+ * longer one of theirs; `null` when they have no shop.
+ */
+export function selectedShop(
+  shops: readonly MyEstablishment[],
+  picked: string | null,
+): MyEstablishment | null {
+  return (picked ? shops.find(shop => shop._id === picked) : undefined) ?? shops[0] ?? null;
+}
+
+/**
+ * The shop the owner picked (`selectedShop`), for every merchant dashboard
+ * reader. It reads the same cached list as `useMyEstablishments`, so one
+ * request serves both and a new pick shows at once, without a request.
  * Backend: GET /establishments/my-establishment
- * Stale for 10 min — establishments rarely change.
  */
 export function useMyEstablishment() {
+  const picked = useAuthStore(s => s.activeEstablishmentId);
+  const pick = useCallback((shops: MyEstablishment[]) => selectedShop(shops, picked), [picked]);
   return useQuery({
-    queryKey: dashboardKeys.myEstablishment(),
-    queryFn: async (): Promise<MyEstablishment | null> => {
-      const response = await dashboardService.getMyEstablishment();
-      const list = response.data.data;
-      return Array.isArray(list) && list.length > 0 ? (list[0] ?? null) : null;
-    },
-    staleTime: 10 * 60 * 1000,
+    queryKey: dashboardKeys.myEstablishments(),
+    queryFn: fetchMyEstablishments,
+    select: pick,
+    staleTime: MY_ESTABLISHMENTS_STALE_MS,
   });
 }
 
@@ -163,14 +205,30 @@ export function useMyEstablishment() {
  */
 export function useMyEstablishments() {
   return useQuery({
-    queryKey: [...dashboardKeys.myEstablishment(), 'all'] as const,
-    queryFn: async (): Promise<MyEstablishment[]> => {
-      const response = await dashboardService.getMyEstablishment();
-      const list = response.data.data;
-      return Array.isArray(list) ? list : [];
-    },
-    staleTime: 10 * 60 * 1000,
+    queryKey: dashboardKeys.myEstablishments(),
+    queryFn: fetchMyEstablishments,
+    staleTime: MY_ESTABLISHMENTS_STALE_MS,
   });
+}
+
+/**
+ * Writes a shop the server just answered (a save or a photo upload on the shop
+ * page, `PATCH /establishments/:id`, which sends `MyEstablishmentDto` as
+ * `my-establishment` does) into the cached list both shop hooks read, so the
+ * dashboard's shop card and header show it without reading the list again.
+ * Only a shop already cached is replaced; nothing cached stays nothing, and the
+ * next read fetches.
+ */
+export function useStoreSavedEstablishment(): (saved: MyEstablishment) => void {
+  const queryClient = useQueryClient();
+  return useCallback(
+    (saved: MyEstablishment) => {
+      queryClient.setQueryData<MyEstablishment[]>(dashboardKeys.myEstablishments(), list =>
+        list?.map(shop => (shop._id === saved._id ? saved : shop)),
+      );
+    },
+    [queryClient],
+  );
 }
 
 const NO_OFFER_FILTERS: MerchantOfferFilters = Object.freeze({});
@@ -233,32 +291,58 @@ export function useOfferShortcuts() {
  */
 export function useOfferStatusCount(status: string, enabled = true) {
   const estId = useAuthStore(s => s.activeEstablishmentId);
-  return useQuery({
-    queryKey: dashboardKeys.offersStatusCount(status, estId ?? undefined),
+  return useQuery({ ...offerStatusCountQuery(status, estId ?? undefined), enabled });
+}
+
+/** One status count's query: `useOfferStatusCount` and `useOfferStatusCounts` ask the same. */
+function offerStatusCountQuery(status: string, estId: string | undefined) {
+  return {
+    queryKey: dashboardKeys.offersStatusCount(status, estId),
     queryFn: async (): Promise<number> => {
-      const response = await dashboardService.getMerchantOffers(1, 1, status, estId ?? undefined);
+      const response = await dashboardService.getMerchantOffers(1, 1, status, estId);
       return response.data.meta?.total ?? 0;
     },
     staleTime: 2 * 60 * 1000,
-    enabled,
+  };
+}
+
+/** Every status's count, 0 while one is loading or failed. */
+function countsByStatus(
+  results: readonly UseQueryResult<number>[],
+): Readonly<Record<OfferStatus, number>> {
+  return Object.fromEntries(
+    OFFER_STATUSES.map((status, index) => [status, results[index]?.data ?? 0]),
+  ) as Record<OfferStatus, number>;
+}
+
+/**
+ * The count of every offer status, one light request each (limit 1, reads
+ * `meta.total`), for the status tabs on the Offers page. Shares its cache
+ * with `useOfferStatusCount`.
+ */
+export function useOfferStatusCounts(): Readonly<Record<OfferStatus, number>> {
+  const estId = useAuthStore(s => s.activeEstablishmentId) ?? undefined;
+  return useQueries({
+    queries: OFFER_STATUSES.map(status => offerStatusCountQuery(status, estId)),
+    combine: countsByStatus,
   });
 }
 
 /**
- * Create a new surprise bag offer.
+ * Create a one-off offer (specific items or a meal deal), made by hand.
  * On success, invalidates offers and active-offer-count caches.
  * Backend: POST /offers
  */
-export function useCreateSurpriseBag() {
+export function useCreateOneOffOffer() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({
       payload,
       imageFile,
     }: {
-      payload: CreateSurpriseBagPayload;
+      payload: CreateOneOffOfferPayload;
       imageFile?: File | null;
-    }) => dashboardService.createSurpriseBag(payload, imageFile),
+    }) => dashboardService.createOneOffOffer(payload, imageFile),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
     },
@@ -279,6 +363,23 @@ export function useUpdateOfferStatus() {
   return useMutation({
     mutationFn: ({ offerId, status }: { offerId: string; status: string }) =>
       dashboardService.updateOfferStatus(offerId, status),
+    onSuccess: () => invalidateOfferCaches(queryClient),
+  });
+}
+
+/**
+ * Pause an offer on sale, or resume a paused one.
+ * Backend: PATCH /offers/:id/pause, PATCH /offers/:id/resume
+ */
+export function useOfferPause() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    // Keyed, so a list can tell which offers still wait for their answer.
+    mutationKey: dashboardKeys.offerPause(),
+    mutationFn: ({ offerId, action }: { offerId: string; action: 'pause' | 'resume' }) =>
+      action === 'pause'
+        ? dashboardService.pauseOffer(offerId)
+        : dashboardService.resumeOffer(offerId),
     onSuccess: () => invalidateOfferCaches(queryClient),
   });
 }

@@ -1,13 +1,25 @@
 'use client';
 
-import React, { useState, useEffect, useRef, KeyboardEvent } from 'react';
+import React, { useState, useEffect, useRef, useCallback, KeyboardEvent } from 'react';
 import Image from 'next/image';
 import { useTranslations } from 'next-intl';
-import { establishmentService, type LegalDocumentType } from '@/services/establishment.service';
-import type { MyEstablishment, DocumentMetadata } from '@/types/dashboard';
+import { isEstablishmentType } from '@/components/dashboard/admin/establishment-type-label';
+import {
+  establishmentService,
+  type LegalDocumentType,
+  type UpdateEstablishmentData,
+} from '@/services/establishment.service';
+import type { MyEstablishment } from '@/types/dashboard';
+import { ESTABLISHMENT_IMAGES_MAX, type ApiSchemas } from '@foodwaste/shared';
 import { useAuthStore } from '@/lib/auth';
-import { Input, Button } from '@foodwaste/ui';
-import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { selectedShop, useStoreSavedEstablishment } from '@/hooks/use-merchant-dashboard';
+import { Link } from '@/i18n/routing';
+import { Input, Button, cn } from '@foodwaste/ui';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
+import { useFailureCopy, type FailureCopy } from '@/lib/use-failure-copy';
+import { FailureReference } from '@/components/failure-reference';
+import { Switch } from '@/components/ui/switch';
+import { responseStatus } from '@/lib/http-failure';
 import {
   Store,
   Phone,
@@ -35,13 +47,18 @@ import {
 
 const ACCEPTED_IMAGE_TYPES = 'image/jpeg,image/png,image/webp';
 const MAX_FILE_BYTES = 5 * 1024 * 1024; // 5 MB
-const MAX_TOTAL_IMAGES = 8;
 const MAX_DOC_BYTES = 10 * 1024 * 1024; // 10 MB
+
+/** The shop's legal documents as `my-establishment` sends them (`MyEstablishmentLegalDocumentsDto`). */
+type LegalDocuments = NonNullable<MyEstablishment['legalDocuments']>;
+/** What the page shows of one document: when it was uploaded, whether it was verified. */
+type DocumentMetadata = ApiSchemas['MyEstablishmentDocumentDto'];
+type LegalDocumentKey<Suffix extends string> = Extract<keyof LegalDocuments, `${string}${Suffix}`>;
 
 const LEGAL_DOCS: {
   type: LegalDocumentType;
-  urlKey: keyof import('@/types/dashboard').LegalDocuments;
-  metaKey: keyof import('@/types/dashboard').LegalDocuments;
+  urlKey: LegalDocumentKey<'Url'>;
+  metaKey: LegalDocumentKey<'Metadata'>;
   labelKey: string;
 }[] = [
   {
@@ -106,6 +123,9 @@ interface DayHours {
 }
 
 const DEFAULT_DAY_HOURS: DayHours = { open: '09:00', close: '18:00', closed: false };
+
+/** The longest description the form takes, and the limit its hint states. */
+const DESCRIPTION_MAX_LENGTH = 280;
 
 // ─── Status badge ─────────────────────────────────────────────────────────────
 
@@ -190,7 +210,7 @@ function DocRow({
 
   const isUploaded = !!url;
   const isVerified = isUploaded && !!meta?.verified;
-  const uploadDate = meta?.uploadedAt ? (fmt.date(meta.uploadedAt) ?? MISSING_COUNT) : null;
+  const uploadDate = meta?.uploadedAt ? (fmt.date(meta.uploadedAt) ?? MISSING_VALUE) : null;
 
   return (
     <div className='flex flex-col'>
@@ -266,6 +286,9 @@ function DocRow({
 
 export default function MerchantEstablishmentPage() {
   const t = useTranslations('dashboard.merchantEstablishment');
+  const tCommon = useTranslations('common');
+  const fmt = useFormat();
+  const failureCopy = useFailureCopy();
   const activeEstablishmentId = useAuthStore(s => s.activeEstablishmentId);
 
   // ── Tab state ────────────────────────────────────────────────────────────────
@@ -275,6 +298,11 @@ export default function MerchantEstablishmentPage() {
   const [establishment, setEstablishment] = useState<MyEstablishment | null>(null);
   const [isLoadingPage, setIsLoadingPage] = useState(true);
   const [loadError, setLoadError] = useState('');
+  /** The failed load's error, read into words where the page says it failed. */
+  const [loadFailure, setLoadFailure] = useState<unknown>(null);
+  /** Bumped by Retry to load again after a failed load. */
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const retryLoad = useCallback(() => setLoadAttempt(n => n + 1), []);
 
   // ── Form state ──────────────────────────────────────────────────────────────
   const [name, setName] = useState('');
@@ -292,21 +320,30 @@ export default function MerchantEstablishmentPage() {
 
   // ── Save state ───────────────────────────────────────────────────────────────
   const [isSaving, setIsSaving] = useState(false);
-  const [saveError, setSaveError] = useState('');
+  const [saveError, setSaveError] = useState<FailureCopy | null>(null);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const storeSavedEstablishment = useStoreSavedEstablishment();
+  const profileFormRef = useRef<HTMLFormElement>(null);
+  /** Bumped by a save stopped on a required field: the profile form then says which. */
+  const [profileCheck, setProfileCheck] = useState(0);
 
   // ── Photo state ──────────────────────────────────────────────────────────────
-  const [failedImages, setFailedImages] = useState<Set<number>>(new Set());
+  /** Photos whose file did not load, by URL (an index moves when one is removed). */
+  const [failedImages, setFailedImages] = useState<ReadonlySet<string>>(new Set());
   const [isUploadingPhotos, setIsUploadingPhotos] = useState(false);
-  const [photoError, setPhotoError] = useState('');
+  /** The photo being removed; every remove button waits for it. */
+  const [removingPhoto, setRemovingPhoto] = useState<string | null>(null);
+  const [photoError, setPhotoError] = useState<FailureCopy | null>(null);
   const [photoSuccess, setPhotoSuccess] = useState(false);
   const photoInputRef = useRef<HTMLInputElement>(null);
 
   // ── Legal documents state ─────────────────────────────────────────────────────
   const [docUploading, setDocUploading] = useState<Partial<Record<LegalDocumentType, boolean>>>({});
-  const [docFeedback, setDocFeedback] = useState<{ type: 'success' | 'error'; msg: string } | null>(
-    null,
-  );
+  const [docFeedback, setDocFeedback] = useState<{
+    type: 'success' | 'error';
+    msg: string;
+    reference: string | null;
+  } | null>(null);
 
   // ── Load establishment (re-fetches when dropdown selection changes) ──────────
   /*
@@ -348,6 +385,7 @@ export default function MerchantEstablishmentPage() {
     async function load() {
       setIsLoadingPage(true);
       setLoadError('');
+      setLoadFailure(null);
       try {
         const res = await establishmentService.getMyEstablishment();
         if (cancelled) return;
@@ -356,17 +394,21 @@ export default function MerchantEstablishmentPage() {
           setLoadError('notFound');
           return;
         }
-        const est = activeEstablishmentId
-          ? (list.find(e => e._id === activeEstablishmentId) ?? list[0] ?? null)
-          : (list[0] ?? null);
+        // The shop the owner picked, by the rule every dashboard reader uses.
+        const est = selectedShop(list, activeEstablishmentId);
         if (!est) {
           setLoadError('notFound');
           return;
         }
         setEstablishment(est);
         populateForm(est);
-      } catch {
-        if (!cancelled) setLoadError('error');
+      } catch (err) {
+        if (!cancelled) {
+          setLoadFailure(err);
+          // Only the API saying there is no such establishment is "not found";
+          // any other failure is a failed load, with its reason and Retry.
+          setLoadError(responseStatus(err) === 404 ? 'notFound' : 'error');
+        }
       } finally {
         if (!cancelled) setIsLoadingPage(false);
       }
@@ -376,38 +418,60 @@ export default function MerchantEstablishmentPage() {
     return () => {
       cancelled = true;
     };
-  }, [activeEstablishmentId]);
+  }, [activeEstablishmentId, loadAttempt]);
+
+  // A save stopped on the profile: once the profile form shows (a save from the
+  // hours tab switches to it), the browser points at the field and says why.
+  useEffect(() => {
+    if (profileCheck > 0) profileFormRef.current?.reportValidity();
+  }, [profileCheck]);
 
   // ── Save handler ──────────────────────────────────────────────────────────────
   async function doSave() {
     if (!establishment) return;
 
+    // The name, description and phone are required: the API keeps a shop's
+    // own and refuses an empty one. A blank one (spaces only included) stops
+    // the save before the request, on the field's own message, from either
+    // tab; so does anything else the profile form refuses (the name or
+    // description too short, an email that is not one).
+    const blank = [name, description, phoneNumber].some(value => value.trim() === '');
+    if (blank || profileFormRef.current?.checkValidity() === false) {
+      if (name.trim() === '') setName('');
+      if (description.trim() === '') setDescription('');
+      if (phoneNumber.trim() === '') setPhoneNumber('');
+      setActiveTab('profile');
+      setProfileCheck(n => n + 1);
+      return;
+    }
+
     setIsSaving(true);
-    setSaveError('');
+    setSaveError(null);
     setSaveSuccess(false);
 
-    // NOTE: address is intentionally omitted — it was set from Google Maps at signup
+    // NOTE: address is intentionally omitted - it was set from Google Maps at signup
     // and requires coordinates; updating it needs a dedicated geocoding flow.
-    const payload = {
-      name: name.trim() || undefined,
-      description: description.trim() || undefined,
-      type: type || undefined,
-      phoneNumber: phoneNumber.trim() || undefined,
-      email: email.trim() || undefined,
-      website: website.trim() || undefined,
+    const payload: UpdateEstablishmentData = {
+      name: name.trim(),
+      description: description.trim(),
+      type: isEstablishmentType(type) ? type : undefined,
+      phoneNumber: phoneNumber.trim(),
+      // An emptied email or website is removed (null); the API keeps one left out.
+      email: email.trim() || null,
+      website: website.trim() || null,
       cuisineTypes: cuisineTypes.length > 0 ? cuisineTypes : undefined,
       acceptsReservations,
-      businessHours: Object.fromEntries(DAYS.map(d => [d, businessHours[d]])),
+      businessHours,
     };
 
     try {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const res = await establishmentService.updateEstablishment(establishment._id, payload as any);
+      const res = await establishmentService.updateEstablishment(establishment._id, payload);
       setEstablishment(res.data.data);
+      storeSavedEstablishment(res.data.data);
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 4000);
-    } catch {
-      setSaveError(t('error'));
+    } catch (err) {
+      setSaveError(failureCopy(err, t('error')));
     } finally {
       setIsSaving(false);
     }
@@ -424,22 +488,25 @@ export default function MerchantEstablishmentPage() {
     e.target.value = '';
     if (!files.length || !establishment) return;
 
-    setPhotoError('');
+    setPhotoError(null);
     setPhotoSuccess(false);
 
     const currentCount = establishment.images?.length ?? 0;
-    if (currentCount + files.length > MAX_TOTAL_IMAGES) {
-      setPhotoError(t('photosLimitError'));
+    if (currentCount + files.length > ESTABLISHMENT_IMAGES_MAX) {
+      setPhotoError({
+        message: t('photosLimitError', { max: ESTABLISHMENT_IMAGES_MAX }),
+        reference: null,
+      });
       return;
     }
 
     for (const file of files) {
       if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-        setPhotoError(t('photosTypeError'));
+        setPhotoError({ message: t('photosTypeError'), reference: null });
         return;
       }
       if (file.size > MAX_FILE_BYTES) {
-        setPhotoError(t('photosSizeError'));
+        setPhotoError({ message: t('photosSizeError'), reference: null });
         return;
       }
     }
@@ -448,12 +515,30 @@ export default function MerchantEstablishmentPage() {
     try {
       const res = await establishmentService.uploadImages(establishment._id, files);
       setEstablishment(res.data.data);
+      storeSavedEstablishment(res.data.data);
       setPhotoSuccess(true);
       setTimeout(() => setPhotoSuccess(false), 4000);
-    } catch {
-      setPhotoError(t('photosError'));
+    } catch (err) {
+      setPhotoError(failureCopy(err, t('photosError')));
     } finally {
       setIsUploadingPhotos(false);
+    }
+  }
+
+  // ── Photo removal ─────────────────────────────────────────────────────────────
+  async function handlePhotoRemove(url: string) {
+    if (!establishment || removingPhoto !== null) return;
+    setRemovingPhoto(url);
+    setPhotoError(null);
+    setPhotoSuccess(false);
+    try {
+      const res = await establishmentService.removeImage(establishment._id, url);
+      setEstablishment(res.data.data);
+      storeSavedEstablishment(res.data.data);
+    } catch (err) {
+      setPhotoError(failureCopy(err, t('photoRemoveError')));
+    } finally {
+      setRemovingPhoto(null);
     }
   }
 
@@ -465,12 +550,13 @@ export default function MerchantEstablishmentPage() {
     const uploadedId = establishment._id;
     try {
       await establishmentService.uploadDocument(uploadedId, docType, file);
-    } catch {
-      setDocFeedback({ type: 'error', msg: t('docUploadError') });
+    } catch (err) {
+      const { message, reference } = failureCopy(err, t('docUploadError'));
+      setDocFeedback({ type: 'error', msg: message, reference });
       setDocUploading(p => ({ ...p, [docType]: false }));
       return;
     }
-    setDocFeedback({ type: 'success', msg: t('docUploadSuccess') });
+    setDocFeedback({ type: 'success', msg: t('docUploadSuccess'), reference: null });
     setTimeout(() => setDocFeedback(null), 4000);
     // The upload answers the stored document, not the establishment: read it
     // again the way the page loads it. The form is left as typed.
@@ -619,12 +705,32 @@ export default function MerchantEstablishmentPage() {
     );
   }
 
+  if (loadError === 'error') {
+    // A failed load is not a missing establishment: its reason, its reference, and Retry.
+    const failure = failureCopy(loadFailure, t('loadFailedBody'));
+    return (
+      <div className='flex h-64 flex-col items-center justify-center gap-sm text-center'>
+        <CircleAlert className='h-8 w-8 text-red-400' />
+        <p className='font-medium text-slate-700'>{t('loadFailed')}</p>
+        <p className='text-sm text-slate-500'>{failure.message}</p>
+        <FailureReference reference={failure.reference} />
+        <Button variant='outline' size='sm' className='mt-sm' onClick={retryLoad}>
+          {tCommon('retry')}
+        </Button>
+      </div>
+    );
+  }
+
   if (loadError || !establishment) {
+    // The API answered: there is no establishment (none on the account, or a 404).
+    const failure =
+      loadFailure === null ? null : failureCopy(loadFailure, t('notFoundDescription'));
     return (
       <div className='flex h-64 flex-col items-center justify-center gap-sm text-center'>
         <CircleAlert className='h-8 w-8 text-red-400' />
         <p className='font-medium text-slate-700'>{t('notFound')}</p>
-        <p className='text-sm text-slate-500'>{t('notFoundDescription')}</p>
+        <p className='text-sm text-slate-500'>{failure?.message ?? t('notFoundDescription')}</p>
+        <FailureReference reference={failure?.reference ?? null} />
       </div>
     );
   }
@@ -649,10 +755,13 @@ export default function MerchantEstablishmentPage() {
     <div className='flex items-center justify-between pt-sm border-t border-slate-100 mt-lg'>
       <div className='flex-1'>
         {saveError && (
-          <div className='flex items-center gap-1.5 text-xs text-red-600'>
-            <CircleAlert className='h-3.5 w-3.5 shrink-0' />
-            {saveError}
-          </div>
+          <>
+            <div className='flex items-center gap-1.5 text-xs text-red-600'>
+              <CircleAlert className='h-3.5 w-3.5 shrink-0' />
+              {saveError.message}
+            </div>
+            <FailureReference reference={saveError.reference} />
+          </>
         )}
         {saveSuccess && (
           <div className='flex items-center gap-1.5 text-xs text-green-600'>
@@ -712,13 +821,19 @@ export default function MerchantEstablishmentPage() {
           </div>
           {/* Right: action buttons */}
           <div className='flex items-center gap-sm shrink-0'>
-            <button
-              type='button'
-              className='flex items-center gap-1.5 rounded-full bg-white/10 hover:bg-white/20 px-md py-1.5 text-xs font-medium text-white transition-colors'
-            >
-              <Eye className='h-3.5 w-3.5' />
-              Preview
-            </button>
+            {/* The shop's public page, in the merchant's language. The server
+                sends its address only while that page shows. */}
+            {establishment.publicSlug && (
+              <Link
+                href={`/m/${encodeURIComponent(establishment.publicSlug)}`}
+                target='_blank'
+                rel='noopener noreferrer'
+                className='flex items-center gap-1.5 rounded-full bg-white/10 hover:bg-white/20 px-md py-1.5 text-xs font-medium text-white transition-colors'
+              >
+                <Eye className='h-3.5 w-3.5' aria-hidden='true' />
+                {t('preview')}
+              </Link>
+            )}
             <button
               type='button'
               onClick={doSave}
@@ -742,19 +857,19 @@ export default function MerchantEstablishmentPage() {
         <div className='rounded-xl border bg-white p-lg shadow-sm'>
           <div className='flex items-start justify-between mb-sm'>
             <p className='text-[10px] font-semibold uppercase tracking-wider text-slate-400'>
-              Rating
+              {t('statRating')}
             </p>
             <div className='flex h-7 w-7 items-center justify-center rounded-lg bg-accent/10 shrink-0'>
               <Star className='h-3.5 w-3.5 text-accent' />
             </div>
           </div>
           <p className='text-2xl font-bold text-slate-800 leading-tight'>
-            {(establishment.averageRating ?? 0).toFixed(1)}
+            {fmt.decimal(establishment.averageRating, 1)}
           </p>
           <p className='text-xs text-primary mt-xs'>
-            {(establishment.totalReviews ?? 0) > 0
-              ? `${establishment.totalReviews} ${t('reviews', { count: establishment.totalReviews ?? 0 })}`
-              : 'No reviews yet'}
+            {establishment.totalReviews > 0
+              ? t('reviews', { count: establishment.totalReviews })
+              : t('noReviewsYet')}
           </p>
         </div>
 
@@ -762,7 +877,7 @@ export default function MerchantEstablishmentPage() {
         <div className='rounded-xl border bg-white p-lg shadow-sm'>
           <div className='flex items-start justify-between mb-sm'>
             <p className='text-[10px] font-semibold uppercase tracking-wider text-slate-400'>
-              Orders
+              {t('statOrders')}
             </p>
             <div className='flex h-7 w-7 items-center justify-center rounded-lg bg-slate-100 shrink-0'>
               <ShoppingBag className='h-3.5 w-3.5 text-slate-500' />
@@ -771,21 +886,21 @@ export default function MerchantEstablishmentPage() {
           <p className='text-2xl font-bold text-slate-800 leading-tight'>
             {establishment.completedOrders ?? 0}
           </p>
-          <p className='text-xs text-primary mt-xs'>Last 30 days</p>
+          <p className='text-xs text-primary mt-xs'>{t('ordersAllTime')}</p>
         </div>
 
         {/* Location */}
         <div className='rounded-xl border bg-white p-lg shadow-sm'>
           <div className='flex items-start justify-between mb-sm'>
             <p className='text-[10px] font-semibold uppercase tracking-wider text-slate-400'>
-              Location
+              {t('statLocation')}
             </p>
             <div className='flex h-7 w-7 items-center justify-center rounded-lg bg-blue-50 shrink-0'>
               <MapPin className='h-3.5 w-3.5 text-blue-500' />
             </div>
           </div>
           <p className='text-xl font-bold text-slate-800 leading-tight truncate'>
-            {establishment.address?.city ?? '—'}
+            {establishment.address?.city ?? MISSING_VALUE}
           </p>
           <p className='text-xs text-primary mt-xs truncate'>
             {establishment.address?.street ?? ''}
@@ -796,9 +911,7 @@ export default function MerchantEstablishmentPage() {
         <div className='rounded-xl border bg-white p-lg shadow-sm'>
           <div className='flex items-start justify-between mb-sm'>
             <p className='text-[10px] font-semibold uppercase tracking-wider text-slate-400 leading-tight'>
-              Profile
-              <br />
-              Completion
+              {t('statProfileCompletion')}
             </p>
             <div className='flex h-7 w-7 items-center justify-center rounded-lg bg-green-50 shrink-0'>
               <CircleCheck className='h-3.5 w-3.5 text-green-600' />
@@ -825,11 +938,11 @@ export default function MerchantEstablishmentPage() {
       <div className='inline-flex gap-xs rounded-full border border-slate-200 bg-white p-xs'>
         {(
           [
-            { id: 'profile', label: 'Profile' },
-            { id: 'hours', label: 'Hours' },
-            { id: 'documents', label: 'Documents' },
+            { id: 'profile', labelKey: 'tabProfile' },
+            { id: 'hours', labelKey: 'tabHours' },
+            { id: 'documents', labelKey: 'tabDocuments' },
           ] as const
-        ).map(({ id, label }) => (
+        ).map(({ id, labelKey }) => (
           <button
             key={id}
             type='button'
@@ -840,7 +953,7 @@ export default function MerchantEstablishmentPage() {
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            {label}
+            {t(labelKey)}
           </button>
         ))}
       </div>
@@ -849,7 +962,7 @@ export default function MerchantEstablishmentPage() {
       {/* TAB: PROFILE                                                      */}
       {/* ══════════════════════════════════════════════════════════════════ */}
       {activeTab === 'profile' && (
-        <form onSubmit={handleSave} className='space-y-lg'>
+        <form ref={profileFormRef} onSubmit={handleSave} className='space-y-lg'>
           {/* Photos */}
           <section className='rounded-xl border bg-white p-md sm:p-lg shadow-sm'>
             <div className='flex items-center justify-between mb-md'>
@@ -858,10 +971,12 @@ export default function MerchantEstablishmentPage() {
                   <Camera className='h-3.5 w-3.5 text-primary-500' />
                   {t('photos')}
                   <span className='text-slate-400'>
-                    ({images.length}/{MAX_TOTAL_IMAGES})
+                    ({images.length}/{ESTABLISHMENT_IMAGES_MAX})
                   </span>
                 </h2>
-                <p className='mt-xxs text-[10px] text-slate-400'>{t('photosHint')}</p>
+                <p className='mt-xxs text-xs text-slate-400'>
+                  {t('photosHint', { max: ESTABLISHMENT_IMAGES_MAX })}
+                </p>
               </div>
               <input
                 ref={photoInputRef}
@@ -876,7 +991,7 @@ export default function MerchantEstablishmentPage() {
                 variant='outline'
                 size='sm'
                 className='text-xs px-2.5'
-                disabled={isUploadingPhotos || images.length >= MAX_TOTAL_IMAGES}
+                disabled={isUploadingPhotos || images.length >= ESTABLISHMENT_IMAGES_MAX}
                 onClick={() => photoInputRef.current?.click()}
               >
                 {isUploadingPhotos ? (
@@ -893,9 +1008,12 @@ export default function MerchantEstablishmentPage() {
               </Button>
             </div>
             {photoError && (
-              <div className='mb-md flex items-center gap-1.5 rounded-lg bg-red-50 px-md py-sm text-xs text-red-600'>
-                <CircleAlert className='h-3.5 w-3.5 shrink-0' />
-                {photoError}
+              <div className='mb-md rounded-lg bg-red-50 px-md py-sm text-xs text-red-600'>
+                <div className='flex items-center gap-1.5'>
+                  <CircleAlert className='h-3.5 w-3.5 shrink-0' />
+                  {photoError.message}
+                </div>
+                <FailureReference reference={photoError.reference} />
               </div>
             )}
             {photoSuccess && (
@@ -906,12 +1024,15 @@ export default function MerchantEstablishmentPage() {
             )}
             {images.length > 0 ? (
               <div className='grid grid-cols-4 sm:grid-cols-5 gap-sm'>
-                {images.map((url, idx) => (
+                {images.map(url => (
                   <div
-                    key={idx}
-                    className='relative aspect-square rounded-lg overflow-hidden border bg-slate-50'
+                    key={url}
+                    className={cn(
+                      'relative aspect-square rounded-lg overflow-hidden border bg-slate-50',
+                      removingPhoto === url && 'opacity-50',
+                    )}
                   >
-                    {failedImages.has(idx) ? (
+                    {failedImages.has(url) ? (
                       <div className='w-full h-full flex items-center justify-center bg-primary/10'>
                         <span className='text-lg font-bold text-primary'>
                           {establishment.name.charAt(0).toUpperCase()}
@@ -924,9 +1045,21 @@ export default function MerchantEstablishmentPage() {
                         fill
                         sizes='20vw'
                         className='object-cover'
-                        onError={() => setFailedImages(prev => new Set(prev).add(idx))}
+                        onError={() => setFailedImages(prev => new Set(prev).add(url))}
                       />
                     )}
+                    {/* 44px to tap; the visible mark is the small circle inside. */}
+                    <button
+                      type='button'
+                      onClick={() => void handlePhotoRemove(url)}
+                      disabled={removingPhoto !== null}
+                      aria-label={t('photoRemove')}
+                      className='absolute top-0 end-0 size-11 grid place-items-center disabled:cursor-not-allowed'
+                    >
+                      <span className='size-6 grid place-items-center rounded-full bg-black/60 text-white'>
+                        <X className='size-3.5' aria-hidden='true' />
+                      </span>
+                    </button>
                   </div>
                 ))}
               </div>
@@ -947,8 +1080,8 @@ export default function MerchantEstablishmentPage() {
                   <Store className='h-5 w-5 text-primary' />
                 </div>
                 <div>
-                  <h2 className='text-sm font-semibold text-slate-800'>Basic information</h2>
-                  <p className='text-xs text-slate-400'>How your venue appears to customers</p>
+                  <h2 className='text-sm font-semibold text-slate-800'>{t('basicInfo')}</h2>
+                  <p className='text-xs text-slate-400'>{t('basicInfoHint')}</p>
                 </div>
               </div>
 
@@ -957,7 +1090,7 @@ export default function MerchantEstablishmentPage() {
                   htmlFor='est-name'
                   className='block text-[10px] font-semibold uppercase tracking-wider text-slate-500'
                 >
-                  Establishment Name
+                  {t('name')}
                 </label>
                 <Input
                   id='est-name'
@@ -976,7 +1109,7 @@ export default function MerchantEstablishmentPage() {
                     htmlFor='est-type'
                     className='block text-[10px] font-semibold uppercase tracking-wider text-slate-500'
                   >
-                    Type
+                    {t('type')}
                   </label>
                   <select
                     id='est-type'
@@ -1010,7 +1143,7 @@ export default function MerchantEstablishmentPage() {
                           type='button'
                           onClick={() => removeCuisineTag(tag)}
                           className='text-primary/50 hover:text-primary'
-                          aria-label={`Remove ${tag}`}
+                          aria-label={t('removeCuisineTag', { tag })}
                         >
                           <X className='h-3 w-3' />
                         </button>
@@ -1022,7 +1155,7 @@ export default function MerchantEstablishmentPage() {
                       onChange={e => setCuisineInput(e.target.value)}
                       onKeyDown={handleCuisineKeyDown}
                       onBlur={addCuisineTag}
-                      placeholder={cuisineTypes.length === 0 ? 'e.g. Italian' : ''}
+                      placeholder={cuisineTypes.length === 0 ? t('cuisinePlaceholder') : ''}
                       className='flex-1 min-w-[60px] text-sm bg-transparent outline-none placeholder:text-slate-400'
                     />
                   </div>
@@ -1034,18 +1167,21 @@ export default function MerchantEstablishmentPage() {
                   htmlFor='est-description'
                   className='block text-[10px] font-semibold uppercase tracking-wider text-slate-500'
                 >
-                  Description
+                  {t('description_field')}
                 </label>
                 <textarea
                   id='est-description'
                   value={description}
                   onChange={e => setDescription(e.target.value)}
+                  required
                   minLength={10}
-                  maxLength={280}
+                  maxLength={DESCRIPTION_MAX_LENGTH}
                   rows={4}
                   className='w-full rounded-lg border border-slate-200 px-md py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-primary/30 resize-none'
                 />
-                <p className='text-[10px] text-slate-400'>Up to 280 characters</p>
+                <p className='text-[10px] text-slate-400'>
+                  {t('descriptionLimit', { max: DESCRIPTION_MAX_LENGTH })}
+                </p>
               </div>
             </section>
 
@@ -1056,8 +1192,8 @@ export default function MerchantEstablishmentPage() {
                   <Phone className='h-5 w-5 text-accent' />
                 </div>
                 <div>
-                  <h2 className='text-sm font-semibold text-slate-800'>Contact &amp; location</h2>
-                  <p className='text-xs text-slate-400'>How customers reach you</p>
+                  <h2 className='text-sm font-semibold text-slate-800'>{t('contactLocation')}</h2>
+                  <p className='text-xs text-slate-400'>{t('contactHint')}</p>
                 </div>
               </div>
 
@@ -1067,15 +1203,16 @@ export default function MerchantEstablishmentPage() {
                     htmlFor='est-phone'
                     className='block text-[10px] font-semibold uppercase tracking-wider text-slate-500'
                   >
-                    Phone
+                    {t('phoneNumber')}
                   </label>
                   <div className='relative'>
-                    <Phone className='absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400' />
+                    <Phone className='absolute start-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400' />
                     <Input
                       id='est-phone'
                       type='tel'
                       value={phoneNumber}
                       onChange={e => setPhoneNumber(e.target.value)}
+                      required
                       placeholder='+216 XX XXX XXX'
                       className='h-7 rounded-lg ps-4xl text-xs'
                     />
@@ -1086,10 +1223,10 @@ export default function MerchantEstablishmentPage() {
                     htmlFor='est-website'
                     className='block text-[10px] font-semibold uppercase tracking-wider text-slate-500'
                   >
-                    Website
+                    {t('website')}
                   </label>
                   <div className='relative'>
-                    <Globe className='absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400' />
+                    <Globe className='absolute start-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400' />
                     <Input
                       id='est-website'
                       type='url'
@@ -1107,10 +1244,10 @@ export default function MerchantEstablishmentPage() {
                   htmlFor='est-email'
                   className='block text-[10px] font-semibold uppercase tracking-wider text-slate-500'
                 >
-                  Email
+                  {t('email')}
                 </label>
                 <div className='relative'>
-                  <Mail className='absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400' />
+                  <Mail className='absolute start-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400' />
                   <Input
                     id='est-email'
                     type='email'
@@ -1124,39 +1261,39 @@ export default function MerchantEstablishmentPage() {
               {establishment.address && (
                 <>
                   <div className='space-y-1.5'>
-                    {/* Caption, not a label — the value below is read-only text,
+                    {/* Caption, not a label - the value below is read-only text,
                         not a form control, so <label> would announce a control
                         that does not exist. */}
                     <span className='block text-[10px] font-semibold uppercase tracking-wider text-slate-500'>
-                      Address
+                      {t('address')}
                     </span>
                     <div className='relative'>
-                      <MapPin className='absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400' />
+                      <MapPin className='absolute start-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400' />
                       <div className='h-7 rounded-lg border border-slate-200 bg-slate-50 ps-4xl pe-md flex items-center text-xs text-slate-600 truncate'>
-                        {establishment.address.street ?? '—'}
+                        {establishment.address.street ?? MISSING_VALUE}
                       </div>
                     </div>
                   </div>
                   <div className='grid grid-cols-2 gap-md'>
                     <div className='space-y-1.5'>
                       <span className='block text-[10px] font-semibold uppercase tracking-wider text-slate-500'>
-                        City
+                        {t('city')}
                       </span>
                       <div className='relative'>
-                        <MapPin className='absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400' />
+                        <MapPin className='absolute start-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400' />
                         <div className='h-7 rounded-lg border border-slate-200 bg-slate-50 ps-4xl pe-md flex items-center text-xs text-slate-600'>
-                          {establishment.address.city ?? '—'}
+                          {establishment.address.city ?? MISSING_VALUE}
                         </div>
                       </div>
                     </div>
                     <div className='space-y-1.5'>
                       <span className='block text-[10px] font-semibold uppercase tracking-wider text-slate-500'>
-                        Postal Code
+                        {t('postalCode')}
                       </span>
                       <div className='relative'>
-                        <Hash className='absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400' />
+                        <Hash className='absolute start-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400' />
                         <div className='h-7 rounded-lg border border-slate-200 bg-slate-50 ps-4xl pe-md flex items-center text-xs text-slate-600'>
-                          {establishment.address.postalCode ?? '—'}
+                          {establishment.address.postalCode ?? MISSING_VALUE}
                         </div>
                       </div>
                     </div>
@@ -1194,35 +1331,22 @@ export default function MerchantEstablishmentPage() {
                 const isOpen = !hours.closed;
                 return (
                   <div key={day} className='flex items-center gap-lg px-lg sm:px-2xl py-3.5'>
-                    {/* Toggle switch */}
-                    <button
-                      type='button'
-                      role='switch'
-                      aria-checked={isOpen}
-                      aria-label={t(day)}
-                      onClick={() => updateHour(day, 'closed', isOpen)}
-                      style={{
-                        width: '44px',
-                        height: '24px',
-                        minWidth: '44px',
-                        minHeight: '24px',
-                        padding: '2px',
-                        flexShrink: 0,
-                      }}
-                      className={`inline-flex cursor-pointer items-center rounded-full overflow-hidden transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${isOpen ? 'bg-primary' : 'bg-slate-200'}`}
-                    >
-                      <span
-                        style={{ width: '20px', height: '20px', minWidth: '20px', flexShrink: 0 }}
-                        className={`pointer-events-none rounded-full bg-white shadow-md transition-transform duration-200 ${isOpen ? 'translate-x-[20px]' : 'translate-x-0'}`}
-                      />
-                    </button>
+                    {/* Open or closed: the shared Switch (DESIGN.md §13.17), named by the day */}
+                    <Switch
+                      checked={isOpen}
+                      onCheckedChange={open => updateHour(day, 'closed', !open)}
+                      aria-labelledby={`${day}-name`}
+                    />
 
                     {/* Day name */}
-                    <span className='w-24 shrink-0 text-sm font-semibold text-slate-800'>
+                    <span
+                      id={`${day}-name`}
+                      className='w-24 shrink-0 text-sm font-semibold text-slate-800'
+                    >
                       {t(day)}
                     </span>
 
-                    {/* Time controls — always visible, disabled when closed */}
+                    {/* Time controls - always visible, disabled when closed */}
                     <span className='text-[10px] font-semibold uppercase tracking-wider text-slate-400 shrink-0'>
                       {t('open')}
                     </span>
@@ -1243,7 +1367,7 @@ export default function MerchantEstablishmentPage() {
                         />
                         <Clock className='h-3.5 w-3.5 shrink-0 text-slate-400' />
                       </label>
-                      <span className='text-slate-400 font-medium select-none'>—</span>
+                      <span className='text-slate-400 font-medium select-none'>-</span>
                       <label
                         htmlFor={`${day}-close`}
                         className={`flex items-center gap-sm rounded-xl border border-slate-200 bg-white px-md py-1.5 focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 ${isOpen ? 'cursor-text' : 'cursor-not-allowed'}`}
@@ -1289,10 +1413,8 @@ export default function MerchantEstablishmentPage() {
               <FileText className='h-5 w-5 text-primary' />
             </div>
             <div>
-              <h2 className='text-sm font-semibold text-slate-800'>Documents</h2>
-              <p className='text-xs text-slate-400 mt-xxs'>
-                Upload required documents to keep your account verified
-              </p>
+              <h2 className='text-sm font-semibold text-slate-800'>{t('documentsTitle')}</h2>
+              <p className='text-xs text-slate-400 mt-xxs'>{t('documentsHint')}</p>
             </div>
           </div>
 
@@ -1310,7 +1432,10 @@ export default function MerchantEstablishmentPage() {
               ) : (
                 <CircleAlert className='h-3.5 w-3.5 shrink-0' />
               )}
-              {docFeedback.msg}
+              <div>
+                <p>{docFeedback.msg}</p>
+                <FailureReference reference={docFeedback.reference} />
+              </div>
             </div>
           )}
 
@@ -1320,11 +1445,8 @@ export default function MerchantEstablishmentPage() {
               <DocRow
                 key={type}
                 label={t(labelKey)}
-                url={establishment.legalDocuments?.[urlKey] as string | undefined}
-                meta={
-                  establishment.legalDocuments?.[metaKey] as
-                    import('@/types/dashboard').DocumentMetadata | undefined
-                }
+                url={establishment.legalDocuments?.[urlKey]}
+                meta={establishment.legalDocuments?.[metaKey]}
                 uploading={!!docUploading[type]}
                 onUpload={file => handleDocUpload(type, file)}
                 tPdfOnly={t('docPdfOnly')}

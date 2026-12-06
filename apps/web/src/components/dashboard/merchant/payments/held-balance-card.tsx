@@ -7,6 +7,8 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useMyWallet } from '@/hooks/use-merchant-dashboard';
 import { formatMoney } from '@/lib/format';
+import { useFailureCopy } from '@/lib/use-failure-copy';
+import { FailureReference } from '@/components/failure-reference';
 
 /**
  * The live balance TFTW currently holds for this merchant right now -
@@ -26,6 +28,7 @@ import { formatMoney } from '@/lib/format';
 export function HeldBalanceCard() {
   const t = useTranslations('dashboard.payments.held');
   const tCommon = useTranslations('common');
+  const failureCopy = useFailureCopy();
   const locale = useLocale();
   const wallet = useMyWallet();
 
@@ -50,9 +53,13 @@ export function HeldBalanceCard() {
   // moved here. Only reaching here with no data at all (the initial load
   // failed) shows the error state with a way to retry.
   if (!wallet.data) {
+    const { message, reference } = failureCopy(wallet.error, t('error'));
     return (
       <div className='glass rounded-xl shadow-soft p-lg flex flex-wrap items-center justify-between gap-md'>
-        <p className='text-sm text-muted-foreground'>{t('error')}</p>
+        <div>
+          <p className='text-sm text-muted-foreground'>{message}</p>
+          <FailureReference reference={reference} />
+        </div>
         <Button variant='outline' size='sm' onClick={() => void wallet.refetch()}>
           {tCommon('retry')}
         </Button>

@@ -187,6 +187,8 @@ export enum AdminAction {
   ESTABLISHMENT_UPDATED = 'establishment_updated',
   ESTABLISHMENT_TRIAL_EXTENDED = 'establishment_trial_extended',
   ESTABLISHMENT_MARKED_AS_PAID = 'establishment_marked_as_paid',
+  /** The shop may publish again today, after an administrator's cancel stopped it. */
+  ESTABLISHMENT_PUBLISHING_STOP_LIFTED = 'establishment_publishing_stop_lifted',
 
   // Order Actions
   ORDER_CANCELLED = 'order_cancelled',

@@ -12,6 +12,7 @@ import {
 import { useTranslations } from 'next-intl';
 
 import { formatMoney } from '@/lib/format';
+import { tokenColor } from '@/lib/token-color';
 
 export interface ChartPoint {
   label: string;
@@ -45,16 +46,16 @@ function CustomTooltip({
   if (!point) return null;
 
   return (
-    <div className='glass rounded-xl px-[16px] py-md shadow-elegant'>
-      <div className='text-[10px] uppercase tracking-wider text-primary-500/60'>{point.label}</div>
+    <div className='glass rounded-xl px-md py-md shadow-elegant'>
+      <div className='text-xs uppercase tracking-wider text-primary-500/60'>{point.label}</div>
       <div className='font-display text-xl text-primary-500'>
         {formatMoney(locale, point.earned, 'TND')}
       </div>
-      <div className='mt-xxs text-[11px] text-primary-500/60'>
+      <div className='mt-xxs text-sm text-primary-500/60'>
         {point.bags} {bagsUnit}
       </div>
       {isPeak(point) && point.earned > 0 && (
-        <div className='mt-xs text-[11px] font-medium text-brand-green'>{peakLabel}</div>
+        <div className='mt-xs text-sm font-medium text-brand-green'>{peakLabel}</div>
       )}
     </div>
   );
@@ -67,21 +68,25 @@ function CustomTooltip({
  */
 export default function TrendChartPlot({ chartData, peak, locale }: TrendChartPlotProps) {
   const t = useTranslations('dashboard.trendChart');
+  // Recharts takes colours as SVG props, not classes: the primary token, read
+  // from the page so the curve follows the theme the card around it does.
+  const line = tokenColor('primary');
+  const peakMark = tokenColor('accent');
 
   return (
     <ResponsiveContainer width='100%' height='100%'>
       <AreaChart data={chartData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
         <defs>
           <linearGradient id='areaFill' x1='0' y1='0' x2='0' y2='1'>
-            <stop offset='0%' stopColor='#1E4448' stopOpacity={0.45} />
-            <stop offset='100%' stopColor='#1E4448' stopOpacity={0} />
+            <stop offset='0%' stopColor={line} stopOpacity={0.45} />
+            <stop offset='100%' stopColor={line} stopOpacity={0} />
           </linearGradient>
         </defs>
         <XAxis
           dataKey='label'
           tickLine={false}
           axisLine={false}
-          tick={{ fill: 'rgba(30,68,72,0.6)', fontSize: 12 }}
+          tick={{ fill: tokenColor('primary', 0.6), fontSize: 12 }}
         />
         <YAxis hide />
         <Tooltip
@@ -93,12 +98,13 @@ export default function TrendChartPlot({ chartData, peak, locale }: TrendChartPl
               isPeak={point => point === peak}
             />
           }
-          cursor={{ stroke: 'rgba(30,68,72,0.2)', strokeDasharray: '4 4' }}
+          cursor={{ stroke: tokenColor('primary', 0.2), strokeDasharray: '4 4' }}
         />
         <Area
           type='monotone'
           dataKey='earned'
-          stroke='#1E4448'
+          // No token yet (no document): Recharts keeps its own stroke.
+          {...(line === undefined ? {} : { stroke: line })}
           strokeWidth={2.5}
           fill='url(#areaFill)'
         />
@@ -107,7 +113,8 @@ export default function TrendChartPlot({ chartData, peak, locale }: TrendChartPl
             x={peak.label}
             y={peak.earned}
             r={6}
-            fill='#FF7973'
+            // The accent token: DESIGN.md keeps coral for marks like this one.
+            {...(peakMark === undefined ? {} : { fill: peakMark })}
             stroke='white'
             strokeWidth={2}
           />

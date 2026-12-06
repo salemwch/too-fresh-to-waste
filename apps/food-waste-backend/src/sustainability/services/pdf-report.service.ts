@@ -49,7 +49,7 @@ function sanitizeForPdf(text: string): string {
   return text
     .replace(/[  ]/g, ' ') // narrow no-break space & no-break space → regular space
     .replace(/[–]/g, '-') // en-dash
-    .replace(/[—]/g, '--') // em-dash
+    .replace(/[—]/g, '-') // em-dash, written as a hyphen like everywhere on screen
     .replace(/[‘’]/g, "'") // smart single quotes
     .replace(/[“”]/g, '"') // smart double quotes
     .replace(/[…]/g, '...'); // ellipsis

@@ -187,7 +187,6 @@ describe('"Log out all devices" confirms first', () => {
       refusal(429, 'REAUTH_TEMPORARILY_LOCKED'),
       twoStep.errors.reauthLocked,
     ],
-    ['a server error', refusal(500, 'INTERNAL_ERROR'), reauth.errors.generic],
   ])('%s: translated, and this page stays signed in', async (_label, error, sentence) => {
     await securityTabFor('local');
     const form = await openForm(twoStep.passwordLabel);
@@ -200,6 +199,21 @@ describe('"Log out all devices" confirms first', () => {
 
     expect(await within(form).findByRole('alert')).toHaveTextContent(sentence);
     expect(screen.queryByText('Server words.')).toBeNull();
+    expect(mockLogout).not.toHaveBeenCalled();
+    expect(within(form).getByLabelText(twoStep.passwordLabel)).toHaveValue('');
+  });
+
+  it("a server error: the server's words, and this page stays signed in", async () => {
+    await securityTabFor('local');
+    const form = await openForm(twoStep.passwordLabel);
+    mockLogoutAll.mockRejectedValue(refusal(500, 'INTERNAL_ERROR'));
+    fireEvent.change(within(form).getByLabelText(twoStep.passwordLabel), {
+      target: { value: 'my secret' },
+    });
+
+    submit(form);
+
+    expect(await within(form).findByRole('alert')).toHaveTextContent('Server words.');
     expect(mockLogout).not.toHaveBeenCalled();
     expect(within(form).getByLabelText(twoStep.passwordLabel)).toHaveValue('');
   });

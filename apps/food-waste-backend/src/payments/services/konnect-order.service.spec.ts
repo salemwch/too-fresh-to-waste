@@ -3,6 +3,7 @@ import { BadRequestException } from '@nestjs/common';
 
 import { appError } from '../../common/errors';
 import { ConfigService } from '@nestjs/config';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { getConnectionToken, getModelToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import { Types } from 'mongoose';
@@ -157,6 +158,7 @@ describe('KonnectOrderService', () => {
         { provide: getModelToken(PlatformTransaction.name), useValue: platformTxModel },
         { provide: getModelToken(Establishment.name), useValue: establishmentModel },
         { provide: getModelToken(RefundRequest.name), useValue: refundRequestModel },
+        { provide: EventEmitter2, useValue: { emit: jest.fn() } },
       ],
     }).compile();
 
@@ -365,6 +367,40 @@ describe('KonnectOrderService', () => {
         });
         expect(orderUpdateCall).toBeDefined();
         expect(orderUpdateCall[1].status).toBe(OrderStatus.RESERVED);
+      });
+
+      it('announces the paid order to its shop once, and a listener that throws never fails the webhook', async () => {
+        attemptModel.findOne.mockResolvedValue(makeAttempt());
+        konnectService.getPaymentDetails.mockResolvedValue(completedPaymentDetails);
+        orderModel.findById.mockResolvedValue(makeOrder());
+        attemptModel.findOneAndUpdate.mockResolvedValue(makeAttempt({ status: 'processing' }));
+        orderModel.findOneAndUpdate.mockResolvedValue({ _id: ORDER_ID });
+        establishmentModel.findById.mockReturnValue({
+          select: jest.fn().mockReturnValue({
+            lean: jest.fn().mockResolvedValue({ _id: ESTABLISHMENT_ID, ownerId: MERCHANT_ID }),
+          }),
+        });
+        const emitter = (service as unknown as { eventEmitter: { emit: jest.Mock } }).eventEmitter;
+        emitter.emit.mockImplementation(() => {
+          throw new Error('listener exploded');
+        });
+        const logError = jest.spyOn(
+          (service as unknown as { logger: { error: (m: string) => void } }).logger,
+          'error',
+        );
+
+        await expect(service.handleOrderWebhook(PAYMENT_REF)).resolves.toBeUndefined();
+
+        expect(emitter.emit).toHaveBeenCalledTimes(1);
+        expect(emitter.emit).toHaveBeenCalledWith('order.preparable', {
+          orderId: ORDER_ID.toString(),
+        });
+        expect(logError).toHaveBeenCalledWith(expect.stringContaining('listener exploded'));
+        // Still paid, and the attempt is not handed back for a retry.
+        expect(attemptModel.findOneAndUpdate).not.toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({ status: 'pending' }),
+        );
       });
 
       it('books no platform revenue or charity pledge at payment time', async () => {

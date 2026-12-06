@@ -7,6 +7,8 @@ import { useTranslations } from 'next-intl';
 import axios from 'axios';
 import { geolocationService } from '@/services/geolocation.service';
 import type { PlaceSuggestion, PlaceDetails } from '@/types/geolocation';
+import { FailureReference } from '@/components/failure-reference';
+import { useFailureCopy } from '@/lib/use-failure-copy';
 
 /** Check if an error was caused by an intentional request cancellation */
 function isAbortError(error: unknown): boolean {
@@ -58,7 +60,12 @@ export function BusinessSearchAutocomplete({
   const [showDropdown, setShowDropdown] = useState(false);
   const [isSelectingDetails, setIsSelectingDetails] = useState(false);
   const [hasError, setHasError] = useState(false);
+  /** The failed search's reference, when the server gave one; the line itself is this field's own. */
+  const [searchReference, setSearchReference] = useState<string | null>(null);
+  const failureCopy = useFailureCopy();
   const [placeConflict, setPlaceConflict] = useState<string | null>(null);
+  /** The reference of a failed place lookup, shown under its line; null for a refusal of our own. */
+  const [placeReference, setPlaceReference] = useState<string | null>(null);
 
   const sessionTokenRef = useRef(generateSessionToken());
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -85,65 +92,69 @@ export function BusinessSearchAutocomplete({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const fetchSuggestions = useCallback(async (input: string) => {
-    const trimmed = input.trim().toLowerCase();
+  const fetchSuggestions = useCallback(
+    async (input: string) => {
+      const trimmed = input.trim().toLowerCase();
 
-    if (trimmed.length < MIN_QUERY_LENGTH) {
-      setSuggestions([]);
-      setShowDropdown(false);
-      setHasError(false);
-      return;
-    }
-
-    // 1. Serve from cache if available (instant, zero API cost)
-    const cached = cacheRef.current.get(trimmed);
-    if (cached) {
-      setSuggestions(cached);
-      setShowDropdown(true);
-      setHasError(false);
-      return;
-    }
-
-    // 2. Abort any in-flight request before starting a new one
-    abortControllerRef.current?.abort();
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
-
-    setIsLoading(true);
-    setHasError(false);
-    try {
-      const res = await geolocationService.autocomplete(
-        input,
-        sessionTokenRef.current,
-        5,
-        controller.signal,
-      );
-      const body = res.data as { data?: PlaceSuggestion[] };
-      const data = body.data ?? [];
-      const results = Array.isArray(data) ? data : [];
-
-      // 3. Store in cache (evict oldest if limit reached)
-      if (cacheRef.current.size >= CACHE_MAX_ENTRIES) {
-        const oldestKey = cacheRef.current.keys().next().value;
-        if (oldestKey !== undefined) cacheRef.current.delete(oldestKey);
+      if (trimmed.length < MIN_QUERY_LENGTH) {
+        setSuggestions([]);
+        setShowDropdown(false);
+        setHasError(false);
+        return;
       }
-      cacheRef.current.set(trimmed, results);
 
-      setSuggestions(results);
-      setShowDropdown(true);
-    } catch (error) {
-      // Ignore aborted requests — user kept typing, a new request replaced this one
-      if (isAbortError(error)) return;
-      setSuggestions([]);
-      setHasError(true);
-      setShowDropdown(true);
-    } finally {
-      // Only clear loading if this controller wasn't replaced
-      if (abortControllerRef.current === controller) {
-        setIsLoading(false);
+      // 1. Serve from cache if available (instant, zero API cost)
+      const cached = cacheRef.current.get(trimmed);
+      if (cached) {
+        setSuggestions(cached);
+        setShowDropdown(true);
+        setHasError(false);
+        return;
       }
-    }
-  }, []);
+
+      // 2. Abort any in-flight request before starting a new one
+      abortControllerRef.current?.abort();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+
+      setIsLoading(true);
+      setHasError(false);
+      try {
+        const res = await geolocationService.autocomplete(
+          input,
+          sessionTokenRef.current,
+          5,
+          controller.signal,
+        );
+        const body = res.data as { data?: PlaceSuggestion[] };
+        const data = body.data ?? [];
+        const results = Array.isArray(data) ? data : [];
+
+        // 3. Store in cache (evict oldest if limit reached)
+        if (cacheRef.current.size >= CACHE_MAX_ENTRIES) {
+          const oldestKey = cacheRef.current.keys().next().value;
+          if (oldestKey !== undefined) cacheRef.current.delete(oldestKey);
+        }
+        cacheRef.current.set(trimmed, results);
+
+        setSuggestions(results);
+        setShowDropdown(true);
+      } catch (error) {
+        // Ignore aborted requests — user kept typing, a new request replaced this one
+        if (isAbortError(error)) return;
+        setSuggestions([]);
+        setHasError(true);
+        setSearchReference(failureCopy(error, '').reference);
+        setShowDropdown(true);
+      } finally {
+        // Only clear loading if this controller wasn't replaced
+        if (abortControllerRef.current === controller) {
+          setIsLoading(false);
+        }
+      }
+    },
+    [failureCopy],
+  );
 
   const handleInputChange = useCallback(
     (value: string) => {
@@ -164,6 +175,7 @@ export function BusinessSearchAutocomplete({
     async (suggestion: PlaceSuggestion) => {
       setShowDropdown(false);
       setPlaceConflict(null);
+      setPlaceReference(null);
       setIsSelectingDetails(true);
 
       try {
@@ -215,14 +227,17 @@ export function BusinessSearchAutocomplete({
         // Generate new session token for next search session
         cacheRef.current.clear();
         sessionTokenRef.current = generateSessionToken();
-      } catch {
-        // If any fetch fails, allow user to retry
+      } catch (error) {
+        // Say why, and reopen the list so the user can pick again.
+        const { message, reference } = failureCopy(error, t('placeDetailsFailed'));
+        setPlaceConflict(message);
+        setPlaceReference(reference);
         setShowDropdown(true);
       } finally {
         setIsSelectingDetails(false);
       }
     },
-    [onSelect, t],
+    [onSelect, t, failureCopy],
   );
 
   const handleClear = useCallback(() => {
@@ -231,6 +246,7 @@ export function BusinessSearchAutocomplete({
     setShowDropdown(false);
     setHasError(false);
     setPlaceConflict(null);
+    setPlaceReference(null);
     abortControllerRef.current?.abort();
     cacheRef.current.clear();
     sessionTokenRef.current = generateSessionToken();
@@ -320,7 +336,10 @@ export function BusinessSearchAutocomplete({
       {placeConflict && (
         <div className='mt-sm flex items-start gap-sm rounded-lg border border-destructive/30 bg-destructive/5 px-md py-2.5 text-sm text-destructive'>
           <CircleAlert className='mt-xxs h-4 w-4 shrink-0' />
-          <span>{placeConflict}</span>
+          <div>
+            <span>{placeConflict}</span>
+            <FailureReference reference={placeReference} />
+          </div>
         </div>
       )}
 
@@ -338,6 +357,7 @@ export function BusinessSearchAutocomplete({
                 <CircleAlert className='h-4 w-4 shrink-0' />
                 {t('searchError')}
               </p>
+              <FailureReference reference={searchReference} />
               {notListedAction}
             </div>
           ) : suggestions.length === 0 ? (

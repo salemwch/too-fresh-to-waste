@@ -40,7 +40,7 @@ docker compose up -d mongodb mongo-init redis backend
 #    All five variables matter — see below.
 NODE_ENV=development ALLOW_LOADTEST_SEED=true PAYMENT_PROVIDER=stub FEATURE_ONLINE_PAYMENT=true \
   BACKEND_URL=http://localhost:3000 \
-  DATABASE_URL="mongodb://$MONGO_ROOT_USERNAME:$MONGO_ROOT_PASSWORD@localhost:27017/foodwaste?authSource=admin&replicaSet=rs0&directConnection=true" \
+  DATABASE_URL="mongodb://$MONGO_ROOT_USERNAME:$MONGO_ROOT_PASSWORD@localhost:27017/toofreshtowaste?authSource=admin&replicaSet=rs0&directConnection=true" \
   pnpm --filter @foodwaste/backend seed:loadtest
 
 # 3. run a suite

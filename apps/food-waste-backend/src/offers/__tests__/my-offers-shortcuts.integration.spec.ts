@@ -440,6 +440,39 @@ describe('GET /offers/my-offers/shortcuts (real MongoDB, HTTP)', () => {
     });
   });
 
+  describe('offers a daily Surprise Bag made', () => {
+    it('are in neither list: their bag puts each day on sale from its schedule', async () => {
+      const w = await world();
+      const day = yesterdayStart();
+      const fromBag = (): Json => ({
+        listingId: new Types.ObjectId(),
+        availabilityDate: DateTime.fromMillis(day, { zone: BUSINESS_TIMEZONE }).toISODate(),
+      });
+      await w.offer({ ...fromBag(), comeback: { seq: 9, at: new Date(), reason: 'time' } });
+      await w.ran(day + HOUR_MS, day + 3 * HOUR_MS, fromBag());
+      const usual = await w.offer();
+      const ran = await w.ran(day + HOUR_MS, day + 3 * HOUR_MS);
+
+      const got = await shortcuts(w.OWNER);
+
+      expect(idsOf(got.usual)).toEqual(hex(usual));
+      expect(idsOf(got.yesterday)).toEqual(hex(ran));
+      expect(got.truncated).toBe(false);
+    });
+
+    it('an offer stored with no bag (null) is listed like any other', async () => {
+      const w = await world();
+      const day = yesterdayStart();
+      const usual = await w.offer({ listingId: null });
+      const ran = await w.ran(day + HOUR_MS, day + 3 * HOUR_MS, { listingId: null });
+
+      const got = await shortcuts(w.OWNER);
+
+      expect(idsOf(got.usual)).toEqual(hex(usual));
+      expect(idsOf(got.yesterday)).toEqual(hex(ran));
+    });
+  });
+
   describe('scope: only the shops the caller works on', () => {
     async function twoShops() {
       const w = await world('Shop A');

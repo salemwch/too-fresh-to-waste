@@ -8,6 +8,7 @@ import {
   EstablishmentSubscriptionExpiredEvent,
   EstablishmentTrialExpiringSoonEvent,
   EstablishmentTrialExpiredEvent,
+  STORE_PLAN_EVENTS,
 } from '../../common/events/admin-establishment.events';
 import { CronLockName, CronLockTtl } from '../../common/constants/cron-lock.constant';
 import { CronSchedule } from '../../common/constants/cron-schedule.constant';
@@ -204,7 +205,7 @@ export class TrialExpiryTask {
       const ownerId = this.extractOwnerId(establishment.ownerId);
 
       await this.eventBus.emit(
-        'establishment.trial.expiring_soon',
+        STORE_PLAN_EVENTS.trialExpiringSoon,
         new EstablishmentTrialExpiringSoonEvent(
           establishment._id.toString(),
           establishment.name,
@@ -255,7 +256,7 @@ export class TrialExpiryTask {
       }
       await this.storeStop.settleSafely(establishment._id.toString());
       await this.eventBus.emit(
-        'establishment.trial.expired',
+        STORE_PLAN_EVENTS.trialExpired,
         new EstablishmentTrialExpiredEvent(
           establishment._id.toString(),
           establishment.name,
@@ -314,7 +315,7 @@ export class TrialExpiryTask {
       }
       await this.storeStop.settleSafely(establishment._id.toString());
       await this.eventBus.emit(
-        'establishment.subscription.expired',
+        STORE_PLAN_EVENTS.subscriptionExpired,
         new EstablishmentSubscriptionExpiredEvent(
           establishment._id.toString(),
           establishment.name,

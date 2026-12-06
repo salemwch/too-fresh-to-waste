@@ -26,7 +26,10 @@ import {
 import { LocationSwitcher } from '@/components/dashboard/organization/location-switcher';
 import { dashboardService } from '@/services/dashboard.service';
 import { ProGate } from '@/components/dashboard/merchant/pro-gate';
-import { useFormat } from '@/lib/use-format';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
+import { toastFailure } from '@/lib/failure-toast';
+import { useFailureCopy } from '@/lib/use-failure-copy';
+import { saveFile } from '@/lib/save-file';
 
 function MetricRow({
   label,
@@ -51,6 +54,7 @@ function MetricRow({
 function EsgContent() {
   const fmt = useFormat();
   const t = useTranslations('dashboard.merchantEsg');
+  const failureCopy = useFailureCopy();
   const [downloading, setDownloading] = useState(false);
   const tierQuery = useEsgTier();
   const carbonQuery = useCarbonMetrics();
@@ -68,15 +72,10 @@ function EsgContent() {
     try {
       const response = await dashboardService.downloadCarbonBalanceReport();
       const blob = new Blob([response.data as BlobPart], { type: 'application/pdf' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `carbon-balance-${new Date().toISOString().split('T')[0]}.pdf`;
-      a.click();
-      URL.revokeObjectURL(url);
+      saveFile(blob, `carbon-balance-${new Date().toISOString().split('T')[0]}.pdf`);
       toast.success(t('pdfDownloaded'));
-    } catch {
-      toast.error(t('pdfError'));
+    } catch (error) {
+      toastFailure(failureCopy(error, t('pdfError')));
     } finally {
       setDownloading(false);
     }
@@ -130,7 +129,7 @@ function EsgContent() {
                 ? tier.currentBadge
                   ? `${tier.currentLabel} ${tier.currentBadge}`
                   : tier.currentLabel
-                : '—'}
+                : MISSING_VALUE}
             </div>
           </div>
           <div className='ms-auto text-end'>

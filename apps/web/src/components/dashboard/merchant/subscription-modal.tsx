@@ -10,6 +10,8 @@ import {
   type SubscriptionTier,
 } from '@foodwaste/shared';
 import { useFormat } from '@/lib/use-format';
+import { useFailureCopy, type FailureCopy } from '@/lib/use-failure-copy';
+import { FailureReference } from '@/components/failure-reference';
 import { subscriptionService } from '@/services/subscription.service';
 import {
   Dialog,
@@ -83,9 +85,10 @@ export function SubscriptionModal({
   establishmentId: string;
 }) {
   const t = useTranslations('subscription');
+  const failureCopy = useFailureCopy();
   const [cycle, setCycle] = useState<Cycle>('monthly');
   const [loading, setLoading] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<FailureCopy | null>(null);
 
   async function handleSubscribe(tier: Tier) {
     setLoading(`${tier}-${cycle}`);
@@ -94,8 +97,8 @@ export function SubscriptionModal({
       const response = await subscriptionService.initiatePayment(tier, cycle, establishmentId);
       const { payUrl } = response.data.data;
       window.location.href = payUrl;
-    } catch {
-      setError(t('errorGeneric'));
+    } catch (err) {
+      setError(failureCopy(err, t('errorGeneric')));
       setLoading(null);
     }
   }
@@ -201,7 +204,12 @@ export function SubscriptionModal({
           </div>
         </div>
 
-        {error && <p className='text-center text-sm text-destructive'>{error}</p>}
+        {error && (
+          <div role='alert' className='space-y-xxs text-center'>
+            <p className='text-sm text-destructive'>{error.message}</p>
+            <FailureReference reference={error.reference} />
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );

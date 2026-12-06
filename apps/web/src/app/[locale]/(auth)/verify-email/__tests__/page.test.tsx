@@ -150,16 +150,25 @@ describe('verify-email outcomes', () => {
     expect(mockVerify).not.toHaveBeenCalled();
   });
 
-  it('a token the server refuses: the failure with resend, after the spinner', async () => {
+  it('a token the server refuses: its reason and reference, with resend, after the spinner', async () => {
     mockSearch = 'token=used';
-    mockVerify.mockRejectedValue(rejectWith(400));
+    mockVerify.mockRejectedValue(
+      new AxiosError('failed', 'ERR_BAD_REQUEST', undefined, null, {
+        data: { message: 'This link was already used.', errorId: 'ERR-55' },
+        status: 400,
+        statusText: '',
+        headers: {},
+        config: {} as InternalAxiosRequestConfig,
+      }),
+    );
     render(page());
     expect(document.querySelector('[aria-busy="true"]')).not.toBeNull();
 
     expect(
       await screen.findByRole('heading', { name: en.auth.verifyEmailFailedTitle }),
     ).toBeTruthy();
-    expectFailure(en.auth.verifyEmailFailedMessage);
+    expectFailure('This link was already used.');
+    expect(screen.getByText(en.common.errorReference.replace('{id}', 'ERR-55'))).toBeTruthy();
     expect(mockVerify).toHaveBeenCalledWith({ token: 'used' });
     // A failure keeps the URL: the link may be retried from the email.
     expect(mockReplace).not.toHaveBeenCalled();

@@ -267,86 +267,19 @@ export interface MerchantWallet {
 
 // ─── My Establishment ────────────────────────────────────────────────────────
 
-export interface DocumentMetadata {
-  fileName: string;
-  fileSize: number;
-  mimeType: string;
-  uploadedAt: string;
-  uploadedBy?: string;
-  verified?: boolean;
-  verifiedAt?: string;
-  verifiedBy?: string;
-  expiryDate?: string;
-  notes?: string;
-}
+/**
+ * One shop of `GET /establishments/my-establishment`, exactly as the route
+ * sends it (`MyEstablishmentDto`, the backend's `toMyEstablishment`): nothing
+ * hand-mirrored, so a field the route stops sending fails to compile here.
+ */
+export type MyEstablishment = ApiSchemas['MyEstablishmentDto'];
 
-/** @public — used via inline import() type in establishment page */
-export interface LegalDocuments {
-  siret?: string;
-  license?: string;
-  vatNumber?: string;
-  businessLicenseUrl?: string;
-  businessLicenseMetadata?: DocumentMetadata;
-  foodSafetyLicenseUrl?: string;
-  foodSafetyLicenseMetadata?: DocumentMetadata;
-  insuranceDocumentUrl?: string;
-  insuranceDocumentMetadata?: DocumentMetadata;
-  taxCertificateUrl?: string;
-  taxCertificateMetadata?: DocumentMetadata;
-  ownerIdDocumentUrl?: string;
-  ownerIdDocumentMetadata?: DocumentMetadata;
-  /** `_id` names one in `GET /establishments/:id/documents/additional/url?documentId=`. */
-  additionalDocuments?: Array<{
-    _id?: string;
-    type: string;
-    url: string;
-    metadata: DocumentMetadata;
-  }>;
-}
-
-export interface MyEstablishment {
-  _id: string;
-  name: string;
-  description?: string;
-  type?: string;
-  /** 'pending' | 'active' | 'suspended' | 'rejected' | 'inactive' */
-  status?: string;
-  address?: {
-    street?: string;
-    city?: string;
-    postalCode?: string;
-    country?: string;
-    coordinates?: {
-      type: string;
-      coordinates: [number, number];
-    };
-  };
-  phoneNumber?: string;
-  email?: string;
-  website?: string;
-  images?: string[];
-  cuisineTypes?: string[];
-  businessHours?: Record<string, { open: string; close: string; closed: boolean }>;
-  acceptsReservations?: boolean;
-  isVerified?: boolean;
-  isActive?: boolean;
-  averageRating?: number;
-  totalReviews?: number;
-  totalOffers?: number;
-  completedOrders?: number;
-  rejectionReason?: string;
-  googlePlaceId?: string;
-  profileImage?: string;
-  legalDocuments?: LegalDocuments;
-  createdAt?: string;
-  updatedAt?: string;
-  /** Trial / subscription lifecycle */
-  subscriptionStatus?: 'trial' | 'paid' | 'suspended';
-  trialEndsAt?: string;
-  subscriptionTier?: 'standard' | 'pro';
-  subscriptionCycle?: 'monthly' | 'yearly';
-  subscriptionExpiresAt?: string;
-}
+/**
+ * Where a shop stands for orders, worked out by the server
+ * (`ShopOrdersStateDto`): its platform block, its own pause, a publishing stop
+ * for today, and whether the pause and resume routes accept a request now.
+ */
+export type ShopOrdersState = MyEstablishment['ordersState'];
 
 // ─── Created offer (response from POST /offers) ──────────────────────────────
 
@@ -363,7 +296,7 @@ interface SurpriseBagPickupSlot {
 
 export type OfferBagType = 'surprise_bag' | 'specific_items' | 'meal_deal';
 
-export interface CreateSurpriseBagPayload {
+export interface CreateOneOffOfferPayload {
   title: string;
   description: string;
   establishmentId: string;
@@ -373,6 +306,8 @@ export interface CreateSurpriseBagPayload {
     discountedPrice: number;
   };
   totalQuantity: number;
+  /** What the offer holds (`OfferItemDto`); omitted when the merchant chose none. */
+  items?: ApiSchemas['OfferItemDto'][];
   /** Weight per bag as "<number> kg"; omitted when the merchant leaves it empty. */
   estimatedWeight?: string;
   availableFrom: string;
@@ -381,6 +316,8 @@ export interface CreateSurpriseBagPayload {
   isPickupToday: boolean;
   isPickupTomorrow: boolean;
   timezone: string;
+  /** True puts the offer on sale at once ("Publish now"); false saves a draft. */
+  publish: boolean;
 }
 
 // ─── Merchant Offers ────────────────────────────────────────────────────────
@@ -419,6 +356,13 @@ export interface MerchantOffer {
    */
   estimatedWeight?: NonNullable<ApiSchemas['OfferCardDto']['estimatedWeight']>;
   status: string;
+  /**
+   * The Surprise Bag listing this offer is a day of; absent for an offer made
+   * by hand. Typed from the generated card (`my-offers` sends
+   * `OfferCardDto.listingId`), so a renamed field fails to compile here
+   * instead of hiding the daily-bag marker.
+   */
+  listingId?: NonNullable<ApiSchemas['OfferCardDto']['listingId']>;
   isActive?: boolean;
   isFeatured: boolean;
   establishment: {

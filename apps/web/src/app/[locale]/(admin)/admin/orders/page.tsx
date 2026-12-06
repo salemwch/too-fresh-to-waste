@@ -37,13 +37,11 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-  Sheet,
-  SheetContent,
-  SheetTitle,
   Separator,
   Avatar,
   AvatarFallback,
 } from '@foodwaste/ui';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { AdminModuleHeader } from '@/components/dashboard/admin/admin-module-header';
 import { AdminTabNav } from '@/components/dashboard/admin/admin-tab-nav';
 import { AdminKpiRow } from '@/components/dashboard/admin/admin-kpi-row';
@@ -53,6 +51,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { orderStatusColor } from '@/lib/order-status';
 import { actionErrorToast } from '@/lib/action-error-toast';
+import { useFailureCopy } from '@/lib/use-failure-copy';
 import { toast } from 'sonner';
 import {
   useAdminOrders,
@@ -66,8 +65,9 @@ import {
 } from '@/hooks/use-admin';
 import type { KpiItem } from '@/components/dashboard/admin/admin-kpi-row';
 import type { AdminTab } from '@/components/dashboard/admin/admin-tab-nav';
+import { AdminPageFallback } from '@/components/dashboard/admin/admin-page-fallback';
 import { DISPUTE_RATE_ALERT } from '@/lib/admin-thresholds';
-import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 import { useOrderCancellationLabel } from '@/lib/order-cancellation';
 import type {
   AdminOrderItem,
@@ -81,8 +81,6 @@ import type {
 function formatCurrency(v: number) {
   return `${v.toFixed(2)} TND`;
 }
-
-const EM_DASH = '—';
 
 /** One timestamp in the delivery leg, or the pending placeholder. */
 function DeliveryStep({
@@ -99,7 +97,7 @@ function DeliveryStep({
     <div className='flex items-center justify-between'>
       <span className='text-xs text-muted-foreground'>{label}</span>
       <span className={cn('text-xs', at ? 'font-medium' : 'text-muted-foreground')}>
-        {at ? (fmt.dateShortTime(at) ?? MISSING_COUNT) : pending}
+        {at ? (fmt.dateShortTime(at) ?? MISSING_VALUE) : pending}
       </span>
     </div>
   );
@@ -180,10 +178,19 @@ function LockedBadge() {
 }
 
 const unlockError = actionErrorToast('admin-order-unlock-error');
+/** One toast for a refused cancel, refund, delete or expiry run, replaced by the next one. */
+const orderActionError = actionErrorToast('admin-order-action-error');
+
+type OrderActionFailure =
+  | 'actions.cancelFailed'
+  | 'actions.refundFailed'
+  | 'actions.deleteFailed'
+  | 'actions.processExpiredFailed';
 
 /** One unlock for the row and the sheet: same request, same answer on screen. */
 function useUnlockCode() {
   const t = useTranslations('adminOrders');
+  const failureCopy = useFailureCopy();
   const { mutate, isPending } = useAdminUnlockPickup();
   const unlock = useCallback(
     (orderId: string) =>
@@ -192,9 +199,12 @@ function useUnlockCode() {
           unlockError.clear();
           toast.success(t('actions.unlockCodeSuccess'));
         },
-        onError: () => unlockError.show(t('actions.unlockCodeFailed')),
+        onError: error => {
+          const { message, reference } = failureCopy(error, t('actions.unlockCodeFailed'));
+          unlockError.show(message, reference);
+        },
       }),
-    [mutate, t],
+    [failureCopy, mutate, t],
   );
   return { unlock, isPending };
 }
@@ -248,7 +258,7 @@ function OrderDetailDrawer({
               <div>
                 <p className='text-base font-semibold'>{order.orderNumber}</p>
                 <p className='mt-xxs text-xs text-muted-foreground'>
-                  {fmt.dateTime(order.createdAt) ?? MISSING_COUNT}
+                  {fmt.dateTime(order.createdAt) ?? MISSING_VALUE}
                 </p>
               </div>
               <div className='flex flex-col items-end gap-xs'>
@@ -326,7 +336,7 @@ function OrderDetailDrawer({
               </div>
             </section>
 
-            {/* Delivery — only rendered for delivery orders; pickup is the
+            {/* Delivery - only rendered for delivery orders; pickup is the
                 default mode and has no driver leg to show. */}
             {order.deliveryMode === 'delivery' && (
               <>
@@ -344,7 +354,7 @@ function OrderDetailDrawer({
                         {order.driver?.name ?? tDelivery('unassigned')}
                       </p>
                       <p className='text-xs text-muted-foreground'>
-                        {order.deliveryAddress?.city ?? EM_DASH}
+                        {order.deliveryAddress?.city ?? MISSING_VALUE}
                         {order.estimatedDistanceKm != null &&
                           ` · ${order.estimatedDistanceKm.toFixed(1)} km`}
                       </p>
@@ -420,7 +430,7 @@ function OrderDetailDrawer({
                     <span className='text-xs'>{t('sheet.created')}</span>
                   </div>
                   <span className='text-xs font-medium'>
-                    {fmt.dateTime(order.createdAt) ?? MISSING_COUNT}
+                    {fmt.dateTime(order.createdAt) ?? MISSING_VALUE}
                   </span>
                 </div>
                 {order.expiresAt && (
@@ -430,7 +440,7 @@ function OrderDetailDrawer({
                       <span className='text-xs'>{t('sheet.pickupBefore')}</span>
                     </div>
                     <span className='text-xs font-medium'>
-                      {fmt.time(order.expiresAt) ?? MISSING_COUNT}
+                      {fmt.time(order.expiresAt) ?? MISSING_VALUE}
                     </span>
                   </div>
                 )}
@@ -555,6 +565,14 @@ function OrdersContent() {
   const tStatus = useTranslations('adminOrders.statuses');
   const tDelivery = useTranslations('adminOrders.delivery');
   const cancellationLabel = useOrderCancellationLabel();
+  const failureCopy = useFailureCopy();
+  const showOrderActionError = useCallback(
+    (error: unknown, fallback: OrderActionFailure) => {
+      const { message, reference } = failureCopy(error, t(fallback));
+      orderActionError.show(message, reference);
+    },
+    [failureCopy, t],
+  );
   const searchParams = useSearchParams();
   const currentTab = searchParams.get('tab') ?? 'all';
 
@@ -611,21 +629,21 @@ function OrdersContent() {
   const kpis: KpiItem[] = [
     {
       label: t('kpi.totalOrders'),
-      value: stats?.totalOrders.toString() ?? '—',
+      value: stats?.totalOrders.toString() ?? MISSING_VALUE,
       icon: ShoppingBag,
       iconBg: 'bg-sky-50',
       iconColor: 'text-sky-600',
     },
     {
       label: t('kpi.activeOrders'),
-      value: stats?.activeOrders.toString() ?? '—',
+      value: stats?.activeOrders.toString() ?? MISSING_VALUE,
       icon: Clock,
       iconBg: 'bg-amber-50',
       iconColor: 'text-amber-600',
     },
     {
       label: t('kpi.disputeRate'),
-      value: stats ? `${(stats.disputeRate * 100).toFixed(1)}%` : '—',
+      value: stats ? `${(stats.disputeRate * 100).toFixed(1)}%` : MISSING_VALUE,
       icon: TriangleAlert,
       iconBg: 'bg-orange-50',
       iconColor: 'text-orange-600',
@@ -633,7 +651,7 @@ function OrdersContent() {
     },
     {
       label: t('kpi.totalRevenue'),
-      value: stats ? formatCurrency(stats.totalRevenue) : '—',
+      value: stats ? formatCurrency(stats.totalRevenue) : MISSING_VALUE,
       icon: DollarSign,
       iconBg: 'bg-emerald-50',
       iconColor: 'text-emerald-600',
@@ -650,10 +668,14 @@ function OrdersContent() {
       if (!cancelDialog.orderId || !reason) return;
       cancelMutation.mutate(
         { orderId: cancelDialog.orderId, payload: { reason } },
-        { onSettled: () => setCancelDialog({ open: false, orderId: null }) },
+        {
+          onSuccess: () => orderActionError.clear(),
+          onError: error => showOrderActionError(error, 'actions.cancelFailed'),
+          onSettled: () => setCancelDialog({ open: false, orderId: null }),
+        },
       );
     },
-    [cancelDialog.orderId, cancelMutation],
+    [cancelDialog.orderId, cancelMutation, showOrderActionError],
   );
 
   const handleRefundConfirm = useCallback(
@@ -661,10 +683,14 @@ function OrdersContent() {
       if (!refundDialog.orderId || !reason) return;
       refundMutation.mutate(
         { orderId: refundDialog.orderId, payload: { reason } },
-        { onSettled: () => setRefundDialog({ open: false, orderId: null }) },
+        {
+          onSuccess: () => orderActionError.clear(),
+          onError: error => showOrderActionError(error, 'actions.refundFailed'),
+          onSettled: () => setRefundDialog({ open: false, orderId: null }),
+        },
       );
     },
-    [refundDialog.orderId, refundMutation],
+    [refundDialog.orderId, refundMutation, showOrderActionError],
   );
 
   const columns: ColumnDef<AdminOrderItem>[] = [
@@ -675,7 +701,7 @@ function OrdersContent() {
         <div>
           <p className='text-xs font-semibold tabular-nums'>{order.orderNumber}</p>
           <p className='text-[10px] text-muted-foreground'>
-            {fmt.relative(order.createdAt) ?? MISSING_COUNT}
+            {fmt.relative(order.createdAt) ?? MISSING_VALUE}
           </p>
         </div>
       ),
@@ -822,7 +848,11 @@ function OrdersContent() {
             disabled={updateExpiredMutation.isPending}
             onClick={() =>
               updateExpiredMutation.mutate(undefined, {
-                onSuccess: () => toast.success(t('actions.expiredUpdated')),
+                onSuccess: () => {
+                  orderActionError.clear();
+                  toast.success(t('actions.expiredUpdated'));
+                },
+                onError: error => showOrderActionError(error, 'actions.processExpiredFailed'),
               })
             }
           >
@@ -907,6 +937,8 @@ function OrdersContent() {
         onConfirm={() => {
           if (!deleteDialog.orderId) return;
           deleteMutation.mutate(deleteDialog.orderId, {
+            onSuccess: () => orderActionError.clear(),
+            onError: error => showOrderActionError(error, 'actions.deleteFailed'),
             onSettled: () => setDeleteDialog({ open: false, orderId: null }),
           });
         }}
@@ -919,19 +951,7 @@ function OrdersContent() {
 
 export default function AdminOrdersPage() {
   return (
-    <Suspense
-      fallback={
-        <div className='space-y-xl'>
-          <Skeleton className='h-16 rounded-lg' />
-          <div className='grid grid-cols-2 md:grid-cols-4 gap-md'>
-            {[...Array(4)].map((_, i) => (
-              <Skeleton key={i} className='h-24 rounded-lg' />
-            ))}
-          </div>
-          <Skeleton className='h-96 rounded-lg' />
-        </div>
-      }
-    >
+    <Suspense fallback={<AdminPageFallback />}>
       <OrdersContent />
     </Suspense>
   );

@@ -12,6 +12,7 @@ import { AdminModule } from './admin/admin.module';
 import { AnalyticsModule } from './analytics/analytics.module';
 import { ArchiveModule } from './archive/archive.module';
 import { AuthModule } from './auth/auth.module';
+import { AvailabilityModule } from './availability/availability.module';
 import { CommonModule } from './common/common.module';
 import { ClientIpMiddleware } from './common/middleware/client-ip.middleware';
 import { CorrelationIdMiddleware } from './common/middleware/correlation-id.middleware';
@@ -123,6 +124,7 @@ import { VotingModule } from './voting/voting.module';
     UsersModule,
     EstablishmentsModule,
     OffersModule,
+    AvailabilityModule,
     OrdersModule,
     OrderIssuesModule,
     OrganizationsModule,

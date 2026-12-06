@@ -243,7 +243,7 @@ export const loadStoredAuthAsync = createAsyncThunk('auth/loadStoredAuth', async
     if (typeof expiresAt === 'string' && expiresAt !== '') {
       const expiresAtDate = new Date(expiresAt);
       if (expiresAtDate <= new Date()) {
-        Logger.info('[Auth] Access token expired on cold start — will refresh transparently', {
+        Logger.info('[Auth] Access token expired on cold start - will refresh transparently', {
           expiresAt,
         });
         // Fall through: tokens stay in Keychain; reactive refresh handles renewal.
@@ -262,7 +262,7 @@ export const loadStoredAuthAsync = createAsyncThunk('auth/loadStoredAuth', async
     // Return null so flowState stays UNAUTHENTICATED; the session middleware
     // will retry once the device is unlocked and the user taps the app.
     if (error instanceof KeychainLockedError) {
-      Logger.warn('[Auth] Keychain locked during rehydration — tokens preserved, will retry', {
+      Logger.warn('[Auth] Keychain locked during rehydration - tokens preserved, will retry', {
         error: (error as Error).message,
       });
       return null;

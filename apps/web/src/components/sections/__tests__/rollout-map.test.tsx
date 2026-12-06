@@ -16,16 +16,26 @@ import RolloutMap from '../RolloutMap';
 
 const zonesQuery = jest.fn();
 const impactQuery = jest.fn();
+interface WaitlistState {
+  mutate: jest.Mock;
+  isPending: boolean;
+  isError: boolean;
+  isSuccess: boolean;
+  error: unknown;
+}
+const IDLE_WAITLIST: WaitlistState = {
+  mutate: jest.fn(),
+  isPending: false,
+  isError: false,
+  isSuccess: false,
+  error: null,
+};
+const waitlist = jest.fn((): WaitlistState => IDLE_WAITLIST);
 
 jest.mock('@/hooks/use-public', () => ({
   usePublicZones: () => zonesQuery(),
   usePublicImpact: () => impactQuery(),
-  useJoinWaitlist: () => ({
-    mutate: jest.fn(),
-    isPending: false,
-    isError: false,
-    isSuccess: false,
-  }),
+  useJoinWaitlist: () => waitlist(),
 }));
 
 const zone = (over: Partial<PublicZone> & Pick<PublicZone, 'name' | 'status'>): PublicZone => ({
@@ -93,6 +103,46 @@ const renderMap = (
 afterEach(() => {
   zonesQuery.mockReset();
   impactQuery.mockReset();
+  waitlist.mockImplementation(() => IDLE_WAITLIST);
+});
+
+describe('a waitlist sign-up that fails', () => {
+  const failedWith = (error: unknown) =>
+    waitlist.mockImplementation(() => ({ ...IDLE_WAITLIST, isError: true, error }));
+
+  it.each(['en', 'fr', 'ar'] as const)(
+    "%s: shows the server's reason and its reference",
+    locale => {
+      failedWith({
+        response: {
+          status: 409,
+          data: { code: 'ALREADY_WAITING', message: 'Déjà inscrit.', errorId: 'ERR-5' },
+        },
+      });
+      renderMap({}, locale);
+      const messages = { en, fr, ar }[locale];
+
+      const alert = screen.getByRole('alert');
+      expect(alert).toHaveTextContent('Déjà inscrit.');
+      expect(alert).toHaveTextContent(messages.common.errorReference.replace('{id}', 'ERR-5'));
+      expect(alert).not.toHaveTextContent(messages.rollout.form.error);
+    },
+  );
+
+  it('with no answer, says its own line and no reference', () => {
+    failedWith(new Error('Network Error'));
+    renderMap({}, 'fr');
+
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent(fr.rollout.form.error);
+    expect(alert).not.toHaveTextContent('Network Error');
+    expect(alert).not.toHaveTextContent(/ERR-/u);
+  });
+
+  it('says nothing before a sign-up fails', () => {
+    renderMap();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
 });
 
 describe('RolloutMap', () => {

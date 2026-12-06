@@ -10,24 +10,19 @@ import AdminEstablishmentsPage from '@/app/[locale]/(admin)/admin/establishments
 import ar from '@/messages/ar.json';
 import en from '@/messages/en.json';
 import fr from '@/messages/fr.json';
-import type { AdminEstablishment } from '@/types/admin';
+import type { AdminEstablishment, AdminEstablishmentDetail } from '@/types/admin';
+import {
+  adminEstablishment,
+  adminEstablishmentDetail,
+} from '@/test-support/admin-establishment-fixtures';
 
 import { LocationSourceBadge } from '../location-source-badge';
 
-const establishment = (id: string, extra: Partial<AdminEstablishment>): AdminEstablishment => ({
-  id,
-  name: `Shop ${id}`,
-  type: 'bakery' as AdminEstablishment['type'],
-  status: 'pending' as AdminEstablishment['status'],
-  isVerified: false,
-  isActive: false,
-  createdAt: '2026-11-09T10:00:00.000Z',
-  updatedAt: '2026-11-09T10:00:00.000Z',
-  ...extra,
-});
+const establishment = (id: string, extra: Partial<AdminEstablishment>): AdminEstablishment =>
+  adminEstablishment({ id, name: `Shop ${id}`, ...extra });
 
 let mockPending: AdminEstablishment[] = [];
-let mockDetail: AdminEstablishment | undefined;
+let mockDetail: AdminEstablishmentDetail | undefined;
 
 // Every admin hook answers "nothing yet" except the two this review reads.
 jest.mock('@/hooks/use-admin', () => {
@@ -87,7 +82,10 @@ describe('LocationSourceBadge', () => {
 describe('pending-approval review', () => {
   beforeEach(() => {
     mockPending = [
-      establishment('a', { locationSource: 'manual', address: { city: 'Sfax' } }),
+      establishment('a', {
+        locationSource: 'manual',
+        address: { ...adminEstablishment().address, city: 'Sfax' },
+      }),
       establishment('b', { locationSource: 'google_places' }),
       establishment('c', {}),
     ];
@@ -102,7 +100,7 @@ describe('pending-approval review', () => {
   });
 
   it('shows the badge in the review sheet of a manual business', () => {
-    mockDetail = establishment('a', { locationSource: 'manual' });
+    mockDetail = adminEstablishmentDetail({ id: 'a', name: 'Shop a', locationSource: 'manual' });
     renderWith(<AdminEstablishmentsPage />);
     fireEvent.click(screen.getAllByRole('button', { name: t.actions.view })[0]!);
     expect(screen.getAllByText(t.addedByHand)).toHaveLength(2);

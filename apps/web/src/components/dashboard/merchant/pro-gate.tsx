@@ -4,7 +4,9 @@ import { useState } from 'react';
 import { ChartColumn, CircleAlert, FileText, Lock, Star } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
+import { FailureReference } from '@/components/failure-reference';
 import { useMyEstablishment } from '@/hooks/use-merchant-dashboard';
+import { useFailureCopy } from '@/lib/use-failure-copy';
 import { SubscriptionModal } from './subscription-modal';
 
 function PlaceholderSkeleton() {
@@ -67,9 +69,10 @@ function PlaceholderSkeleton() {
  * `ProSubscriptionGuard` enforces the same rule on the data itself.
  */
 export function ProGate({ children }: { children: React.ReactNode }) {
-  const { data: establishment, isPending, isError, refetch } = useMyEstablishment();
+  const { data: establishment, isPending, isError, error, refetch } = useMyEstablishment();
   const t = useTranslations('subscription');
   const tc = useTranslations('common');
+  const failureCopy = useFailureCopy();
   const [modalOpen, setModalOpen] = useState(false);
 
   if (isPending) {
@@ -88,13 +91,17 @@ export function ProGate({ children }: { children: React.ReactNode }) {
   // still known from that data, so a Pro merchant keeps the page. `null` is an
   // answer (no establishment), so it is rendered by the data too.
   if (isError && establishment === undefined) {
+    const { message, reference } = failureCopy(error, t('proCheckFailed'));
     return (
       <div
         role='alert'
         className='flex flex-col items-center justify-center gap-md py-4xl text-center'
       >
         <CircleAlert aria-hidden='true' className='size-12 text-destructive' />
-        <p className='text-sm text-muted-foreground max-w-sm'>{t('proCheckFailed')}</p>
+        <div className='space-y-xxs'>
+          <p className='text-sm text-muted-foreground max-w-sm'>{message}</p>
+          <FailureReference reference={reference} />
+        </div>
         <Button type='button' variant='outline' onClick={() => void refetch()}>
           {tc('retry')}
         </Button>

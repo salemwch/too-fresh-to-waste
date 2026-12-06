@@ -22,20 +22,30 @@ import { NotificationPreferencesService } from '../services/notification-prefere
 import { PushNotificationService } from '../services/push-notification.service';
 import { hashToken } from '../utils/push-device-result.util';
 
-import type { TokenMessage } from 'firebase-admin/messaging';
+import type {
+  BatchResponse,
+  FidMessage,
+  Message,
+  MulticastMessage,
+  TokenMessage,
+} from 'firebase-admin/messaging';
 
 const mockFcmSend = jest.fn<Promise<string>, [TokenMessage]>();
+const mockFcmMulticast = jest.fn<Promise<BatchResponse>, [MulticastMessage]>();
 jest.mock('firebase-admin/messaging', () => ({
-  getMessaging: () => ({ send: mockFcmSend }),
+  getMessaging: () => ({ send: mockFcmSend, sendEachForMulticast: mockFcmMulticast }),
 }));
 
 const MONGO_URI = requireMongoTestUri();
 const fcm = (code: string) => Object.assign(new Error(code), { code });
 const PAYLOAD = { title: 'Your saved bag is back', body: 'Only 3 left' };
+/** Who a message is addressed to: an FCM token, or a web browser's Installation ID. */
+const addresseeOf = (message: Message): string =>
+  'token' in message ? message.token : 'fid' in message ? message.fid : '';
 /** The FCM stub's answer per token: a string is a message id, an Error is a rejection. */
 const answering = (byToken: (token: string) => string | Error) => async (message: TokenMessage) => {
   await Promise.resolve();
-  const answer = byToken(message.token);
+  const answer = byToken(addresseeOf(message));
   if (answer instanceof Error) {
     throw answer;
   }
@@ -83,6 +93,7 @@ describe('a push to every device', () => {
   beforeEach(async () => {
     firebaseReady = true;
     mockFcmSend.mockReset();
+    mockFcmMulticast.mockReset();
     await preferencesModel.collection.deleteMany({});
   });
 
@@ -351,6 +362,371 @@ describe('a push to every device', () => {
     const [message] = mockFcmSend.mock.calls[0] ?? [];
     expect(message?.android?.notification).toMatchObject({ tag: 'send-1', channelId: 'offers' });
     expect(message?.apns?.headers).toEqual({ 'apns-collapse-id': 'send-1' });
+  });
+
+  /**
+   * One device list: a web browser registers its Firebase Installation ID
+   * (FID) through the same route as a phone's token, with platform `web`, and
+   * the stored platform decides the message: `{ fid, data, webpush }` for a
+   * browser, today's token message for everything else.
+   */
+  describe('a web browser (Installation ID)', () => {
+    const LINK = 'https://toofreshtowaste.com/fr/merchant/orders/o1';
+    /** The dashboard's alert vibration: long, short pauses, a longer last pulse. */
+    const URGENT_VIBRATE = [400, 150, 400, 150, 400, 150, 800];
+
+    /** A user whose devices are stored with the platform each one reported. */
+    async function userWithDevices(
+      devices: ReadonlyArray<{ token: string; platform?: string }>,
+    ): Promise<string> {
+      const userId = new Types.ObjectId();
+      await preferencesModel.collection.insertOne({
+        userId,
+        deviceTokens: devices.map(device => device.token),
+        deviceState: devices.map(device => ({
+          tokenHash: hashToken(device.token),
+          osPermission: 'granted',
+          ...(device.platform !== undefined ? { platform: device.platform } : {}),
+          updatedAt: new Date(),
+        })),
+      } as never);
+      return userId.toHexString();
+    }
+
+    const sent = (): Message[] => mockFcmSend.mock.calls.map(([message]) => message as Message);
+    const addressOf = (message: Message | undefined): string =>
+      message === undefined
+        ? '?'
+        : 'fid' in message
+          ? `fid:${message.fid}`
+          : 'token' in message
+            ? `token:${message.token}`
+            : '?';
+
+    it('an urgent, tagged alert reaches a browser as fid, data and webpush only', async () => {
+      const userId = await userWithDevices([{ token: 'fid-1', platform: 'web' }]);
+      mockFcmSend.mockResolvedValue('m');
+
+      await push.dispatch(
+        { userId },
+        {
+          ...PAYLOAD,
+          tag: 'order-o1',
+          urgent: true,
+          clickAction: LINK,
+          sound: 'default',
+          badge: 3,
+          data: { trigger: 'merchant_new_order', orderId: 'o1', count: 2 },
+        },
+      );
+
+      const expected: FidMessage = {
+        fid: 'fid-1',
+        data: { trigger: 'merchant_new_order', orderId: 'o1', count: '2' },
+        webpush: {
+          headers: { Urgency: 'high' },
+          notification: {
+            title: PAYLOAD.title,
+            body: PAYLOAD.body,
+            icon: '/icon-192.png',
+            tag: 'order-o1',
+            requireInteraction: true,
+            vibrate: URGENT_VIBRATE,
+          },
+          fcmOptions: { link: LINK },
+        },
+      };
+      expect(sent()).toEqual([expected]);
+    });
+
+    it('a plain notice to a browser has no tag, no vibration and no urgency', async () => {
+      const userId = await userWithDevices([{ token: 'fid-1', platform: 'web' }]);
+      mockFcmSend.mockResolvedValue('m');
+
+      await push.dispatch({ userId }, PAYLOAD);
+
+      expect(sent()).toEqual([
+        {
+          fid: 'fid-1',
+          data: {},
+          webpush: {
+            notification: { title: PAYLOAD.title, body: PAYLOAD.body, icon: '/icon-192.png' },
+          },
+        },
+      ]);
+    });
+
+    it("the caller's tag names a browser's notification when the payload has none; the payload's wins", async () => {
+      const userId = await userWithDevices([{ token: 'fid-1', platform: 'web' }]);
+      mockFcmSend.mockResolvedValue('m');
+
+      await push.dispatch({ userId }, PAYLOAD, { tag: 'send-1' });
+      await push.dispatch({ userId }, { ...PAYLOAD, tag: 'order-o1' }, { tag: 'send-1' });
+
+      expect(sent().map(message => message.webpush?.notification?.['tag'])).toEqual([
+        'send-1',
+        'order-o1',
+      ]);
+    });
+
+    it('an image is shown in the browser notification', async () => {
+      const userId = await userWithDevices([{ token: 'fid-1', platform: 'web' }]);
+      mockFcmSend.mockResolvedValue('m');
+
+      await push.dispatch({ userId }, { ...PAYLOAD, image: 'https://cdn.test/bag.png' });
+
+      expect(sent()[0]?.webpush?.notification?.['image']).toBe('https://cdn.test/bag.png');
+    });
+
+    it.each([
+      ['an http address', 'http://toofreshtowaste.com/fr/merchant/orders/o1'],
+      ['a path', '/fr/merchant/orders/o1'],
+      ['a script', 'javascript:alert(1)'],
+      ['not a URL', 'merchant orders'],
+      ['empty', ''],
+    ])('%s is never a browser link (FCM takes only an absolute https URL)', async (_c, link) => {
+      const userId = await userWithDevices([{ token: 'fid-1', platform: 'web' }]);
+      mockFcmSend.mockResolvedValue('m');
+
+      await push.dispatch({ userId }, { ...PAYLOAD, clickAction: link });
+
+      expect(sent()[0]?.webpush).not.toHaveProperty('fcmOptions');
+    });
+
+    /**
+     * The exact token message a phone gets, pinned whole: the only changes a
+     * browser's work made to it are the tag (a notice tagged once per order
+     * replaces itself on a phone too), the webpush block, gone (a phone never
+     * reads it, and browsers get their own message), and the APNs category,
+     * gone (it carried the web link, and no app registers a category: the app
+     * opens a notice from `data`). `tag` absent: the message as it was before
+     * those changes, less that block and that category.
+     */
+    const tokenMessage = (tag?: string): TokenMessage => ({
+      token: 't1',
+      notification: { title: PAYLOAD.title, body: PAYLOAD.body },
+      data: { orderId: 'o1' },
+      android: {
+        notification: {
+          sound: 'default',
+          channelId: 'food_waste_notifications',
+          ...(tag !== undefined && { tag }),
+          priority: 'high',
+          defaultSound: true,
+          defaultVibrateTimings: true,
+          defaultLightSettings: true,
+        },
+        data: { orderId: 'o1' },
+      },
+      apns: {
+        ...(tag !== undefined && { headers: { 'apns-collapse-id': tag } }),
+        payload: {
+          aps: {
+            alert: { title: PAYLOAD.title, body: PAYLOAD.body },
+            sound: 'default',
+          },
+        },
+        fcmOptions: {},
+      },
+    });
+
+    describe.each([
+      ['an Android phone', 'android'],
+      ['an iPhone', 'ios'],
+      ['a device that never said', undefined],
+      ['a platform we do not know', 'tizen'],
+    ])('%s gets the token message', (_c, platform) => {
+      const phone = async (): Promise<string> => {
+        const userId = await userWithDevices([
+          { token: 't1', ...(platform !== undefined && { platform }) },
+        ]);
+        mockFcmSend.mockResolvedValue('m');
+        return userId;
+      };
+      const ORDER = { ...PAYLOAD, urgent: true, clickAction: LINK, data: { orderId: 'o1' } };
+
+      it('untagged: the message it got before, with no webpush block', async () => {
+        const userId = await phone();
+
+        await push.dispatch({ userId }, ORDER);
+
+        expect(sent()).toEqual([tokenMessage()]);
+        // Key for key, in order: what FCM receives is unchanged.
+        expect(JSON.stringify(sent()[0])).toBe(JSON.stringify(tokenMessage()));
+        // The web link is not an APNs category; the app opens it from `data`.
+        expect(sent()[0]?.apns?.payload?.aps).not.toHaveProperty('category');
+        expect(sent()[0]?.data).toEqual({ orderId: 'o1' });
+      });
+
+      it('tagged by the payload: the same message, with the Android tag and APNs collapse id', async () => {
+        const userId = await phone();
+
+        await push.dispatch({ userId }, { ...ORDER, tag: 'order-o1' });
+
+        expect(sent()).toEqual([tokenMessage('order-o1')]);
+      });
+
+      it("tagged by both: the caller's tag wins on a phone", async () => {
+        const userId = await phone();
+
+        await push.dispatch({ userId }, { ...ORDER, tag: 'order-o1' }, { tag: 'send-1' });
+
+        expect(sent()).toEqual([tokenMessage('send-1')]);
+      });
+    });
+
+    it('a phone and a browser of one user each get their own message', async () => {
+      const userId = await userWithDevices([
+        { token: 'phone', platform: 'android' },
+        { token: 'browser', platform: 'web' },
+      ]);
+      mockFcmSend.mockResolvedValue('m');
+
+      await push.dispatch({ userId }, { ...PAYLOAD, urgent: true });
+
+      expect(sent().map(addressOf)).toEqual(['token:phone', 'fid:browser']);
+    });
+
+    it('a browser registered through the device route is sent to by its Installation ID', async () => {
+      const userId = new Types.ObjectId().toHexString();
+      await preferences.addDeviceToken(userId, 'fid-registered', {
+        platform: 'web',
+        osPermission: 'granted',
+      });
+      // A later registration that reports no platform keeps the stored one.
+      await preferences.addDeviceToken(userId, 'fid-registered');
+      mockFcmSend.mockResolvedValue('m');
+
+      await push.dispatch({ userId }, PAYLOAD);
+
+      expect(sent().map(addressOf)).toEqual(['fid:fid-registered']);
+    });
+
+    it('a dead Installation ID is pruned with its state; the live phone keeps its result', async () => {
+      const userId = await userWithDevices([
+        { token: 'dead-fid', platform: 'web' },
+        { token: 'live', platform: 'android' },
+      ]);
+      mockFcmSend.mockImplementation(
+        answering(to =>
+          to === 'dead-fid' ? fcm('messaging/installation-id-not-registered') : 'msg-live',
+        ),
+      );
+
+      const devices = await push.dispatch({ userId }, PAYLOAD);
+
+      expect(devices.map(device => device.result)).toEqual(['invalid', 'accepted']);
+      expect(await tokensOnceChanged(userId, ['dead-fid', 'live'])).toEqual(['live']);
+      const states = ((await rowOf(userId))?.['deviceState'] ?? []) as { tokenHash: string }[];
+      expect(states.map(state => state.tokenHash)).toEqual([hashToken('live')]);
+    });
+
+    it('the legacy (queued) send carries the tag and the urgency to the browser', async () => {
+      const userId = await userWithDevices([{ token: 'fid-1', platform: 'web' }]);
+      mockFcmSend.mockResolvedValue('m');
+
+      await expect(
+        push.send({ ...PAYLOAD, tag: 'order-o1', urgent: true }, { userId }),
+      ).resolves.toMatchObject({ success: true });
+
+      expect(sent()[0]?.webpush?.notification).toMatchObject({
+        tag: 'order-o1',
+        requireInteraction: true,
+        vibrate: URGENT_VIBRATE,
+      });
+    });
+
+    describe('a bulk send', () => {
+      const batch = (n: number, answer: (i: number) => string | Error = i => `m${i}`) =>
+        ({
+          successCount: 0,
+          failureCount: 0,
+          responses: Array.from({ length: n }, (_, i) => {
+            const a = answer(i);
+            return a instanceof Error
+              ? { success: false, error: a }
+              : { success: true, messageId: a };
+          }),
+        }) as unknown as BatchResponse;
+      const multicasts = (): Record<string, unknown>[] =>
+        mockFcmMulticast.mock.calls.map(
+          ([message]) => message as unknown as Record<string, unknown>,
+        );
+
+      it('sends phones by token and browsers by Installation ID, never a browser as a token', async () => {
+        const phoneUser = await userWithDevices([{ token: 'phone', platform: 'android' }]);
+        const browserUser = await userWithDevices([{ token: 'browser', platform: 'web' }]);
+        mockFcmMulticast.mockImplementation(async message => {
+          await Promise.resolve();
+          return batch((message.tokens ?? message.fids ?? []).length);
+        });
+
+        const results = await push.sendBulk({ ...PAYLOAD, urgent: true }, [
+          { userId: phoneUser },
+          { userId: browserUser },
+        ]);
+
+        const calls = multicasts();
+        expect(calls).toHaveLength(2);
+        const byToken = calls.find(message => 'tokens' in message);
+        expect(byToken?.['tokens']).toEqual(['phone']);
+        expect(byToken).not.toHaveProperty('fids');
+        expect(calls.find(message => 'fids' in message)).toEqual({
+          fids: ['browser'],
+          data: {},
+          webpush: {
+            headers: { Urgency: 'high' },
+            notification: {
+              title: PAYLOAD.title,
+              body: PAYLOAD.body,
+              icon: '/icon-192.png',
+              requireInteraction: true,
+              vibrate: URGENT_VIBRATE,
+            },
+          },
+        });
+        expect(results.map(result => result.success)).toEqual([true, true]);
+      });
+
+      it('only browsers: one send by Installation ID and none by token', async () => {
+        const browserUser = await userWithDevices([{ token: 'browser', platform: 'web' }]);
+        mockFcmMulticast.mockResolvedValue(batch(1));
+
+        await push.sendBulk(PAYLOAD, [{ userId: browserUser }]);
+
+        expect(multicasts()).toHaveLength(1);
+        expect(multicasts()[0]).toMatchObject({ fids: ['browser'] });
+        expect(multicasts()[0]).not.toHaveProperty('tokens');
+      });
+
+      it('only phones: one send by token and none by Installation ID', async () => {
+        const phoneUser = await userWithDevices([{ token: 'phone', platform: 'ios' }]);
+        mockFcmMulticast.mockResolvedValue(batch(1));
+
+        await push.sendBulk(PAYLOAD, [{ userId: phoneUser }]);
+
+        expect(multicasts()).toHaveLength(1);
+        expect(multicasts()[0]).toMatchObject({ tokens: ['phone'] });
+        expect(multicasts()[0]).not.toHaveProperty('fids');
+      });
+
+      it('a dead Installation ID in a bulk send is pruned', async () => {
+        const browserUser = await userWithDevices([
+          { token: 'dead-fid', platform: 'web' },
+          { token: 'live-fid', platform: 'web' },
+        ]);
+        mockFcmMulticast.mockResolvedValue(
+          batch(2, i => (i === 0 ? fcm('messaging/installation-id-not-registered') : 'm1')),
+        );
+
+        const results = await push.sendBulk(PAYLOAD, [{ userId: browserUser }]);
+
+        expect(results.map(result => result.success)).toEqual([false, true]);
+        expect(await tokensOnceChanged(browserUser, ['dead-fid', 'live-fid'])).toEqual([
+          'live-fid',
+        ]);
+      });
+    });
   });
 
   describe('the legacy send', () => {

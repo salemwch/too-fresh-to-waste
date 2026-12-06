@@ -4,7 +4,8 @@ import { matchesSearch } from '@foodwaste/shared';
 import { useState, useMemo, useCallback } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
 import { Network, Building2, CircleCheckBig, Clock, Ban, Calendar, MapPin } from 'lucide-react';
-import { Button, Badge, Sheet, SheetContent, SheetTitle, Separator } from '@foodwaste/ui';
+import { Button, Badge, Separator } from '@foodwaste/ui';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import {
   Select,
   SelectContent,
@@ -23,7 +24,9 @@ import {
 } from '@/hooks/use-admin';
 import type { OrganizationStatus, OrganizationQuery, OrganizationRow } from '@/types/admin';
 import { toast } from 'sonner';
-import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { toastFailure } from '@/lib/failure-toast';
+import { useFailureCopy } from '@/lib/use-failure-copy';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 
 /**
  * A stable identity for "no organizations yet".
@@ -88,7 +91,7 @@ function OrgDetailDrawer({
                 </div>
                 <div className='rounded-lg bg-background/60 border border-border/40 px-md py-sm text-center'>
                   <p className='text-lg font-bold tabular-nums'>
-                    {fmt.date(org.createdAt) ?? MISSING_COUNT}
+                    {fmt.date(org.createdAt) ?? MISSING_VALUE}
                   </p>
                   <p className='text-[10px] text-muted-foreground'>{t('columns.created')}</p>
                 </div>
@@ -125,7 +128,7 @@ function OrgDetailDrawer({
                       <span className='text-xs'>{t('detail.lastUpdated')}</span>
                     </div>
                     <span className='text-xs font-medium'>
-                      {fmt.dateTime(org.updatedAt) ?? MISSING_COUNT}
+                      {fmt.dateTime(org.updatedAt) ?? MISSING_VALUE}
                     </span>
                   </div>
                 </div>
@@ -164,6 +167,7 @@ function OrgDetailDrawer({
 
 export default function OrganizationsPage() {
   const t = useTranslations('adminOrganizations');
+  const failureCopy = useFailureCopy();
   const locale = useLocale();
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [search, setSearch] = useState('');
@@ -239,10 +243,10 @@ export default function OrganizationsPage() {
       await updateStatus.mutateAsync({ id: confirmAction.id, status: confirmAction.status });
       toast.success(t('actions.statusUpdated'));
       setConfirmAction(null);
-    } catch {
-      toast.error(t('actions.statusUpdateFailed'));
+    } catch (error) {
+      toastFailure(failureCopy(error, t('actions.statusUpdateFailed')));
     }
-  }, [confirmAction, updateStatus, t]);
+  }, [confirmAction, updateStatus, failureCopy, t]);
 
   /**
    * Column definitions for `AdminDataTable`.

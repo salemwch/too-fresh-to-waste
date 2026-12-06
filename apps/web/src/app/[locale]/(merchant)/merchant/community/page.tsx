@@ -7,10 +7,24 @@ import { useTranslations } from 'next-intl';
 import { dashboardService } from '@/services/dashboard.service';
 import { dashboardKeys, useSocialImpact } from '@/hooks/use-merchant-dashboard';
 import { LocationSwitcher } from '@/components/dashboard/organization/location-switcher';
-import type { MonthlyBagGoalStats, DonationStats } from '@/types/dashboard';
-import { useFormat } from '@/lib/use-format';
+import type { MonthlyBagGoalStats, DonationStats, MonthlyGoalStatus } from '@/types/dashboard';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
+
+/** The words for each cycle status the server sends (`dashboard.merchantCommunity.cycleStatus`). */
+const CYCLE_STATUS_KEY = {
+  active: 'cycleStatus.active',
+  completed: 'cycleStatus.completed',
+  archived: 'cycleStatus.archived',
+} as const satisfies Record<MonthlyGoalStatus, string>;
+
+/** The status's words, or null for a word the enum does not have (never shown raw). */
+function cycleStatusKey(status: string | undefined) {
+  return status !== undefined && Object.hasOwn(CYCLE_STATUS_KEY, status)
+    ? CYCLE_STATUS_KEY[status as MonthlyGoalStatus]
+    : null;
+}
 
 function StatCard({
   title,
@@ -30,10 +44,10 @@ function StatCard({
       initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.5, delay }}
-      className='glass rounded-2xl p-[24px] shadow-soft relative overflow-hidden group'
+      className='glass rounded-2xl p-lg shadow-soft relative overflow-hidden group'
     >
       <div className='absolute -top-6xl -right-6xl h-32 w-32 rounded-full bg-brand-coral/10 blur-2xl group-hover:bg-brand-coral/15 transition-colors pointer-events-none' />
-      <div className='h-10 w-10 rounded-xl bg-primary-500/[0.08] grid place-items-center text-primary-500 mb-lg'>
+      <div className='h-10 w-10 rounded-xl bg-primary-500/10 grid place-items-center text-primary-500 mb-lg'>
         <Icon size={18} />
       </div>
       <div className='text-xs uppercase tracking-wider text-primary-500/60 mb-xs'>{title}</div>
@@ -71,6 +85,7 @@ export default function CommunityPage() {
   const socialQuery = useSocialImpact();
 
   const community = communityQuery.data;
+  const statusKey = cycleStatusKey(community?.status);
   const donations = donationQuery.data;
   const social = socialQuery.data;
 
@@ -132,10 +147,10 @@ export default function CommunityPage() {
         initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5, delay: 0.1 }}
-        className='glass rounded-2xl p-[24px] shadow-soft'
+        className='glass rounded-2xl p-lg shadow-soft'
       >
         <div className='flex items-center gap-md mb-[20px]'>
-          <div className='h-10 w-10 rounded-xl bg-primary-500/[0.08] grid place-items-center text-primary-500'>
+          <div className='h-10 w-10 rounded-xl bg-primary-500/10 grid place-items-center text-primary-500'>
             <Target size={18} />
           </div>
           <div>
@@ -143,19 +158,22 @@ export default function CommunityPage() {
               {t('communityGoal')}
             </div>
             <div className='font-semibold text-primary-500'>
-              Cycle #{community?.cycleNumber ?? '—'}
+              Cycle #{community?.cycleNumber ?? MISSING_VALUE}
             </div>
           </div>
           <div className='ms-auto'>
-            <span
-              className='text-[10px] px-2.5 py-xs rounded-full font-medium capitalize'
-              style={{
-                background: community?.status === 'completed' ? '#1e4448' : 'rgba(30,68,72,0.08)',
-                color: community?.status === 'completed' ? '#fff' : '#1e4448',
-              }}
-            >
-              {community?.status ?? t('active')}
-            </span>
+            {/* Only once the status is known: a guessed word would be a fact. */}
+            {statusKey !== null && (
+              <span
+                className={`text-xs px-2.5 py-xs rounded-full font-medium ${
+                  community?.status === 'completed'
+                    ? 'bg-primary-500 text-white'
+                    : 'bg-primary-500/10 text-primary-500'
+                }`}
+              >
+                {t(statusKey)}
+              </span>
+            )}
           </div>
         </div>
 
@@ -170,7 +188,7 @@ export default function CommunityPage() {
             {community?.progressPercentage ?? 0}%
           </span>
         </div>
-        <div className='h-3 w-full rounded-full bg-primary-500/[0.08] overflow-hidden'>
+        <div className='h-3 w-full rounded-full bg-primary-500/10 overflow-hidden'>
           <motion.div
             className='h-full rounded-full bg-gradient-to-r from-primary-500 to-[#2a5e63]'
             initial={{ width: 0 }}
@@ -191,7 +209,7 @@ export default function CommunityPage() {
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5, delay: 0.18 }}
-          className='glass rounded-2xl p-[24px] shadow-soft'
+          className='glass rounded-2xl p-lg shadow-soft'
         >
           <div className='flex items-center gap-md mb-[20px]'>
             <div className='h-10 w-10 rounded-xl bg-brand-coral/10 grid place-items-center text-brand-green'>
@@ -233,7 +251,7 @@ export default function CommunityPage() {
             </span>
             <span className='font-semibold text-brand-green'>{donations.progressPercentage}%</span>
           </div>
-          <div className='h-2 w-full rounded-full bg-primary-500/[0.08] overflow-hidden'>
+          <div className='h-2 w-full rounded-full bg-primary-500/10 overflow-hidden'>
             <motion.div
               className='h-full rounded-full bg-brand-coral'
               initial={{ width: 0 }}

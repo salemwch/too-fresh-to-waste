@@ -1072,3 +1072,86 @@ four pins agree again; `engines` stays `24.x`.
 Not verified locally: the runner image was not built (Docker Desktop was not
 running), and the backend suites ran on the local 24.22.1, not 24.22.2. Build
 the image once before the next API deploy.
+
+## Node 24.22.3, the security release after 24.22.2 (2026-12-01)
+
+The official release list (nodejs.org/dist/index.json, read 2026-12-01) has
+24.22.3 (2026-11-10, `security: true`) and 24.23.0 (2026-11-30, not a security
+release, npm 11.19.1 -> 11.21.3). 24.22.3 is the lowest release with the
+security fixes and keeps 24.22.2's npm 11.19.1, V8 13.6.233.17 and module ABI
+137, so native addons (argon2, zstd) need no other change. 24.23.0 was one day
+old and moves npm; it is left for a later bump.
+
+`.nvmrc`, CI `NODE_VERSION`, the three `FROM` lines (index digest
+`sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5`, read
+with `docker buildx imagetools inspect node:24.22.3-alpine`) and CLAUDE.md say
+24.22.3; `engines` stays `24.x` (Vercel takes the major from it and cannot pin a
+patch). `check:lockfile` check 5 passes: "Node 24.22.3 in .nvmrc and all 4
+pins".
+
+Verified the same day: the backend image built from this commit's tree
+(`docker build`, exit 0), and inside it `node --version` prints v24.22.3,
+`argon2` loads, and `@mongodb-js/zstd` compresses a buffer and decompresses it
+back to the same bytes. Two earlier builds failed for local reasons, not the
+bump: a 30-minute timeout, then a build context streamed through `tar` that
+ignored `.dockerignore`. Build from a directory, not a stdin tar.
+
+## firebase-admin 14.5.1, and four advisories cleared inside their lines (2026-12-03)
+
+The backend moves `firebase-admin` to 14.5.1 (exact pin) for the browser-alert
+work (Installation IDs, `MERCHANT_NEW_ORDER` web push). The push result codes
+the API maps (`push-device-result.util.ts`) are unchanged in 14.5.1; the unit
+suite and the 112 push integration tests ran green on it.
+
+`pnpm audit --audit-level=high` then showed nine high or critical advisories,
+all already present on the feature branch before the bump (none came from v14).
+Each is fixed by raising an existing override floor, or adding one, inside the
+line in use:
+
+| Package             | Path                                                 | Was    | Override                  | Now    |
+| ------------------- | ---------------------------------------------------- | ------ | ------------------------- | ------ |
+| `websocket-driver`  | firebase-admin > @firebase/database > faye-websocket | 0.7.5  | `^0.8.2`                  | 0.8.3  |
+| `engine.io`         | socket.io                                            | 6.6.11 | `^6.6.12`                 | 6.6.13 |
+| `ws`                | socket.io-client > engine.io-client                  | 8.21.0 | `^8.23.0`                 | 8.23.1 |
+| `cross-spawn` (dev) | eslint                                               | 7.0.6  | `cross-spawn@^7` `^7.1.0` | 7.1.2  |
+
+`websocket-driver` 0.7 to 0.8 crosses a 0.x minor, which the policy treats as a
+major. The backend never opens the Realtime Database (no
+`firebase-admin/database` import), so the path does not run in the API; it was
+still executed once: a faye-websocket 0.11.4 server and client echo a message
+over driver 0.8.3 (scratch script, round trip `echo:hello`). faye-websocket
+0.12.0 itself requires `websocket-driver >=0.8.0`, so 0.8 is the line its
+maintainer moved to.
+
+No app manifest declares any of the four, so there is no declaration to raise.
+After: 0 high, 0 critical; `check:lockfile`, backend `check:ts` and lint green.
+
+2026-12-05: master raised these floors again for newer advisories
+(websocket-driver ^0.8.3, engine.io ^6.6.13, cross-spawn ^7.1.1); see the next
+entry. This branch keeps master's.
+
+## Advisories published after 2026-12-03, fixed with the Node PR (2026-12-05)
+
+**Why.** The first full CI run in weeks (PR #217, run 47497168643) failed
+`security`: `pnpm audit --audit-level=high` listed 2 critical and 13 high
+advisories in five packages. The weekly master run had stopped at its plan step
+since 2026-11-16, so none of them was caught earlier.
+
+| Package          | Was    | Advisory floor | Now (resolved) | How                                 |
+| ---------------- | ------ | -------------- | -------------- | ----------------------------------- |
+| mongoose         | 8.24.7 | 8.24.10        | 8.24.10        | backend pin, inside its major       |
+| websocket-driver | 0.7.5  | 0.8.3          | 0.8.3          | override `^0.8.3`                   |
+| engine.io        | 6.6.11 | 6.6.13         | 6.6.13         | override `^6.6.13`                  |
+| ws               | 8.21.0 | 8.23.0         | 8.23.1         | override `^8.23.0`                  |
+| cross-spawn      | 7.0.6  | 7.1.1          | 7.1.2          | override `cross-spawn@^7`: `^7.1.1` |
+
+mongoose takes the version the advisory (GHSA-xfcm-rmv3-crmq) names as fixed,
+not the newest 8.24.12 (four days old), as 8.24.7 did on 2026-11-11. The other
+floors are those of `chore/firebase-admin-14` (800ea3ec) raised to the newer
+advisories. After the change `pnpm audit --audit-level=high` reports 1 low and
+15 moderate (2 ignored), no high or critical; `check:lockfile` passes.
+
+The lockfile was regenerated with the pinned pnpm 10.17.0, which drops 80
+`libc: [glibc]` lines a newer pnpm wrote; those hunks were left out, so the diff
+holds only the five packages and `websocket-extensions` (0.1.4 to 0.3.0, pulled
+by websocket-driver 0.8).

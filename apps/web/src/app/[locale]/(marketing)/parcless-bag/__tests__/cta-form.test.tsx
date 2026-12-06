@@ -129,6 +129,47 @@ it.each([
   expect(cta().getByRole('button', { name: new RegExp(CTA.submit) })).toBeEnabled();
 });
 
+it.each([
+  ['a refusal', 403],
+  ['a rate limit', 429],
+  ['a server failure', 500],
+])(
+  "on %s, shows the server's reason and its reference instead of the form's line",
+  async (_case, status) => {
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status,
+      json: () => Promise.resolve({ code: 'X', message: 'Service en pause.', errorId: 'ERR-21' }),
+    });
+    renderPage();
+
+    fillAndSend();
+
+    const alert = await cta().findByRole('alert');
+    expect(alert).toHaveTextContent('Service en pause.');
+    expect(alert).toHaveTextContent(en.common.errorReference.replace('{id}', 'ERR-21'));
+    expect(alert).not.toHaveTextContent(CTA.error);
+    await waitFor(() => expect(alert).toHaveFocus());
+  },
+);
+
+it('a second send that fails with no answer drops the first reason and reference', async () => {
+  fetchMock.mockResolvedValueOnce({
+    ok: false,
+    status: 500,
+    json: () => Promise.resolve({ message: 'Service en pause.', errorId: 'ERR-21' }),
+  });
+  renderPage();
+  fillAndSend();
+  expect(await cta().findByText('Service en pause.')).toBeInTheDocument();
+
+  fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+  fireEvent.submit(field(CTA.fields.email).closest('form')!);
+
+  const alert = await cta().findByText(CTA.error);
+  expect(alert.closest('[role="alert"]')).not.toHaveTextContent(/ERR-21|Service en pause/u);
+});
+
 it('keeps the form out of the scroll reveal: it is a control (§8.4)', () => {
   renderPage();
 

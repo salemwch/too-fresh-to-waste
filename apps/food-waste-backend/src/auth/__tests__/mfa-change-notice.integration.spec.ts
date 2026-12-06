@@ -45,6 +45,8 @@ import cookieParser from 'cookie-parser';
 import type { NextFunction, Request, Response } from 'express';
 import { Connection, Model, Types } from 'mongoose';
 
+import { DefaultBagListingService } from '../../availability/default-bag-listing.service';
+import { defaultBagListingStub } from '../../../test/helpers/default-bag-listing-stub';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { storePageRevalidationStub } from '../../../test/helpers/store-page-revalidation-stub';
 import { KillSwitch } from '../../app-config/feature-flags';
@@ -448,6 +450,7 @@ describe('Two-step change: owner email and other sessions signed out (replica se
         MerchantAccountService,
         EstablishmentsService,
         { provide: StorePageRevalidationService, useValue: storePageRevalidationStub() },
+        { provide: DefaultBagListingService, useValue: defaultBagListingStub() },
         MfaService,
         MfaChallengeService,
         EmailService,

@@ -97,17 +97,17 @@ export class SocialPostClaimViewDto {
   @ApiProperty({ enum: SocialPostKind, enumName: 'SocialPostKind' }) kind!: SocialPostKind;
   @ApiProperty() url!: string;
   @ApiProperty({ enum: SocialPostStatus, enumName: 'SocialPostStatus' }) status!: SocialPostStatus;
+  // OpenAPI 3.0: a nullable enum lists null among its values (inline, so the
+  // named SocialPostKind schema keeps its own values).
   @ApiPropertyOptional({
-    enum: SocialPostKind,
-    enumName: 'SocialPostKind',
+    enum: [...Object.values(SocialPostKind), null],
     type: String,
     nullable: true,
   })
   approvedKind!: SocialPostKind | null;
   @ApiPropertyOptional({ type: Number, nullable: true }) pointsAwarded!: number | null;
   @ApiPropertyOptional({
-    enum: SocialPostRefusalReason,
-    enumName: 'SocialPostRefusalReason',
+    enum: [...Object.values(SocialPostRefusalReason), null],
     type: String,
     nullable: true,
   })

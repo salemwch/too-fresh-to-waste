@@ -1,6 +1,7 @@
 import { readApiError } from '@foodwaste/shared';
 
 import { API_BASE_URL } from './api-base-url';
+import { ApiRefusal, plainJsonHeaders, readRefusalBody } from './plain-fetch-refusal';
 
 /**
  * A business asking to be contacted: `POST /enterprise/inquiry`, sent by the
@@ -43,25 +44,21 @@ const isInquiryField = (name: string): name is EnterpriseInquiryField =>
 /**
  * The API refused the inquiry. `fields` are the ones a 400 named (the
  * validation pipe's `errors[].field`), so the form can mark each one; empty
- * when the refusal named none, or none this form has.
+ * when the refusal named none, or none this form has. `response` carries the
+ * answer as Axios would, so the form shows the server's reason and reference.
  */
-export class EnterpriseInquiryError extends Error {
+export class EnterpriseInquiryError extends ApiRefusal {
   constructor(
-    readonly status: number,
+    status: number,
+    data: unknown,
     readonly fields: readonly EnterpriseInquiryField[],
   ) {
-    super(`Enterprise inquiry refused (${status})`);
+    super(status, data);
     this.name = 'EnterpriseInquiryError';
   }
-}
 
-/** The body of a refusal, or nothing when it is not JSON (a proxy's error page). */
-async function refusalBody(res: Response): Promise<unknown> {
-  try {
-    const body: unknown = await res.json();
-    return body;
-  } catch {
-    return undefined;
+  get status(): number {
+    return this.response.status;
   }
 }
 
@@ -74,14 +71,13 @@ export async function sendEnterpriseInquiry(inquiry: EnterpriseInquiry): Promise
   const { message, ...required } = inquiry;
   const res = await fetch(`${API_BASE_URL}/enterprise/inquiry`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: plainJsonHeaders(),
     // An empty message is left out rather than sent as "".
     body: JSON.stringify(message ? { ...required, message } : required),
   });
   if (res.ok) return;
+  const body = await readRefusalBody(res);
   const fields =
-    res.status === 400
-      ? Object.keys(readApiError(await refusalBody(res)).fieldErrors).filter(isInquiryField)
-      : [];
-  throw new EnterpriseInquiryError(res.status, fields);
+    res.status === 400 ? Object.keys(readApiError(body).fieldErrors).filter(isInquiryField) : [];
+  throw new EnterpriseInquiryError(res.status, body, fields);
 }

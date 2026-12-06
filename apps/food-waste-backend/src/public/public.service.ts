@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { EstablishmentStatus, UserRole, UserStatus } from '@foodwaste/shared';
+import { EstablishmentStatus, UserRole } from '@foodwaste/shared';
 import { Model, PipelineStage, Types } from 'mongoose';
 
 import { Geozone, GeozoneDocument, GeozoneStatus } from '../admin/schemas/geozone.schema';
@@ -17,6 +17,7 @@ import {
 } from '../establishments/schemas/establishment.schema';
 import { FULFILLED_STATUSES } from '../orders/constants/fulfilled-statuses.constant';
 import { Order, OrderDocument } from '../orders/schemas/order.schema';
+import { CLOSED_ACCOUNT_STATUSES } from '../users/constants/closed-account-statuses.constant';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import {
   DEFAULT_SEASON_BAG_TARGET,
@@ -133,7 +134,7 @@ export class PublicService {
       this.userModel
         .countDocuments({
           role: UserRole.CONSUMER,
-          status: { $nin: [UserStatus.DELETED, UserStatus.ANONYMIZED] },
+          status: { $nin: [...CLOSED_ACCOUNT_STATUSES] },
         })
         .exec(),
       this.geozoneModel.countDocuments({ status: GeozoneStatus.ACTIVE }).exec(),

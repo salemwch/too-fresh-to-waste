@@ -1,3 +1,5 @@
+import { tokenColor, type ColorToken } from './token-color';
+
 /**
  * Google Maps JS settings shared by the admin maps (fleet, driver report) and
  * the merchant sign-up pin map.
@@ -38,10 +40,7 @@ export const MAP_LIBRARIES: 'places'[] = [];
  * legend's `bg-*` swatch resolves, so a marker and its legend entry cannot
  * drift. `undefined` before the document exists (Google's default is used).
  */
-export function mapTokenColor(token: 'primary' | 'secondary' | 'destructive' | 'card') {
-  if (typeof window === 'undefined') return undefined;
-  // `globals.css` stores tokens as HSL components (`186 41% 20%`); the Maps
-  // API wants a CSS3 colour, so the comma form of `hsl()`.
-  const value = getComputedStyle(document.documentElement).getPropertyValue(`--${token}`).trim();
-  return value ? `hsl(${value.split(/\s+/).join(', ')})` : undefined;
+export function mapTokenColor(token: ColorToken) {
+  // The Maps API wants a CSS3 colour: `tokenColor` gives the comma form of `hsl()`.
+  return tokenColor(token);
 }

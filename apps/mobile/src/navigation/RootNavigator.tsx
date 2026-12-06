@@ -225,7 +225,7 @@ export const RootNavigator: React.FC = () => {
             return;
           }
 
-          Logger.info('[RootNavigator] Auth validated — session middleware will refresh');
+          Logger.info('[RootNavigator] Auth validated - session middleware will refresh');
           startupTelemetry.markPhase('auth_ready');
 
           // Biometric check after auth is confirmed

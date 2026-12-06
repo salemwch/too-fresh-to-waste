@@ -33,7 +33,7 @@ import {
   useResetMonthlyBagGoal,
 } from '@/hooks/use-admin';
 import type { MonthlyGoalStatus } from '@/types/dashboard';
-import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 
 // ─── Status badge ─────────────────────────────────────────────────────────────
 
@@ -181,10 +181,10 @@ export default function AdminMonthlyBagGoalPage() {
         />
         <AdminStatCard
           label={t('cycle')}
-          value={goal ? `#${goal.cycleNumber}` : MISSING_COUNT}
+          value={goal ? `#${goal.cycleNumber}` : MISSING_VALUE}
           icon={Zap}
           stale={goalStale}
-          {...(goal ? { hint: goal.seasonName ?? MISSING_COUNT } : {})}
+          {...(goal ? { hint: goal.seasonName ?? MISSING_VALUE } : {})}
         />
         <AdminStatCard
           label={t('participants')}
@@ -214,11 +214,11 @@ export default function AdminMonthlyBagGoalPage() {
             <span>
               {goal?.currentCount ?? 0} / {goal?.targetCount ?? 0} bags
             </span>
-            <span>{goal?.seasonName ?? '—'}</span>
+            <span>{goal?.seasonName ?? MISSING_VALUE}</span>
           </div>
           {goal?.endDate && (
             <p className='mt-xs text-xs text-muted-foreground'>
-              Deadline: {fmt.date(goal.endDate) ?? MISSING_COUNT}
+              Deadline: {fmt.date(goal.endDate) ?? MISSING_VALUE}
             </p>
           )}
         </CardContent>

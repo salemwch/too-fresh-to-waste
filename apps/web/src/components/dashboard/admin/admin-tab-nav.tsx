@@ -19,7 +19,10 @@ interface AdminTabNavProps {
 export function AdminTabNav({ tabs, paramName = 'tab' }: AdminTabNavProps) {
   const searchParams = useSearchParams();
   const pathname = usePathname();
-  const currentTab = searchParams.get(paramName) ?? tabs[0]?.key;
+  // A `?tab=` naming no tab (an old link to a removed tab) marks the first,
+  // which is what the page falls back to showing.
+  const requested = searchParams.get(paramName);
+  const currentTab = tabs.some(tab => tab.key === requested) ? requested : tabs[0]?.key;
 
   return (
     <div className='border-b border-border/60'>

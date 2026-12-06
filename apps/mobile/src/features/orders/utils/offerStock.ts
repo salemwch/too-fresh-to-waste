@@ -25,6 +25,7 @@ const NOT_ORDERABLE: ReadonlySet<string> = new Set([
   OfferStatus.DRAFT,
   OfferStatus.CANCELLED,
   OfferStatus.SUSPENDED,
+  OfferStatus.PAUSED,
 ]);
 
 export function offerStock(

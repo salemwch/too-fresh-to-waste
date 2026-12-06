@@ -1,17 +1,19 @@
 'use client';
 
-// From @/i18n/routing, not next/link — this one keeps the locale prefix.
+// From @/i18n/routing, not next/link - this one keeps the locale prefix.
 import { Link } from '@/i18n/routing';
 
+/**
+ * Screen-only controls over the printed kit. The kit's own content keeps its
+ * hex (§19-E11: the hex is the content); these take the primary token.
+ */
 export function PrintButton() {
   return (
     <div style={{ position: 'fixed', bottom: 24, right: 24, zIndex: 50, display: 'flex', gap: 12 }}>
       <Link
         href='/partners'
+        className='bg-white text-primary-500 border border-primary-500/20'
         style={{
-          background: 'white',
-          color: '#1E4448',
-          border: '1px solid rgba(30,68,72,0.2)',
           borderRadius: 9999,
           padding: '10px 20px',
           fontSize: 13,
@@ -24,10 +26,8 @@ export function PrintButton() {
       </Link>
       <button
         onClick={() => window.print()}
+        className='bg-primary-500 text-white border-0'
         style={{
-          background: '#1E4448',
-          color: 'white',
-          border: 'none',
           borderRadius: 9999,
           padding: '10px 24px',
           fontSize: 13,

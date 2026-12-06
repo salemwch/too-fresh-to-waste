@@ -20,6 +20,8 @@ import {
   useStartMfaSetup,
 } from '@/hooks/use-settings';
 import { accountPasswordOf } from '@/lib/sign-in-provider';
+import { useFailureCopy, type FailureCopy } from '@/lib/use-failure-copy';
+import { FailureReference } from '@/components/failure-reference';
 import type { MfaSetup, OtherSessionsOutcome } from '@/types/settings';
 
 import { BackupCodesPanel } from './backup-codes-panel';
@@ -60,9 +62,15 @@ type Panel =
   | { kind: 'disable' }
   | { kind: 'regenerate' };
 
-/** A refusal shown above the panel's buttons; `code: null` is the generic sentence. */
+/**
+ * A refusal shown above the panel's buttons; `code: null` is the generic
+ * sentence. `failure` is the server's words and reference (`useFailureCopy`):
+ * a known code keeps this section's own words and shows only the reference;
+ * null when nothing was asked of the server (the key copy failing).
+ */
 interface FormError {
   code: MfaSettingsErrorCode | null;
+  failure: FailureCopy | null;
 }
 
 const PASSWORD_ID = 'two-step-password';
@@ -96,6 +104,7 @@ export interface TwoStepPanelProps {
  */
 export function TwoStepPanel({ initial, onClose }: TwoStepPanelProps) {
   const t = useTranslations('dashboard.twoStep');
+  const failureCopy = useFailureCopy();
   const profile = useProfile();
   const { logout } = useAuth();
   const startSetup = useStartMfaSetup();
@@ -150,7 +159,7 @@ export function TwoStepPanel({ initial, onClose }: TwoStepPanelProps) {
       return;
     }
     setFieldError('');
-    setFormError({ code: failure });
+    setFormError({ code: failure, failure: failureCopy(error, t('errors.generic')) });
   }
 
   async function handleStart(event: React.FormEvent) {
@@ -225,7 +234,7 @@ export function TwoStepPanel({ initial, onClose }: TwoStepPanelProps) {
       setKeyCopied(true);
     } catch {
       setKeyCopied(false);
-      setFormError({ code: null });
+      setFormError({ code: null, failure: null });
     }
   }
 
@@ -249,7 +258,12 @@ export function TwoStepPanel({ initial, onClose }: TwoStepPanelProps) {
     >
       <CircleAlert className='mt-xxs size-4 shrink-0' aria-hidden='true' />
       <div className='space-y-xs'>
-        <p>{formError.code ? t(MFA_ERROR_COPY[formError.code]) : t('errors.generic')}</p>
+        <p>
+          {formError.code
+            ? t(MFA_ERROR_COPY[formError.code])
+            : (formError.failure?.message ?? t('errors.generic'))}
+        </p>
+        <FailureReference reference={formError.failure?.reference ?? null} />
         {formError.code === 'RECENT_SIGN_IN_REQUIRED' && <SignInAgainButton onClick={logout} />}
         {formError.code === 'MFA_SETUP_NOT_FOUND' && (
           <button

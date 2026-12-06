@@ -15,6 +15,7 @@ const LEGAL_NAMESPACES = [
   'footer',
   'nav',
   'common',
+  'dialog',
   'appLaunchModal',
   'languageSwitcher',
 ] as const;

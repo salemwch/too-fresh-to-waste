@@ -34,6 +34,8 @@ import { LoginTicket, OAuth2Client, type TokenPayload } from 'google-auth-librar
 import { Connection, Model, Types } from 'mongoose';
 import { Secret, TOTP } from 'otpauth';
 
+import { DefaultBagListingService } from '../../availability/default-bag-listing.service';
+import { defaultBagListingStub } from '../../../test/helpers/default-bag-listing-stub';
 import { assertFetchContract, type HttpMethod } from '../../../test/helpers/api-contract';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { storePageRevalidationStub } from '../../../test/helpers/store-page-revalidation-stub';
@@ -372,6 +374,7 @@ describe('Two-step verification at sign-in (password and Google) on a replica se
         MerchantAccountService,
         EstablishmentsService,
         { provide: StorePageRevalidationService, useValue: storePageRevalidationStub() },
+        { provide: DefaultBagListingService, useValue: defaultBagListingStub() },
         // Real: the TOTP and backup-code checks are under test.
         MfaService,
         MfaChallengeService,

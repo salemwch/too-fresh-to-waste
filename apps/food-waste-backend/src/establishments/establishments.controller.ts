@@ -1,4 +1,4 @@
-import { UserRole } from '@foodwaste/shared';
+import { ESTABLISHMENT_IMAGES_MAX, UserRole } from '@foodwaste/shared';
 import {
   Controller,
   Get,
@@ -15,13 +15,14 @@ import {
   ParseIntPipe,
   DefaultValuePipe,
   BadRequestException,
+  ConflictException,
   Logger,
   UseInterceptors,
   UploadedFiles,
   UploadedFile,
 } from '@nestjs/common';
 import { FilesInterceptor, FileInterceptor } from '@nestjs/platform-express';
-import { ApiTags, ApiOperation, ApiResponse, ApiConsumes, ApiQuery } from '@nestjs/swagger';
+import { ApiConsumes, ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -37,7 +38,12 @@ import {
   type SafeEstablishmentResponse,
 } from './DTO/safe-establishment-response.dto';
 import { SearchEstablishmentsDto } from './DTO/search-establishments.dto';
-import { UpdateEstablishmentDto } from './DTO/update-establishment.dto';
+import {
+  RemoveEstablishmentPhotoQueryDto,
+  UpdateEstablishmentDto,
+  UpdateEstablishmentFormDto,
+} from './DTO/update-establishment.dto';
+import { ApiFormBody } from '../common/decorators/api-form-body.decorator';
 import { DocumentType, VerifyDocumentDto } from './DTO/upload-documents.dto';
 import { EstablishmentsService, type LegalDocumentWrite } from './establishments.service';
 import { ParseFloatPipe } from './float/parse-float.pipe';
@@ -47,11 +53,17 @@ import {
   establishmentDocumentFolder,
 } from './utils/establishment-document-path.util';
 import { DocumentLinkResponseDto } from './DTO/document-link-response.dto';
+import { MyEstablishmentDto } from './DTO/my-establishment-response.dto';
+import { toMyEstablishment } from './utils/my-establishment.presenter';
 import { strictValidation } from '../common/pipes/validation-pipes';
 
 import { appError, toHttpException } from '../common/errors';
 import { IMAGE_PRESETS } from '../common/constants/image-presets.constant';
 import { ObjectIdParam, ObjectIdQuery } from '../common/pipes/object-id.pipe';
+/** The request's correlation id (`CorrelationIdMiddleware`), for a log line. */
+const correlationIdOf = (req: AuthenticatedRequest): string =>
+  String((req as AuthenticatedRequest & { correlationId?: unknown }).correlationId ?? 'none');
+
 @ApiTags('🏪 Establishments Management')
 @Controller('establishments')
 @UseGuards(JwtAuthGuard)
@@ -221,7 +233,14 @@ export class EstablishmentsController {
   @Get('my-establishment')
   @UseGuards(RolesGuard)
   @Roles(UserRole.MERCHANT, UserRole.LOCATION_MANAGER)
+  @ApiOperation({
+    summary: "The caller's shops",
+    description:
+      "The owner's shops, or the location manager's one shop: the fields the merchant dashboard reads, never the stored document, each with `ordersState`: where it stands for orders now, computed on each answer from the rules its pause and resume routes apply.",
+  })
+  @ApiResponse({ status: 200, description: "The caller's shops", type: [MyEstablishmentDto] })
   async getMyEstablishment(@Request() req: AuthenticatedRequest) {
+    const now = new Date();
     if (req.user.role === UserRole.LOCATION_MANAGER) {
       if (!req.user.assignedEstablishmentId) {
         return { message: 'Your establishments retrieved successfully', data: [] };
@@ -229,13 +248,16 @@ export class EstablishmentsController {
       const establishment = await this.establishmentsService.findById(
         req.user.assignedEstablishmentId,
       );
-      return { message: 'Your establishments retrieved successfully', data: [establishment] };
+      return {
+        message: 'Your establishments retrieved successfully',
+        data: [toMyEstablishment(establishment, now)],
+      };
     }
 
-    const result = await this.establishmentsService.findByOwnerId(req.user.userId);
+    const shops = await this.establishmentsService.findOwnShops(req.user.userId);
     return {
       message: 'Your establishments retrieved successfully',
-      data: result.establishments,
+      data: shops.map(establishment => toMyEstablishment(establishment, now)),
     };
   }
 
@@ -303,83 +325,109 @@ export class EstablishmentsController {
   }
 
   @Patch(':id')
-  @UseInterceptors(FilesInterceptor('images', 8))
+  @UseInterceptors(FilesInterceptor('images', ESTABLISHMENT_IMAGES_MAX))
   @ApiOperation({
     summary: '✏️ Update Establishment',
     description:
-      'Update an existing establishment with optional new images. New images will be added to existing ones.',
+      "Changes the fields sent and keeps the others: as JSON (`UpdateEstablishmentDto`), or as a form with photos (`UpdateEstablishmentFormDto`), whose `images` files are added after the shop's own. A photo is removed with DELETE /establishments/{id}/images.",
   })
-  @ApiConsumes('multipart/form-data')
+  @ApiFormBody(UpdateEstablishmentFormDto)
   @ApiResponse({
     status: 200,
-    description: '✅ Establishment updated successfully',
-    schema: {
-      example: {
-        status: 200,
-        message: 'Establishment updated successfully',
-        data: {
-          id: '507f1f77bcf86cd799439011',
-          name: 'Updated Bakery Name',
-          images: [
-            'https://<project>.supabase.co/storage/v1/object/public/uploads/establishments/storefront_1625097600000_abc123.jpg',
-            'https://<project>.supabase.co/storage/v1/object/public/uploads/establishments/new_interior_1625097700000_def456.jpg',
-          ],
-        },
-        timestamp: '2026-10-25T10:00:00.000Z',
-      },
-    },
+    description:
+      'The shop after the edit, as GET /establishments/my-establishment lists it: the fields the merchant dashboard reads, never the stored document.',
+    type: MyEstablishmentDto,
   })
   @ApiResponse({ status: 400, description: '❌ Invalid update data' })
   @ApiResponse({ status: 403, description: '❌ Not authorized to update this establishment' })
   @ApiResponse({ status: 404, description: '❌ Establishment not found' })
+  @ApiResponse({
+    status: 409,
+    description: `ESTABLISHMENT_PHOTOS_LIMIT_REACHED: the shop would hold more than ${ESTABLISHMENT_IMAGES_MAX} photos; nothing is uploaded or changed`,
+  })
   async update(
     @ObjectIdParam('id') id: string,
     @Body() updateEstablishmentDto: UpdateEstablishmentDto,
     @UploadedFiles() files: Express.Multer.File[] | undefined,
     @Request() req: AuthenticatedRequest,
   ) {
-    try {
-      const uploadedFiles = files ?? [];
-      let newImageUrls: string[] = [];
+    const uploadedFiles = files ?? [];
 
-      // Upload new images to Supabase Storage if provided - only once the
-      // caller may change this establishment, so nobody stores files
-      // against one that is not theirs.
-      if (uploadedFiles.length > 0) {
-        await this.establishmentsService.assertCanManage(id, req.user, 'point');
-        const uploadResults = await this.supabaseStorageService.uploadFiles(uploadedFiles, {
-          folder: 'establishments',
-          makePublic: true,
-          metadata: { uploadedBy: req.user.userId, category: 'establishment-image-update' },
-          imageProcessing: IMAGE_PRESETS.establishment,
-        });
-
-        newImageUrls = uploadResults.map(result => result.downloadURL);
+    // New photos are added after the shop's own. Uploaded only once the
+    // caller may change this shop and it has room for them, so nothing is
+    // stored against a shop that is not theirs or is full.
+    if (uploadedFiles.length > 0) {
+      await this.establishmentsService.assertCanManage(id, req.user, 'point');
+      if (uploadedFiles.length > (await this.establishmentsService.photoRoom(id))) {
+        throw new ConflictException(appError('ESTABLISHMENT_PHOTOS_LIMIT_REACHED'));
       }
-
-      // Combine existing and new images
-      const updateData = {
-        ...updateEstablishmentDto,
-        ...(newImageUrls.length > 0 && {
-          images: [...(updateEstablishmentDto.images ?? []), ...newImageUrls],
-        }),
-      };
-
-      const updatedEstablishment = await this.establishmentsService.update(
-        id,
-        updateData,
-        req.user.userId,
-        req.user.role,
-        req.user.assignedEstablishmentId,
-      );
-
-      return {
-        message: 'Establishment updated successfully',
-        data: updatedEstablishment,
-      };
-    } catch (error) {
-      throw error;
+      const uploadResults = await this.supabaseStorageService.uploadFiles(uploadedFiles, {
+        folder: 'establishments',
+        makePublic: true,
+        metadata: { uploadedBy: req.user.userId, category: 'establishment-image-update' },
+        imageProcessing: IMAGE_PRESETS.establishment,
+      });
+      const urls = uploadResults.map(result => result.downloadURL);
+      try {
+        await this.establishmentsService.addPhotos(id, urls);
+      } catch (error) {
+        // Filled meanwhile by another upload: the files just stored are nobody's.
+        await this.supabaseStorageService.deleteFiles(urls).catch((cause: unknown) => {
+          new Logger(EstablishmentsController.name).warn(
+            `Could not release unrecorded shop photos (correlationId ${correlationIdOf(req)}): ${String(cause)}`,
+          );
+        });
+        throw error;
+      }
     }
+
+    const updatedEstablishment = await this.establishmentsService.update(
+      id,
+      updateEstablishmentDto,
+      req.user.userId,
+      req.user.role,
+      req.user.assignedEstablishmentId,
+    );
+
+    return {
+      message: 'Establishment updated successfully',
+      data: toMyEstablishment(updatedEstablishment, new Date()),
+    };
+  }
+
+  @Delete(':id/images')
+  @ApiOperation({
+    summary: "Remove one of the shop's photos",
+    description:
+      'Removes the photo at `url` from the shop, for whoever may edit it (its owner, its location manager, an administrator). A photo the shop does not hold changes nothing.',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'The shop after the removal, as GET /establishments/my-establishment lists it.',
+    type: MyEstablishmentDto,
+  })
+  @ApiResponse({ status: 400, description: 'VALIDATION_FAILED: no photo address' })
+  @ApiResponse({ status: 403, description: 'ESTABLISHMENT_NOT_YOURS' })
+  @ApiResponse({ status: 404, description: 'ESTABLISHMENT_NOT_FOUND' })
+  async removePhoto(
+    @ObjectIdParam('id') id: string,
+    @Query(strictValidation()) query: RemoveEstablishmentPhotoQueryDto,
+    @Request() req: AuthenticatedRequest,
+  ) {
+    const { shop, removed } = await this.establishmentsService.removePhoto(id, query.url, req.user);
+    // The database is the truth: the photo is gone from the shop. Its stored
+    // file goes too, best effort, and only for a photo this shop held.
+    if (removed) {
+      await this.supabaseStorageService.deleteFile(query.url).catch((cause: unknown) => {
+        new Logger(EstablishmentsController.name).warn(
+          `Could not delete the file of a removed shop photo (correlationId ${correlationIdOf(req)}): ${String(cause)}`,
+        );
+      });
+    }
+    return {
+      message: 'Photo removed',
+      data: toMyEstablishment(shop, new Date()),
+    };
   }
 
   @Post(':id/documents')

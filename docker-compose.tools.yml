@@ -61,9 +61,9 @@ services:
       # Connects with the APPLICATION account, not root. mongo-express is a
       # browsing UI; it has no reason to hold cluster-admin rights, and this
       # gives MONGO_APP_USERNAME the runtime consumer it previously lacked.
-      ME_CONFIG_MONGODB_URL: mongodb://${MONGO_APP_USERNAME:?set it in .env at the repo root - see .env.example}:${MONGO_APP_PASSWORD:?set it in .env at the repo root - see .env.example}@mongodb:27017/foodwaste?authSource=foodwaste
+      ME_CONFIG_MONGODB_URL: mongodb://${MONGO_APP_USERNAME:?set it in .env at the repo root - see .env.example}:${MONGO_APP_PASSWORD:?set it in .env at the repo root - see .env.example}@mongodb:27017/toofreshtowaste?authSource=toofreshtowaste
       ME_CONFIG_MONGODB_ENABLE_ADMIN: "false"
-      ME_CONFIG_MONGODB_AUTH_DATABASE: foodwaste
+      ME_CONFIG_MONGODB_AUTH_DATABASE: toofreshtowaste
       ME_CONFIG_BASICAUTH_USERNAME: ${MONGO_EXPRESS_USERNAME:?set it in .env at the repo root - see .env.example}
       ME_CONFIG_BASICAUTH_PASSWORD: ${MONGO_EXPRESS_PASSWORD:?set it in .env at the repo root - see .env.example}
     depends_on:

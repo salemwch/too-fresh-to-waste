@@ -2,10 +2,12 @@ import * as dotenv from 'dotenv';
 import * as path from 'path';
 import mongoose from 'mongoose';
 
+import { LOCAL_DATABASE_URL } from '../src/database/local-database-url';
+
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
 
 // The local Docker database (docker-compose.yml) when DATABASE_URL is unset.
-const MONGODB_URI = process.env['DATABASE_URL'] || 'mongodb://localhost:27017/foodwaste';
+const MONGODB_URI = process.env['DATABASE_URL'] || LOCAL_DATABASE_URL;
 
 interface IndexEntry {
   name: string;
@@ -52,14 +54,11 @@ function isPrefixOf(
     return false;
   }
 
-  for (let i = 0; i < shorterKeys.length; i++) {
-    const [sKey, sVal] = shorterKeys[i]!;
-    const [lKey, lVal] = longerKeys[i]!;
-    if (sKey !== lKey || String(sVal) !== String(lVal)) {
-      return false;
-    }
-  }
-  return true;
+  return shorterKeys.every(([sKey, sVal], i) => {
+    // Always present: `longer` has more keys than `shorter`.
+    const [lKey, lVal] = longerKeys[i] ?? [];
+    return sKey === lKey && String(sVal) === String(lVal);
+  });
 }
 
 async function getIndexUsage(

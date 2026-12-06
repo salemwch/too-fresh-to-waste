@@ -26,8 +26,8 @@ import {
   tunisDayRange,
   type StatsRangeDays,
 } from '@/lib/notification-engine';
-import { serverMessage } from '@/lib/server-message';
-import { MISSING_COUNT } from '@/lib/format';
+import { useFailureCopy } from '@/lib/use-failure-copy';
+import { MISSING_VALUE } from '@/lib/format';
 import { useFormat } from '@/lib/use-format';
 import type { EngineStatRow, EngineStatTotal } from '@/types/notification-engine';
 
@@ -89,18 +89,20 @@ export function EnginePerformanceTab() {
   // Noon UTC of a Tunis day is that same day in Tunis (UTC+1), so the range ends on `today`.
   const range = useMemo(() => tunisDayRange(days, new Date(`${today}T12:00:00Z`)), [days, today]);
   const stats = useEngineStats(range.from, range.to);
+  const failureCopy = useFailureCopy();
   // Another range's numbers never sit under this range's dates: they load like the first time.
   const loading = stats.isPending || stats.isPlaceholderData;
   // This range's own numbers, also after a failed refresh of them (which keeps them).
   const ready = stats.data !== undefined && !stats.isPlaceholderData;
   // The error block only when there is nothing of this range to show.
   const failed = stats.isError && !ready;
+  const statsFailure = stats.isError ? failureCopy(stats.error, t('loadError.description')) : null;
 
   const total: EngineStatTotal | undefined = stats.data?.total;
   const sent = total?.counts.sent ?? 0;
   const rate = (value: number | undefined): string => {
     const shown = value === undefined ? null : shownRate(value, sent);
-    return shown === null ? MISSING_COUNT : fmt.percent(shown);
+    return shown === null ? MISSING_VALUE : fmt.percent(shown);
   };
   const rows = useMemo(
     () => [...(stats.data?.rows ?? NO_ROWS)].sort((a, b) => b.day.localeCompare(a.day)),
@@ -138,19 +140,21 @@ export function EnginePerformanceTab() {
         </p>
       </div>
 
-      {stats.isError && ready && (
+      {statsFailure && ready && (
         <AdminErrorState
           title={t('refreshError.title')}
           description={t('refreshError.description')}
+          reference={statsFailure.reference}
           retryLabel={t('loadError.retry')}
           onRetry={() => void stats.refetch()}
         />
       )}
-      {failed ? (
+      {failed && statsFailure ? (
         <AdminErrorState
           variant='block'
           title={t('loadError.title')}
-          description={serverMessage(stats.error) ?? t('loadError.description')}
+          description={statsFailure.message}
+          reference={statsFailure.reference}
           retryLabel={t('loadError.retry')}
           onRetry={() => void stats.refetch()}
         />
@@ -220,11 +224,11 @@ export function EnginePerformanceTab() {
                                 {fmt.dateShort(`${row.day}T12:00:00Z`) ?? row.day}
                               </td>
                               <td className='px-md py-sm'>
-                                {locale ? localeConfig[locale].nativeName : MISSING_COUNT}
+                                {locale ? localeConfig[locale].nativeName : MISSING_VALUE}
                               </td>
                               <td className='px-md py-sm tabular-nums'>
                                 {row.copyVersion === null
-                                  ? MISSING_COUNT
+                                  ? MISSING_VALUE
                                   : t('table.version', { version: row.copyVersion })}
                               </td>
                               <td className='px-md py-sm tabular-nums'>{fmt.count(c.sent)}</td>

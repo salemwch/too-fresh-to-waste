@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 
 import { OrdersPage } from '@/components/dashboard/merchant/orders/orders-page';
-import { MISSING_COUNT } from '@/lib/format';
+import { MISSING_VALUE } from '@/lib/format';
 import en from '@/messages/en.json';
 import type { MerchantOrder, OrderStatus } from '@/types/dashboard';
 
@@ -102,7 +102,7 @@ describe('orders page - Completed Today', () => {
     mockUseSalesSummary.mockReturnValue(query);
     renderPage();
 
-    expect(screen.getByText(chipText(MISSING_COUNT))).toBeInTheDocument();
+    expect(screen.getByText(chipText(MISSING_VALUE))).toBeInTheDocument();
     expect(screen.queryByText(/\d+ Completed Today/)).not.toBeInTheDocument();
   });
 

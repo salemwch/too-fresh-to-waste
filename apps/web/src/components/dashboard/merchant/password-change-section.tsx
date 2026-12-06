@@ -12,6 +12,8 @@ import { SocialSignInNotice } from '@/components/dashboard/merchant/social-sign-
 import { Skeleton } from '@/components/ui/skeleton';
 import { useProfile } from '@/hooks/use-settings';
 import { socialProviderOf } from '@/lib/sign-in-provider';
+import { useFailureCopy, type FailureCopy } from '@/lib/use-failure-copy';
+import { FailureReference } from '@/components/failure-reference';
 
 /**
  * The merchant's password change, on the security and profile pages.
@@ -30,6 +32,7 @@ export function PasswordChangeSection() {
 
 function PasswordChangeForm() {
   const t = useTranslations('dashboard.merchantSecurity');
+  const failureCopy = useFailureCopy();
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -38,20 +41,23 @@ function PasswordChangeForm() {
   const [showNew, setShowNew] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<FailureCopy | null>(null);
   const [success, setSuccess] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setError('');
+    setError(null);
     setSuccess(false);
 
     if (!meetsPasswordPolicy(newPassword)) {
-      setError(t('passwordRequirements', { min: PASSWORD_MIN_LENGTH }));
+      setError({
+        message: t('passwordRequirements', { min: PASSWORD_MIN_LENGTH }),
+        reference: null,
+      });
       return;
     }
     if (newPassword !== confirmPassword) {
-      setError(t('passwordMismatch'));
+      setError({ message: t('passwordMismatch'), reference: null });
       return;
     }
 
@@ -62,8 +68,8 @@ function PasswordChangeForm() {
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-    } catch {
-      setError(t('error'));
+    } catch (err) {
+      setError(failureCopy(err, t('error')));
     } finally {
       setIsLoading(false);
     }
@@ -151,7 +157,10 @@ function PasswordChangeForm() {
       {error && (
         <div className='flex items-center gap-sm rounded-lg border border-destructive/30 bg-destructive/5 px-md py-sm text-xs text-destructive'>
           <CircleAlert className='h-3.5 w-3.5 shrink-0' />
-          <span>{error}</span>
+          <div>
+            <span>{error.message}</span>
+            <FailureReference reference={error.reference} />
+          </div>
         </div>
       )}
       {success && (

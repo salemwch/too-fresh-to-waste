@@ -11,8 +11,10 @@ import {
   type SessionSignOutErrorCode,
 } from '@foodwaste/shared';
 
+import { FailureReference } from '@/components/failure-reference';
 import { useAuth } from '@/hooks/use-auth';
 import { isRateLimited } from '@/lib/http-failure';
+import { useFailureCopy, type FailureCopy } from '@/lib/use-failure-copy';
 import type { AccountPassword } from '@/lib/sign-in-provider';
 import type { ReauthenticationPayload } from '@/types/settings';
 
@@ -88,12 +90,18 @@ type FormError = 'recent-sign-in' | 'locked' | 'too-many-attempts' | 'generic';
 export function useReauthStep(action: ReauthAction, account: AccountPassword) {
   const t = useTranslations('dashboard.reauth');
   const tStep = useTranslations('dashboard.twoStep');
+  const failureCopy = useFailureCopy();
   const passwordId = useId();
   const [password, setPassword] = useState('');
   /** The server said a social account also has a password. */
   const [linkedPassword, setLinkedPassword] = useState(false);
   const [fieldError, setFieldError] = useState('');
   const [formError, setFormError] = useState<FormError | null>(null);
+  /**
+   * The refusal above the buttons as the server put it: its reference always,
+   * and its words for a `generic` refusal (the known ones keep this step's own).
+   */
+  const [formFailure, setFormFailure] = useState<FailureCopy | null>(null);
 
   const fieldShown = account !== 'social' || linkedPassword;
   // Only a certain password blocks an empty try: an account stored with no
@@ -117,6 +125,7 @@ export function useReauthStep(action: ReauthAction, account: AccountPassword) {
     setPassword('');
     setFieldError('');
     setFormError(null);
+    setFormFailure(null);
     return payload;
   }
 
@@ -137,6 +146,7 @@ export function useReauthStep(action: ReauthAction, account: AccountPassword) {
         break;
       default:
         setFormError(outcome);
+        setFormFailure(failureCopy(error, t('errors.generic')));
     }
     return outcome;
   }
@@ -147,6 +157,7 @@ export function useReauthStep(action: ReauthAction, account: AccountPassword) {
     setLinkedPassword(false);
     setFieldError('');
     setFormError(null);
+    setFormFailure(null);
   }
 
   return {
@@ -166,6 +177,7 @@ export function useReauthStep(action: ReauthAction, account: AccountPassword) {
       error: fieldError,
     },
     formError,
+    formFailure,
   };
 }
 
@@ -186,7 +198,7 @@ export function ReauthStepFields({
   const t = useTranslations('dashboard.reauth');
   const tStep = useTranslations('dashboard.twoStep');
   const { logout } = useAuth();
-  const { field, formError } = step;
+  const { field, formError, formFailure } = step;
   const message =
     formError === 'recent-sign-in'
       ? recentSignInMessage
@@ -194,7 +206,7 @@ export function ReauthStepFields({
         ? tStep('errors.reauthLocked')
         : formError === 'too-many-attempts'
           ? t('errors.tooManyAttempts')
-          : t('errors.generic');
+          : (formFailure?.message ?? t('errors.generic'));
   return (
     <>
       {field.shown && (
@@ -214,6 +226,7 @@ export function ReauthStepFields({
           <CircleAlert className='mt-xxs size-4 shrink-0' aria-hidden='true' />
           <div className='space-y-xs'>
             <p>{message}</p>
+            <FailureReference reference={formFailure?.reference ?? null} />
             {formError === 'recent-sign-in' && <SignInAgainButton onClick={logout} />}
           </div>
         </div>

@@ -1,5 +1,6 @@
 import {
   Controller,
+  Delete,
   Get,
   Patch,
   Post,
@@ -20,12 +21,21 @@ import {
 
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import {
+  IAdminEstablishmentDetail,
   IEstablishment,
   IEstablishmentOverview,
   IEstablishmentStats,
   IEstablishmentListResponse,
 } from '../../common/interfaces/establishment.interface';
 import { IpAddress, UserAgent } from '../decorators';
+import { AuditLogItemResponseDto } from '../dto/admin-analytics-response.dto';
+import {
+  AdminEstablishmentDetailResponseDto,
+  AdminEstablishmentListResponseDto,
+  AdminEstablishmentOverviewResponseDto,
+  AdminEstablishmentResponseDto,
+  AdminEstablishmentStatsResponseDto,
+} from '../dto/establishment-management-response.dto';
 import {
   ApproveEstablishmentDto,
   UpdateEstablishmentStatusDto,
@@ -33,8 +43,10 @@ import {
   EstablishmentStatsDto,
   ExtendTrialDto,
   MarkAsPaidDto,
+  PublishingStopLiftDto,
 } from '../dto/establishment-management.dto';
 import { AdminOnlyGuard } from '../guards/admin-only.guard';
+import { toAuditLogItem } from '../mappers/audit-log-item.mapper';
 import { EstablishmentManagementService } from '../services/establishment-management.service';
 import { ObjectIdParam } from '../../common/pipes/object-id.pipe';
 
@@ -53,6 +65,7 @@ export class EstablishmentManagementController {
   @ApiResponse({
     status: HttpStatus.OK,
     description: 'Establishment overview retrieved successfully',
+    type: AdminEstablishmentOverviewResponseDto,
   })
   async getEstablishmentOverview(): Promise<IEstablishmentOverview> {
     const result = await this.establishmentManagementService.getEstablishmentOverview();
@@ -66,7 +79,8 @@ export class EstablishmentManagementController {
   })
   @ApiResponse({
     status: HttpStatus.OK,
-    description: 'Pending approvals retrieved successfully',
+    description: 'Pending approvals retrieved successfully, oldest first',
+    type: [AdminEstablishmentResponseDto],
   })
   @ApiQuery({
     name: 'limit',
@@ -87,6 +101,7 @@ export class EstablishmentManagementController {
   @ApiResponse({
     status: HttpStatus.OK,
     description: 'Establishments retrieved successfully',
+    type: AdminEstablishmentListResponseDto,
   })
   @ApiQuery({
     name: 'search',
@@ -119,7 +134,9 @@ export class EstablishmentManagementController {
   })
   @ApiResponse({
     status: HttpStatus.OK,
-    description: 'Establishment retrieved successfully',
+    description:
+      'Establishment retrieved successfully, with `publishingStop`: today’s stop of its publications after an administrator cancelled one of its offers, or null',
+    type: AdminEstablishmentDetailResponseDto,
   })
   @ApiResponse({
     status: HttpStatus.NOT_FOUND,
@@ -128,7 +145,7 @@ export class EstablishmentManagementController {
   @ApiParam({ name: 'establishmentId', description: 'Establishment ID' })
   async getEstablishmentById(
     @ObjectIdParam('establishmentId') establishmentId: string,
-  ): Promise<IEstablishment> {
+  ): Promise<IAdminEstablishmentDetail> {
     const result = await this.establishmentManagementService.getEstablishmentById(establishmentId);
     return result;
   }
@@ -239,6 +256,35 @@ export class EstablishmentManagementController {
     return result;
   }
 
+  @Delete(':establishmentId/publishing-stop')
+  @ApiOperation({
+    summary: 'Let the shop publish again today',
+    description:
+      'Lifts the stop an administrator’s cancel of one of the shop’s offers put on its publications for the day: the shop may put offers on sale again at once. Recorded in the audit log. Answers lifted=false, changing nothing, when nothing stopped the shop today.',
+  })
+  @ApiResponse({ status: HttpStatus.OK, type: PublishingStopLiftDto })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'ESTABLISHMENT_NOT_FOUND',
+  })
+  @ApiParam({ name: 'establishmentId', description: 'Establishment ID' })
+  async liftPublishingStop(
+    @ObjectIdParam('establishmentId') establishmentId: string,
+    @Req() req: { user: { userId: string; email: string } },
+    @IpAddress() ipAddress: string,
+    @UserAgent() userAgent: string,
+  ): Promise<PublishingStopLiftDto> {
+    const admin = req.user;
+    const result = await this.establishmentManagementService.liftPublishingStop(
+      establishmentId,
+      admin.userId,
+      admin.email,
+      ipAddress,
+      userAgent,
+    );
+    return result;
+  }
+
   @Patch(':establishmentId/status')
   @ApiOperation({
     summary: 'Update establishment status',
@@ -281,6 +327,7 @@ export class EstablishmentManagementController {
   @ApiResponse({
     status: HttpStatus.OK,
     description: 'Establishment statistics retrieved successfully',
+    type: AdminEstablishmentStatsResponseDto,
   })
   @ApiResponse({
     status: HttpStatus.NOT_FOUND,
@@ -323,7 +370,8 @@ export class EstablishmentManagementController {
   })
   @ApiResponse({
     status: HttpStatus.OK,
-    description: 'Establishment activity retrieved successfully',
+    description: 'The 50 latest audit entries about the establishment, newest first',
+    type: [AuditLogItemResponseDto],
   })
   @ApiParam({ name: 'establishmentId', description: 'Establishment ID' })
   @ApiQuery({
@@ -335,12 +383,12 @@ export class EstablishmentManagementController {
   async getEstablishmentActivity(
     @ObjectIdParam('establishmentId') establishmentId: string,
     @Query('days') days: number = 30,
-  ): Promise<unknown[]> {
+  ): Promise<AuditLogItemResponseDto[]> {
     const result = await this.establishmentManagementService.getEstablishmentActivity(
       establishmentId,
       days,
     );
-    return result;
+    return result.map(toAuditLogItem);
   }
 
   @Post(':establishmentId/verify-documents')

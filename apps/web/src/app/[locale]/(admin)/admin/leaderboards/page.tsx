@@ -16,18 +16,8 @@ import {
   UserPlus,
   Plus,
 } from 'lucide-react';
-import {
-  Card,
-  CardContent,
-  Button,
-  Avatar,
-  AvatarFallback,
-  Sheet,
-  SheetContent,
-  SheetTitle,
-  Separator,
-  Badge,
-} from '@foodwaste/ui';
+import { Card, CardContent, Button, Avatar, AvatarFallback, Separator, Badge } from '@foodwaste/ui';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { AdminModuleHeader } from '@/components/dashboard/admin/admin-module-header';
 import { AdminTabNav, type AdminTab } from '@/components/dashboard/admin/admin-tab-nav';
 import { AdminKpiRow, type KpiItem } from '@/components/dashboard/admin/admin-kpi-row';
@@ -43,6 +33,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { AdminPageFallback } from '@/components/dashboard/admin/admin-page-fallback';
 import {
   useAdminLeaderboardStats,
   useAdminTopUsers,
@@ -52,7 +43,7 @@ import {
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import type { AdminLeaderboardEntry } from '@/types/admin';
-import { useFormat } from '@/lib/use-format';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -305,28 +296,30 @@ function LeaderboardsContent() {
   const kpis: KpiItem[] = [
     {
       label: t('kpi.totalParticipants'),
-      value: stats ? fmt.compact(stats.totalParticipants) : '—',
+      value: stats ? fmt.compact(stats.totalParticipants) : MISSING_VALUE,
       icon: Users,
       iconBg: 'bg-indigo-50',
       iconColor: 'text-indigo-600',
     },
     {
       label: t('kpi.totalPoints'),
-      value: stats ? fmt.compact(stats.totalPointsDistributed) : '—',
+      value: stats ? fmt.compact(stats.totalPointsDistributed) : MISSING_VALUE,
       icon: Star,
       iconBg: 'bg-amber-50',
       iconColor: 'text-amber-600',
     },
     {
       label: t('kpi.averagePoints'),
-      value: stats ? fmt.compact(stats.averagePoints) : '—',
+      value: stats ? fmt.compact(stats.averagePoints) : MISSING_VALUE,
       icon: TrendingUp,
       iconBg: 'bg-violet-50',
       iconColor: 'text-violet-600',
     },
     {
       label: t('kpi.topTier'),
-      value: stats?.topTier ? stats.topTier.charAt(0).toUpperCase() + stats.topTier.slice(1) : '—',
+      value: stats?.topTier
+        ? stats.topTier.charAt(0).toUpperCase() + stats.topTier.slice(1)
+        : MISSING_VALUE,
       icon: Trophy,
       iconBg: 'bg-emerald-50',
       iconColor: 'text-emerald-600',
@@ -580,19 +573,7 @@ function LeaderboardsContent() {
 
 export default function AdminLeaderboardsPage() {
   return (
-    <Suspense
-      fallback={
-        <div className='space-y-xl'>
-          <Skeleton className='h-16 rounded-lg' />
-          <div className='grid grid-cols-2 md:grid-cols-4 gap-md'>
-            {[...Array(4)].map((_, i) => (
-              <Skeleton key={i} className='h-24 rounded-lg' />
-            ))}
-          </div>
-          <Skeleton className='h-96 rounded-lg' />
-        </div>
-      }
-    >
+    <Suspense fallback={<AdminPageFallback />}>
       <LeaderboardsContent />
     </Suspense>
   );

@@ -19,6 +19,7 @@ const APP_PATHS = {
   '/[locale]/(referral)/r/[code]/page': '/[locale]/r/[code]',
   '/[locale]/(admin)/admin/users/page': '/[locale]/admin/users',
   '/[locale]/(admin)/admin/orders/page': '/[locale]/admin/orders',
+  '/[locale]/(merchant)/merchant/orders/[orderId]/page': '/[locale]/merchant/orders/[orderId]',
   '/sitemap.xml/route': '/sitemap.xml',
   '/[locale]/opengraph-image/route': '/[locale]/opengraph-image',
 };

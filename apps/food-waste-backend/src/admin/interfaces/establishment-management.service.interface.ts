@@ -1,4 +1,5 @@
 import type {
+  IAdminEstablishmentDetail,
   IEstablishment,
   IEstablishmentStats,
   IEstablishmentOverview,
@@ -20,7 +21,7 @@ export interface IEstablishmentManagementService {
 
   searchEstablishments(query: EstablishmentSearchDto): Promise<IEstablishmentListResponse>;
 
-  getEstablishmentById(establishmentId: string): Promise<IEstablishment>;
+  getEstablishmentById(establishmentId: string): Promise<IAdminEstablishmentDetail>;
 
   approveEstablishment(
     establishmentId: string,

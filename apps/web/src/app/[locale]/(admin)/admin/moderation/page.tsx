@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { Suspense, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import {
   Flag,
@@ -14,10 +15,6 @@ import {
   TriangleAlert,
 } from 'lucide-react';
 import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
   Button,
   Separator,
   Label,
@@ -26,6 +23,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@foodwaste/ui';
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { AdminPageFallback } from '@/components/dashboard/admin/admin-page-fallback';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   Select,
@@ -39,7 +38,7 @@ import { StatusBadge } from '@/components/dashboard/admin/status-badge';
 import { AdminStatCard } from '@/components/dashboard/admin/admin-stat-card';
 import { ConfirmActionDialog } from '@/components/dashboard/admin/confirm-action-dialog';
 import { SocialPostsPanel } from '@/components/dashboard/admin/social-posts-panel';
-import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 import {
   useModerationStats,
   useReports,
@@ -71,12 +70,18 @@ const STATUS_TABS = ['all', 'pending', 'in_review', 'resolved', 'escalated'] as 
 const VIEWS = ['reports', 'socialPosts'] as const;
 type View = (typeof VIEWS)[number];
 
-export default function AdminModerationPage() {
+/** The queue a link opens (the dashboard's tile sends `?view=socialPosts`); reports otherwise. */
+function viewFrom(value: string | null): View {
+  return VIEWS.find(view => view === value) ?? 'reports';
+}
+
+function AdminModerationContent() {
   const fmt = useFormat();
   const t = useTranslations('dashboard.admin.moderation');
   const tBadges = useTranslations('common.badges');
 
-  const [view, setView] = useState<View>('reports');
+  const urlParams = useSearchParams();
+  const [view, setView] = useState<View>(() => viewFrom(urlParams.get('view')));
   const [activeTab, setActiveTab] = useState<string>('pending');
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
@@ -185,7 +190,7 @@ export default function AdminModerationPage() {
       header: t('columns.reported'),
       render: report => (
         <span className='text-xs text-muted-foreground tabular-nums'>
-          {fmt.date(report.createdAt) ?? MISSING_COUNT}
+          {fmt.date(report.createdAt) ?? MISSING_VALUE}
         </span>
       ),
     },
@@ -267,7 +272,7 @@ export default function AdminModerationPage() {
           <div className='grid grid-cols-2 gap-md sm:grid-cols-4'>
             <AdminStatCard
               label={t('stats.totalReports')}
-              value={stats?.total ?? MISSING_COUNT}
+              value={stats?.total ?? MISSING_VALUE}
               icon={Flag}
               iconBg='bg-slate-100'
               iconColor='text-slate-600'
@@ -276,7 +281,7 @@ export default function AdminModerationPage() {
             />
             <AdminStatCard
               label={t('stats.pending')}
-              value={stats?.pending ?? MISSING_COUNT}
+              value={stats?.pending ?? MISSING_VALUE}
               icon={TriangleAlert}
               iconBg='bg-amber-50'
               iconColor='text-amber-600'
@@ -286,7 +291,7 @@ export default function AdminModerationPage() {
             />
             <AdminStatCard
               label={t('stats.inReview')}
-              value={stats?.inReview ?? MISSING_COUNT}
+              value={stats?.inReview ?? MISSING_VALUE}
               icon={Eye}
               iconBg='bg-blue-50'
               iconColor='text-blue-600'
@@ -295,7 +300,7 @@ export default function AdminModerationPage() {
             />
             <AdminStatCard
               label={t('stats.resolved')}
-              value={stats?.resolved ?? MISSING_COUNT}
+              value={stats?.resolved ?? MISSING_VALUE}
               icon={Flag}
               iconBg='bg-emerald-50'
               iconColor='text-emerald-600'
@@ -400,7 +405,7 @@ export default function AdminModerationPage() {
                       },
                       {
                         label: 'Reported at',
-                        value: fmt.date(reportDetail.createdAt) ?? MISSING_COUNT,
+                        value: fmt.date(reportDetail.createdAt) ?? MISSING_VALUE,
                       },
                       ...(reportDetail.assignedToModerator
                         ? [{ label: 'Assigned to', value: reportDetail.assignedToModerator }]
@@ -561,5 +566,13 @@ export default function AdminModerationPage() {
         </>
       )}
     </div>
+  );
+}
+
+export default function AdminModerationPage() {
+  return (
+    <Suspense fallback={<AdminPageFallback />}>
+      <AdminModerationContent />
+    </Suspense>
   );
 }

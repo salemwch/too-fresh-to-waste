@@ -16,11 +16,9 @@ import {
   Badge,
   Avatar,
   AvatarFallback,
-  Sheet,
-  SheetContent,
-  SheetTitle,
   Separator,
 } from '@foodwaste/ui';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { votingAdminService } from '@/services/voting.service';
 import type { VotingCycleRow, PrizeClaimRow, UpdatePrizeClaimPayload } from '@/types/voting';

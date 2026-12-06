@@ -35,11 +35,14 @@ import {
   HISTORY_STATUSES,
 } from '@/hooks/use-merchant-dashboard';
 import { useSalesSummary } from '@/hooks/use-merchant-sales';
-import { MISSING_COUNT } from '@/lib/format';
+import { MISSING_VALUE } from '@/lib/format';
 import { LocationSwitcher } from '@/components/dashboard/organization/location-switcher';
 import { useNotificationStore } from '@/lib/notification-store';
 import { cn } from '@/lib/utils';
+import { useFailureCopy } from '@/lib/use-failure-copy';
+import { FailureReference } from '@/components/failure-reference';
 import { useOrderCancellationLabel } from '@/lib/order-cancellation';
+import { Link } from '@/i18n/routing';
 import type { MerchantOrder, OrderStatus, PopulatedUser } from '@/types/dashboard';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -55,7 +58,7 @@ function formatRelativeTime(isoDate: string): string {
 }
 
 function getCustomerName(customer: PopulatedUser | string | undefined): string {
-  if (!customer || typeof customer === 'string') return '—';
+  if (!customer || typeof customer === 'string') return MISSING_VALUE;
   return `${customer.firstName} ${customer.lastName}`.trim();
 }
 
@@ -112,7 +115,7 @@ const STATUS_STYLE: Record<OrderStatus, { bg: string; text: string; icon: React.
   confirmed: { bg: 'bg-blue-100', text: 'text-blue-700', icon: CircleCheck },
   ready_for_pickup: { bg: 'bg-purple-100', text: 'text-purple-700', icon: Package },
   picked_up: { bg: 'bg-green-100', text: 'text-green-700', icon: CircleCheck },
-  // Delivery in progress reads as motion, not completion — blue like confirmed,
+  // Delivery in progress reads as motion, not completion - blue like confirmed,
   // so a merchant does not mistake 'a driver has it' for 'the customer has it'.
   driver_assigned: { bg: 'bg-blue-100', text: 'text-blue-700', icon: Bike },
   out_for_delivery: { bg: 'bg-blue-100', text: 'text-blue-700', icon: Bike },
@@ -456,7 +459,9 @@ function OrderColumn({
  * mutation runs only for a locked order.
  */
 function PickupLockedNotice({ orderId, t }: { orderId: string; t: (key: string) => string }) {
-  const { mutate: unlock, isPending, isError } = useUnlockPickup();
+  const { mutate: unlock, isPending, isError, error } = useUnlockPickup();
+  const failureCopy = useFailureCopy();
+  const failure = isError ? failureCopy(error, t('unlockPickupFailed')) : null;
 
   return (
     <div className='space-y-sm rounded-lg bg-red-50 border border-red-200 p-md'>
@@ -464,10 +469,11 @@ function PickupLockedNotice({ orderId, t }: { orderId: string; t: (key: string) 
         <Lock className='h-4 w-4 text-red-700 shrink-0' aria-hidden='true' />
         <p className='text-xs font-medium text-red-700'>{t('pickupLockedNotice')}</p>
       </div>
-      {isError && (
-        <p role='alert' className='text-xs text-red-700'>
-          {t('unlockPickupFailed')}
-        </p>
+      {failure && (
+        <div role='alert' className='space-y-xxs'>
+          <p className='text-xs text-red-700'>{failure.message}</p>
+          <FailureReference reference={failure.reference} />
+        </div>
       )}
       <button
         type='button'
@@ -629,12 +635,15 @@ interface OrderDrawerProps {
   orderId: string | null;
   open: boolean;
   onClose: () => void;
+  /** The error state's link back to the list: it navigates itself, so only the drawer's state is reset. */
+  onLeave: () => void;
   t: (key: string, values?: Record<string, string | number>) => string;
 }
 
-function OrderDrawer({ orderId, open, onClose, t }: OrderDrawerProps) {
-  const { data: order, isLoading } = useOrderDetail(orderId);
+function OrderDrawer({ orderId, open, onClose, onLeave, t }: OrderDrawerProps) {
+  const { data: order, isLoading, error } = useOrderDetail(orderId);
   const [showCancelDialog, setShowCancelDialog] = useState(false);
+  const failureCopy = useFailureCopy();
 
   if (!open) return null;
 
@@ -669,12 +678,9 @@ function OrderDrawer({ orderId, open, onClose, t }: OrderDrawerProps) {
                 <LoaderCircle className='h-6 w-6 animate-spin text-muted-foreground' />
               </div>
             ) : !order ? (
-              <div className='flex items-center justify-center h-48 p-4xl text-center'>
-                <div>
-                  <CircleAlert className='h-8 w-8 text-muted-foreground mx-auto mb-sm' />
-                  <p className='text-sm text-muted-foreground'>{t('orderNotFound')}</p>
-                </div>
-              </div>
+              // Not found, not this shop's (the server checks access), or the
+              // request failed: one state, the server's reason when it gave one.
+              <OrderUnavailable error={error} onLeave={onLeave} failureCopy={failureCopy} t={t} />
             ) : (
               <OrderDetailContent order={order} onCancel={() => setShowCancelDialog(true)} />
             )}
@@ -693,6 +699,40 @@ function OrderDrawer({ orderId, open, onClose, t }: OrderDrawerProps) {
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
+  );
+}
+
+function OrderUnavailable({
+  error,
+  onLeave,
+  failureCopy,
+  t,
+}: {
+  error: unknown;
+  onLeave: () => void;
+  failureCopy: ReturnType<typeof useFailureCopy>;
+  t: OrderDrawerProps['t'];
+}) {
+  const failure = error ? failureCopy(error, t('orderUnavailable')) : null;
+  return (
+    <div role='alert' className='flex items-center justify-center min-h-48 p-4xl text-center'>
+      <div>
+        <CircleAlert className='h-8 w-8 text-muted-foreground mx-auto mb-sm' aria-hidden='true' />
+        <p className='text-sm font-medium text-foreground'>{t('orderNotFound')}</p>
+        <p className='text-xs text-muted-foreground mt-xs'>
+          {failure?.message ?? t('orderUnavailable')}
+        </p>
+        <FailureReference reference={failure?.reference ?? null} className='mt-xs' />
+        <Link
+          href='/merchant/orders'
+          replace
+          onClick={onLeave}
+          className='inline-flex mt-md text-sm font-medium text-primary underline-offset-4 hover:underline'
+        >
+          {t('backToOrders')}
+        </Link>
+      </div>
+    </div>
   );
 }
 
@@ -921,12 +961,24 @@ export function OrderDetailContent({
 
 // ─── Main Page ───────────────────────────────────────────────────────────────
 
-export function OrdersPage() {
+interface OrdersPageProps {
+  /**
+   * `/merchant/orders/<orderId>`, the link a new-order alert opens: the page
+   * opens with that order's drawer, read through `GET /orders/:id`. `null`
+   * when the address names no order: the drawer opens on its unavailable
+   * state, and nothing is requested or marked read.
+   */
+  initialOrderId?: string | null;
+  /** Called when that drawer is closed (X, overlay, Escape), to put the address back on the list. */
+  onInitialOrderClosed?: () => void;
+}
+
+export function OrdersPage({ initialOrderId, onInitialOrderClosed }: OrdersPageProps = {}) {
   const t = useTranslations('dashboard.merchantOrders');
   const [search, setSearch] = useState('');
   const [showHistory, setShowHistory] = useState(false);
-  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(initialOrderId ?? null);
+  const [drawerOpen, setDrawerOpen] = useState(initialOrderId !== undefined);
 
   const { data, isLoading } = useMerchantOrders();
   const allOrders = useMemo(() => data?.orders ?? [], [data]);
@@ -936,6 +988,10 @@ export function OrdersPage() {
   useEffect(() => {
     markAllRead();
   }, [markAllRead]);
+
+  useEffect(() => {
+    if (typeof initialOrderId === 'string') markRead(initialOrderId);
+  }, [initialOrderId, markRead]);
 
   // Apply search filter
   const searchedOrders = useMemo(() => {
@@ -987,7 +1043,7 @@ export function OrdersPage() {
    * (loading, failed) it shows the missing-count mark, never 0.
    */
   const salesToday = useSalesSummary('today');
-  const completedToday = salesToday.data?.total.orders ?? MISSING_COUNT;
+  const completedToday = salesToday.data?.total.orders ?? MISSING_VALUE;
 
   const handleSelectOrder = useCallback(
     (order: MerchantOrder) => {
@@ -998,10 +1054,15 @@ export function OrdersPage() {
     [markRead],
   );
 
-  const handleCloseDrawer = useCallback(() => {
+  const handleLeaveDrawer = useCallback(() => {
     setDrawerOpen(false);
     setSelectedOrderId(null);
   }, []);
+
+  const handleCloseDrawer = useCallback(() => {
+    handleLeaveDrawer();
+    onInitialOrderClosed?.();
+  }, [handleLeaveDrawer, onInitialOrderClosed]);
 
   return (
     <div className='h-full flex flex-col gap-lg'>
@@ -1094,7 +1155,13 @@ export function OrdersPage() {
       </div>
 
       {/* Detail drawer */}
-      <OrderDrawer orderId={selectedOrderId} open={drawerOpen} onClose={handleCloseDrawer} t={t} />
+      <OrderDrawer
+        orderId={selectedOrderId}
+        open={drawerOpen}
+        onClose={handleCloseDrawer}
+        onLeave={handleLeaveDrawer}
+        t={t}
+      />
     </div>
   );
 }

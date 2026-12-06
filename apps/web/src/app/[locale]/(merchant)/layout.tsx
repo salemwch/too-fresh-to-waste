@@ -12,6 +12,7 @@ export const metadata = NOINDEX_METADATA;
 const MERCHANT_NAMESPACES = [
   'dashboard',
   'common',
+  'dialog',
   'accessibility',
   'subscription',
   'merchantSignup',

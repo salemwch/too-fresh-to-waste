@@ -11,7 +11,8 @@ import {
   Settings2,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { Badge, Button, Separator, Sheet, SheetContent, SheetTitle, Skeleton } from '@foodwaste/ui';
+import { Badge, Button, Separator, Skeleton } from '@foodwaste/ui';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 
 import { useCommissionLedger } from '@/hooks/use-commission';
 import { formatDateTime, formatMoney } from '@/lib/format';

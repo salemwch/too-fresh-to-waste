@@ -1,11 +1,13 @@
 import { Injectable, Logger, BadRequestException, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectModel, InjectConnection } from '@nestjs/mongoose';
 import { Model, Types, Connection, ClientSession } from 'mongoose';
 
 import { MOBILE_APP_SCHEME, OrderStatus, PaymentStatus } from '@foodwaste/shared';
 
 import { PRODUCT_NAME } from '../../common/constants/product.constant';
+import { ORDER_PREPARABLE_EVENT, OrderPreparableEvent } from '../../common/events/order.events';
 import { perfLog, perfStart } from '../../common/utils/perf-log.util';
 import { Establishment } from '../../establishments/schemas/establishment.schema';
 import { KonnectService, toMillimes } from '../../subscription/services/konnect.service';
@@ -69,6 +71,7 @@ export class KonnectOrderService implements OnModuleInit {
     private readonly establishmentModel: Model<Establishment>,
     @InjectModel(RefundRequest.name)
     private readonly refundRequestModel: Model<RefundRequest>,
+    private readonly eventEmitter: EventEmitter2,
   ) {
     this.paymentTimeoutMinutes = this.configService.get<number>(
       'KONNECT_PAYMENT_TIMEOUT_MINUTES',
@@ -371,6 +374,25 @@ export class KonnectOrderService implements OnModuleInit {
       throw txError;
     } finally {
       await session.endSession();
+    }
+    // Reached only once the transaction above committed: every failure path
+    // returns or throws. The shop is told now, and only by the webhook whose
+    // conditional write took the order off PENDING_PAYMENT.
+    this.announcePreparable(order._id.toString());
+  }
+
+  /**
+   * The paid order can be prepared (`ORDER_PREPARABLE_EVENT`, heard by the
+   * shop's new-order alert and, for a delivery order, the nearby drivers' push). Never fails the webhook: the payment is settled
+   * whatever a listener does.
+   */
+  private announcePreparable(orderId: string): void {
+    try {
+      this.eventEmitter.emit(ORDER_PREPARABLE_EVENT, new OrderPreparableEvent(orderId));
+    } catch (error) {
+      this.logger.error(
+        `Webhook: order ${orderId} paid, but its shop alert was not announced: ${(error as Error).message}`,
+      );
     }
   }
 

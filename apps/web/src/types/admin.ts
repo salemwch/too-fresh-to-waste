@@ -4,7 +4,6 @@ import type {
   UserStatus,
   EstablishmentStatus,
   EstablishmentType,
-  EstablishmentLocationSource,
   EstablishmentSuspensionKind,
   OrderCancellationCode,
   SuspensionOpenOrderChoice,
@@ -12,32 +11,15 @@ import type {
 
 // ─── Enums (string literals mirroring backend) ───────────────────────────────
 
-export type AdminAction =
-  | 'user_created'
-  | 'user_updated'
-  | 'user_suspended'
-  | 'user_blocked'
-  | 'user_activated'
-  | 'user_deleted'
-  | 'establishment_approved'
-  | 'establishment_rejected'
-  | 'establishment_suspended'
-  | 'establishment_reactivated'
-  | 'establishment_updated'
-  | 'order_cancelled'
-  | 'order_refunded'
-  | 'order_updated'
-  | 'review_flagged'
-  | 'review_approved'
-  | 'review_rejected'
-  | 'review_deleted'
-  | 'system_config_updated'
-  | 'bulk_operation'
-  | 'data_export'
-  | 'login'
-  | 'logout';
+/**
+ * An admin audit action, from the API's own type: an action the backend adds
+ * reaches here with `pnpm generate`, and every label table keyed on it
+ * (`admin-action-label.ts`) fails `type-check` until it is labelled.
+ */
+export type AdminAction = ApiSchemas['AuditLogItemResponseDto']['action'];
 
-type AuditTargetType = 'user' | 'establishment' | 'order' | 'review' | 'offer' | 'system';
+/** What an audit entry is about, from the API's own type. */
+export type AuditTargetType = ApiSchemas['AuditLogItemResponseDto']['targetType'];
 
 export type AnalyticsPeriod = 'day' | 'week' | 'month' | 'quarter' | 'year' | 'all' | 'custom';
 
@@ -200,21 +182,23 @@ interface AnalyticsPeriodInfo {
 
 // ─── Audit Logs ───────────────────────────────────────────────────────────────
 
-export interface AuditLogItem {
-  id: string;
-  adminId: string;
-  adminEmail: string;
-  adminFirstName: string;
-  action: AdminAction;
-  targetType: AuditTargetType;
-  targetId?: string;
-  previousValue?: Record<string, unknown>;
-  newValue?: Record<string, unknown>;
-  reason?: string;
-  timestamp: string;
-  ipAddress: string;
-  userAgent: string;
+/** One audit entry, as every admin route sends it (audit log, recent activity, an establishment's activity). */
+export type AuditLogItem = ApiSchemas['AuditLogItemResponseDto'];
+
+/** GET /admin/analytics/export/audit-logs: for `format: 'csv'`, `data` is the CSV text. */
+export type AuditLogExport = ApiSchemas['AuditLogExportResponseDto'];
+
+/** The route refuses a missing range, a start not before the end, and a range over 90 days. */
+export interface AuditLogExportParams {
+  /** ISO 8601. */
+  startDate: string;
+  /** ISO 8601, after `startDate`, at most `AUDIT_EXPORT_MAX_DAYS` later. */
+  endDate: string;
+  format: AuditLogExport['format'];
 }
+
+/** The longest range the export route accepts (`validateExportParams` on the API). */
+export const AUDIT_EXPORT_MAX_DAYS = 90;
 
 export interface AuditLogResponse {
   logs: AuditLogItem[];
@@ -291,70 +275,24 @@ export interface UserSearchParams {
 
 // ─── Establishment Management ─────────────────────────────────────────────────
 
-export interface AdminEstablishment {
-  id: string;
-  name: string;
-  type: EstablishmentType;
-  status: EstablishmentStatus;
-  description?: string;
-  address?: {
-    street?: string;
-    city?: string;
-    state?: string;
-    country?: string;
-    postalCode?: string;
-  };
-  contactEmail?: string;
-  contactPhone?: string;
-  rating?: number;
-  totalReviews?: number;
-  isVerified: boolean;
-  isActive: boolean;
-  coverImage?: string;
-  images?: string[];
-  createdAt: string;
-  updatedAt: string;
-  owner?: {
-    _id: string;
-    firstName: string;
-    lastName: string;
-    email: string;
-  };
-  // Activity signals (computed by admin aggregation pipeline)
-  lastOrderAt?: string;
-  lastOfferCreatedAt?: string;
-  ownerLastLoginAt?: string;
-  lastActivityAt?: string;
-  // Subscription / trial lifecycle
-  subscriptionStatus?: 'trial' | 'paid' | 'suspended';
-  trialEndsAt?: string;
-  /**
-   * Where the sign-up's location came from (pending approvals, search, `:id`).
-   * `manual` is a business Google Maps does not list, entered by hand: it has
-   * no place id, so the review checks it for duplicates. Absent (a document
-   * from before the field) reads as `google_places`.
-   */
-  locationSource?: EstablishmentLocationSource;
-}
+/** An establishment as the admin establishment routes send it (search, pending approvals). */
+export type AdminEstablishment = ApiSchemas['AdminEstablishmentResponseDto'];
 
-export interface AdminEstablishmentListResponse {
-  establishments: AdminEstablishment[];
-  total: number;
-  page: number;
-  limit: number;
-  totalPages: number;
-  hasNext: boolean;
-  hasPrev: boolean;
-}
+/**
+ * `GET /admin/establishments/:id`: the establishment and today's stop of its
+ * publications, after an administrator cancelled one of its offers (null when
+ * nothing stops it today; lifted by `useLiftPublishingStop`).
+ */
+export type AdminEstablishmentDetail = ApiSchemas['AdminEstablishmentDetailResponseDto'];
 
-export interface AdminEstablishmentOverview {
-  total: number;
-  pending: number;
-  active: number;
-  suspended: number;
-  rejected: number;
-  activeLastThirtyDays?: number;
-}
+export type AdminPublishingStop = NonNullable<AdminEstablishmentDetail['publishingStop']>;
+
+/** `DELETE /admin/establishments/:id/publishing-stop`: false when nothing stopped the shop today. */
+export type PublishingStopLift = ApiSchemas['PublishingStopLiftDto'];
+
+export type AdminEstablishmentListResponse = ApiSchemas['AdminEstablishmentListResponseDto'];
+
+export type AdminEstablishmentOverview = ApiSchemas['AdminEstablishmentOverviewResponseDto'];
 
 export interface ApproveEstablishmentPayload {
   approved: boolean;
@@ -822,22 +760,8 @@ export interface AdminRefundOrderPayload {
 
 // ─── Establishment Stats ──────────────────────────────────────────────────────
 
-export interface EstablishmentStats {
-  totalOrders: number;
-  completedOrders: number;
-  cancelledOrders: number;
-  totalRevenue: number;
-  averageOrderValue: number;
-  orderCompletionRate: number;
-  totalOffers: number;
-  activeOffers: number;
-  soldOutOffers: number;
-  expiredOffers: number;
-  averageRating: number;
-  totalReviews: number;
-  pickupRate: number;
-  period?: { startDate: string; endDate: string };
-}
+/** `GET /admin/establishments/:id/stats`: the orders and offers created in the period. */
+export type EstablishmentStats = ApiSchemas['AdminEstablishmentStatsResponseDto'];
 
 // ─── Audit Statistics ─────────────────────────────────────────────────────────
 
@@ -904,6 +828,7 @@ export interface UserActivityData {
   };
   metrics: {
     averageActionsPerDay: number;
+    /** The Tunis day with the most actions, `YYYY-MM-DD`. */
     mostActiveDay?: string;
     activityTrend: 'increasing' | 'decreasing' | 'stable';
     riskScore: number;
@@ -911,18 +836,6 @@ export interface UserActivityData {
   recentEvents: UserActivityEvent[];
   auditTrail: UserAuditTrailEvent[];
   totalEvents: number;
-}
-
-// ─── Establishment Activity ───────────────────────────────────────────────────
-
-export interface EstablishmentAuditEntry {
-  _id?: string;
-  id?: string;
-  action: string;
-  adminEmail?: string;
-  reason?: string;
-  timestamp?: string;
-  createdAt?: string;
 }
 
 // ─── Payment Management ─────────────────────────────────────────────────────
@@ -1732,6 +1645,9 @@ export interface AdminReviewRow {
   reviewerId?: string | { _id: string; firstName?: string; lastName?: string } | null;
   establishmentId?: string | { _id: string; name?: string };
 }
+
+/** The two review moderation queues: a backlog worked oldest first, and flags newest first. */
+export type ReviewQueueTab = 'pending' | 'flagged';
 
 export interface ModerateReviewPayload {
   status: AdminReviewStatus;

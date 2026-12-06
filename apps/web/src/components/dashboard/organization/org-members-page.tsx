@@ -1,6 +1,8 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { UserPlus, Mail, CircleX } from 'lucide-react';
+import { InvitationStatus } from '@foodwaste/shared';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -11,7 +13,14 @@ import {
   useRevokeInvitation,
 } from '@/hooks/use-organization';
 import { useMyEstablishments } from '@/hooks/use-merchant-dashboard';
+import { actionErrorToast } from '@/lib/action-error-toast';
+import { useFailureCopy } from '@/lib/use-failure-copy';
 import { InviteMemberDialog } from './invite-member-dialog';
+
+const isInvitationStatus = (status: string): status is InvitationStatus =>
+  (Object.values(InvitationStatus) as string[]).includes(status);
+/** A revoke that did not go through: one toast, cleared by the next success. */
+const revokeError = actionErrorToast('org-invitation-revoke-error');
 
 const statusColors: Record<string, string> = {
   pending: 'bg-amber-100 text-amber-700',
@@ -21,6 +30,8 @@ const statusColors: Record<string, string> = {
 };
 
 export function OrgMembersPage() {
+  const t = useTranslations('dashboard.organization.members');
+  const failureCopy = useFailureCopy();
   const { data: org, isLoading: orgLoading } = useMyOrganization();
   const { data: establishments } = useMyEstablishments();
   const { data: invitations, isLoading: invLoading } = useOrganizationInvitations(org?._id ?? '');
@@ -42,8 +53,8 @@ export function OrgMembersPage() {
     <div className='space-y-2xl'>
       <div className='flex items-center justify-between'>
         <div>
-          <h1 className='text-2xl font-bold tracking-tight'>Team Members</h1>
-          <p className='text-sm text-muted-foreground'>Manage location managers for {org.name}</p>
+          <h1 className='text-2xl font-bold tracking-tight'>{t('title')}</h1>
+          <p className='text-sm text-muted-foreground'>{t('description', { name: org.name })}</p>
         </div>
         <InviteMemberDialog
           orgId={org._id}
@@ -51,7 +62,7 @@ export function OrgMembersPage() {
           trigger={
             <Button size='sm'>
               <UserPlus className='size-4 me-sm' />
-              Invite Manager
+              {t('invite')}
             </Button>
           }
         />
@@ -61,11 +72,8 @@ export function OrgMembersPage() {
         <Card>
           <CardContent className='flex flex-col items-center justify-center py-6xl gap-md text-center'>
             <UserPlus className='size-12 text-muted-foreground' />
-            <h3 className='text-md font-semibold'>No invitations yet</h3>
-            <p className='text-sm text-muted-foreground max-w-xs'>
-              Invite location managers so they can manage their assigned location with their own
-              account.
-            </p>
+            <h3 className='text-md font-semibold'>{t('emptyTitle')}</h3>
+            <p className='text-sm text-muted-foreground max-w-xs'>{t('emptyBody')}</p>
           </CardContent>
         </Card>
       ) : (
@@ -79,20 +87,31 @@ export function OrgMembersPage() {
                   </div>
                   <div>
                     <p className='text-sm font-medium'>{inv.email}</p>
-                    <p className='text-xs text-muted-foreground'>Location Manager</p>
+                    <p className='text-xs text-muted-foreground'>{t('role')}</p>
                   </div>
                 </div>
 
                 <div className='flex items-center gap-md'>
-                  <Badge className={statusColors[inv.status] ?? ''}>{inv.status}</Badge>
+                  <Badge className={statusColors[inv.status] ?? ''}>
+                    {isInvitationStatus(inv.status) ? t(`status.${inv.status}`) : inv.status}
+                  </Badge>
                   {inv.status === 'pending' && (
                     <Button
                       variant='ghost'
                       size='sm'
-                      onClick={() => revoke.mutate(inv._id)}
+                      aria-label={t('revoke', { email: inv.email })}
+                      onClick={() =>
+                        revoke.mutate(inv._id, {
+                          onSuccess: () => revokeError.clear(),
+                          onError: error => {
+                            const { message, reference } = failureCopy(error, t('revokeFailed'));
+                            revokeError.show(message, reference);
+                          },
+                        })
+                      }
                       disabled={revoke.isPending}
                     >
-                      <CircleX className='size-4 text-destructive' />
+                      <CircleX className='size-4 text-destructive' aria-hidden='true' />
                     </Button>
                   )}
                 </div>

@@ -480,7 +480,7 @@ services:
     ports:
       - '3000:3000'
     environment:
-      DATABASE_URL: mongodb://mongo:27017/foodwaste
+      DATABASE_URL: mongodb://mongo:27017/toofreshtowaste
       REDIS_HOST: redis
       REDIS_PORT: 6379
     depends_on:

@@ -98,6 +98,17 @@ export interface LegalDocuments {
     | undefined;
 }
 
+/** An administrator's stop of a shop's publications: see `Establishment.publishingStop`. */
+export interface PublishingStop {
+  /** The shop's calendar day it holds for (Tunis, `YYYY-MM-DD`). */
+  date: string;
+  at: Date;
+  /** The administrator who cancelled. */
+  by: Types.ObjectId;
+  /** The offer they cancelled. */
+  offerId: Types.ObjectId;
+}
+
 /** A store's stop: see `Establishment.tradingStop`. */
 export interface TradingStop {
   code: OrderCancellationCode;
@@ -111,6 +122,13 @@ export interface TradingStop {
   settledAt?: Date | undefined;
   /** The last settle that left orders it could not cancel; the sweep takes the least recently tried first. */
   lastTriedAt?: Date | undefined;
+}
+
+/** A shop's own pause: see `Establishment.ordersPause`. */
+export interface OrdersPause {
+  at: Date;
+  /** The owner or location manager who paused it. */
+  by: Types.ObjectId;
 }
 
 @Schema({ timestamps: true })
@@ -175,8 +193,10 @@ export class Establishment {
   })
   phoneNumber!: string;
 
+  // The shop's public contact email: given at sign-up, and a shop may remove
+  // it (owner, 2026-12-04; PATCH /establishments/:id). The sign-in email is
+  // the user's, and stays required there.
   @Prop({
-    required: true,
     lowercase: true,
     // The check @IsEmail runs on the user's email (class-validator, validator.js
     // defaults): a merchant sign-up writes the signed-up email here inside its
@@ -187,7 +207,7 @@ export class Establishment {
       message: 'Please enter a valid email',
     },
   })
-  email!: string;
+  email?: string;
 
   @Prop()
   googlePlaceId?: string;
@@ -463,6 +483,56 @@ export class Establishment {
     },
   })
   tradingStop?: TradingStop;
+
+  /**
+   * The shop's own pause (`ShopPauseService`): its owner or location manager
+   * stopped taking orders for now. Its offers on sale were paused with it
+   * (`Offer.pause.scope` 'shop'), no offer can be put on sale
+   * (`assertCanPublish`) and order creation refuses the shop; orders already
+   * placed run their course. Not a stop: nothing is cancelled, and only the
+   * shop lifts it (an administrator suspends instead). Absent while the shop
+   * takes orders; private to the shop (not a `PUBLIC_FIELDS` entry).
+   */
+  @Prop({
+    type: {
+      _id: false,
+      at: { type: Date, required: true },
+      by: { type: Types.ObjectId, ref: 'User', required: true },
+    },
+  })
+  ordersPause?: OrdersPause;
+
+  /**
+   * An administrator cancelled one of the shop's offers: the shop publishes
+   * nothing more on `date`, its calendar day (`assertPublishingNotStopped`).
+   * Written in the cancel's transaction; it ends by itself the next day, or
+   * when an administrator lifts it (`DELETE
+   * /admin/establishments/:id/publishing-stop`). Not a stop of trading:
+   * offers already on sale stay, and orders are taken. Private to the shop
+   * and the administrators (not a `PUBLIC_FIELDS` entry).
+   */
+  @Prop({
+    type: {
+      _id: false,
+      date: { type: String, required: true },
+      at: { type: Date, required: true },
+      by: { type: Types.ObjectId, ref: 'User', required: true },
+      offerId: { type: Types.ObjectId, ref: 'Offer', required: true },
+    },
+  })
+  publishingStop?: PublishingStop;
+
+  /**
+   * Raised by every write that puts one of the shop's offers on sale
+   * (`EstablishmentsService.claimForSale`), in that write's transaction.
+   * The shop's pause and an administrator's cancel write this document too,
+   * so either one and a publication at the same moment conflict in MongoDB
+   * and one of them retries, judging the other: an offer never stays on sale
+   * in a paused shop, nor goes on sale after the cancel. A count of writes,
+   * not of offers; never shown.
+   */
+  @Prop({ type: Number, default: 0, select: false })
+  saleRevision!: number;
 
   @Prop({ default: false })
   acceptsReservations!: boolean;

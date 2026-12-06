@@ -10,12 +10,15 @@ import {
   subscriptionExpiredCopy,
   trialExpiredCopy,
   trialExpiringSoonCopy,
+  trialExtendedCopy,
 } from '../i18n/notification-copy';
 
 import {
   EstablishmentSubscriptionExpiredEvent,
   EstablishmentTrialExpiringSoonEvent,
   EstablishmentTrialExpiredEvent,
+  EstablishmentTrialExtendedEvent,
+  STORE_PLAN_EVENTS,
 } from '../../common/events/admin-establishment.events';
 import { ISendNotificationRequest } from '../interfaces/notification.interfaces';
 import { NotificationService } from '../services/notification.service';
@@ -27,7 +30,7 @@ import {
 
 /**
  * Listener for merchant trial and paid-period lifecycle events emitted by the
- * trial-expiry scanner.
+ * trial-expiry scanner, and for an admin's trial extension.
  *
  * Emails the merchant owner (and, when a paid period ends, pushes too). The scanner itself
  * handles the state transition (setting subscriptionStatus='suspended') — this
@@ -71,7 +74,7 @@ export class TrialExpiryListener {
   // EXPIRING SOON (2 days warning)
   // ============================================
 
-  @OnEvent('establishment.trial.expiring_soon')
+  @OnEvent(STORE_PLAN_EVENTS.trialExpiringSoon)
   async handleTrialExpiringSoonLegacy(event: EstablishmentTrialExpiringSoonEvent): Promise<void> {
     await this.sendExpiringSoonNotification(event);
   }
@@ -129,7 +132,7 @@ export class TrialExpiryListener {
   // EXPIRED (trial ended, merchant auto-suspended)
   // ============================================
 
-  @OnEvent('establishment.trial.expired')
+  @OnEvent(STORE_PLAN_EVENTS.trialExpired)
   async handleTrialExpiredLegacy(event: EstablishmentTrialExpiredEvent): Promise<void> {
     await this.sendTrialExpiredNotification(event);
   }
@@ -179,6 +182,61 @@ export class TrialExpiryListener {
   }
 
   // ============================================
+  // EXTENDED (an admin gave the trial more time)
+  // ============================================
+
+  /**
+   * The admin extended the trial and chose to tell the owner: one email, in
+   * their language, with the new end. An account notice, so the channel
+   * preferences do not hold it back. A failure is logged; the extension
+   * itself is already saved and audited.
+   */
+  @OnEvent(STORE_PLAN_EVENTS.trialExtended)
+  async handleTrialExtended(event: EstablishmentTrialExtendedEvent): Promise<void> {
+    if (!event.notifyOwner) {
+      return;
+    }
+    if (!event.ownerId) {
+      this.logger.warn(
+        `Cannot send trial-extended notification: missing ownerId for establishment ${event.establishmentId}`,
+      );
+      return;
+    }
+
+    const trialEndsAt = new Date(event.newTrialEndsAt);
+    const copy = trialExtendedCopy(await this.ownerLocale(event.ownerId), {
+      name: event.establishmentName,
+      trialEndsAt,
+    });
+
+    try {
+      await this.notificationService.queueNotification({
+        type: NotificationType.EMAIL,
+        trigger: NotificationTrigger.ESTABLISHMENT_TRIAL_EXTENDED,
+        target: { userId: event.ownerId, establishmentId: event.establishmentId },
+        payload: {
+          title: copy.title,
+          body: copy.body,
+          data: {
+            establishmentId: event.establishmentId,
+            establishmentName: event.establishmentName,
+            trialEndsAt: trialEndsAt.toISOString(),
+          },
+        },
+        priority: NotificationPriority.MEDIUM,
+      });
+      this.logger.log(
+        `Sent trial-extended notification for establishment ${event.establishmentId}`,
+      );
+    } catch (error) {
+      this.logger.error(
+        `Failed to send trial-extended notification for establishment ${event.establishmentId}`,
+        error,
+      );
+    }
+  }
+
+  // ============================================
   // PAID PERIOD ENDED (merchant stopped trading)
   // ============================================
 
@@ -189,7 +247,7 @@ export class TrialExpiryListener {
    * is told by email and push, in their language; an account notice, so the
    * channel preferences do not hold it back.
    */
-  @OnEvent('establishment.subscription.expired')
+  @OnEvent(STORE_PLAN_EVENTS.subscriptionExpired)
   async handleSubscriptionExpired(event: EstablishmentSubscriptionExpiredEvent): Promise<void> {
     if (!event.ownerId) {
       this.logger.warn(

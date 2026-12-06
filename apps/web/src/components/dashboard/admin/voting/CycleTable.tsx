@@ -8,7 +8,7 @@ import { CalendarDays, Target } from 'lucide-react';
 import type { VotingCycleRow } from '@/types/voting';
 import { AdminDataTable, type ColumnDef } from '@/components/dashboard/admin/admin-data-table';
 import { formatCount, seasonProgressPercent } from '@/lib/format';
-import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 import { AutoNextSeasonSwitch } from './AutoNextSeasonSwitch';
 
 // ─── Status badge styles ──────────────────────────────────────────────────────
@@ -89,7 +89,7 @@ export function CycleTable({
           <div className='flex items-center gap-1.5 text-xs text-muted-foreground'>
             <CalendarDays className='size-3 shrink-0' />
             <span>
-              {range ? t('seasonRange', { start: range.start, end: range.end }) : MISSING_COUNT}
+              {range ? t('seasonRange', { start: range.start, end: range.end }) : MISSING_VALUE}
             </span>
           </div>
         );
@@ -190,7 +190,7 @@ export function CycleTable({
             cycle.status !== CycleStatus.ACTIVE &&
             cycle.status !== CycleStatus.COMPLETED &&
             cycle.status !== CycleStatus.EXPIRED && (
-              <span className='text-[10px] text-muted-foreground/50'>—</span>
+              <span className='text-[10px] text-muted-foreground/50'>{MISSING_VALUE}</span>
             )}
         </div>
       ),

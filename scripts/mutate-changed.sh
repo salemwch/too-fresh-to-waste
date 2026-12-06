@@ -9,6 +9,7 @@
 #   pnpm --filter @foodwaste/backend mutate:changed src/offers/offers.service.ts
 #   STRYKER_SUITE=db pnpm --filter @foodwaste/backend mutate:changed   # real MongoDB, related specs only
 #   MUTATE_WHOLE_FILE=1 pnpm --filter @foodwaste/backend mutate:changed <file>   # every line, on purpose only
+#   STRYKER_SUITE=db STRYKER_DB_SPECS=<spec> pnpm ... mutate:changed <file>   # only the spec that covers it
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP="$ROOT/apps/food-waste-backend"
@@ -41,9 +42,13 @@ echo "mutate-changed: $(echo "$FILES" | wc -w) file(s), $(echo "$PATTERNS" | wc 
 cd "$APP" || exit 2
 if [ "${STRYKER_SUITE:-unit}" = db ]; then
   # Only the integration specs related to these files (and the ones the branch
-  # changed): the whole suite outran Stryker's dry-run limit.
-  # shellcheck disable=SC2086 # one word per file
-  STRYKER_DB_SPECS=$(MUTATE_BASE="$BASE" node "$ROOT/scripts/mutation-db-specs.mjs" "$APP" $FILES) || exit 2
+  # changed): the whole suite outran Stryker's dry-run limit. A caller that
+  # knows the one spec covering the changed lines names it (newline-separated)
+  # instead: 58 related specs ran more than an hour for one service.
+  if [ -z "${STRYKER_DB_SPECS:-}" ]; then
+    # shellcheck disable=SC2086 # one word per file
+    STRYKER_DB_SPECS=$(MUTATE_BASE="$BASE" node "$ROOT/scripts/mutation-db-specs.mjs" "$APP" $FILES) || exit 2
+  fi
   [ -n "$STRYKER_DB_SPECS" ] || {
     echo "mutate-changed: no integration spec is related to these files; nothing to mutate with STRYKER_SUITE=db"
     exit 0
@@ -66,13 +71,8 @@ npx stryker run --mutate "$(echo "$PATTERNS" | tr ' \n' ',,' | sed 's/,*$//')" 2
   | MASK_SECRETS="${MASKS:-}" node "$ROOT/scripts/mask-stream.mjs" | tail -n 60
 STATUS=$?
 [ "$STATUS" -eq 0 ] || { echo "mutate-changed: Stryker failed (exit $STATUS), no mutation report"; exit "$STATUS"; }
-node -e '
-  const r = require(require("path").resolve(process.env.STRYKER_REPORT));
-  const out = [];
-  for (const [file, f] of Object.entries(r.files))
-    for (const m of f.mutants)
-      if (m.status === "Survived" || m.status === "NoCoverage")
-        out.push(`${m.status} ${file}:${m.location.start.line} ${m.mutatorName}: ${(m.replacement ?? "").slice(0, 80)}`);
-  console.log(out.length ? out.join("\n") : "No surviving mutants.");
-' 2>/dev/null
+# Only the survivors of the files and lines this run mutated: the report also
+# carries the results Stryker's incremental mode reused from earlier runs.
+# shellcheck disable=SC2086 # one word per pattern
+node "$ROOT/scripts/mutation-survivors.mjs" "$STRYKER_REPORT" $PATTERNS
 exit $STATUS

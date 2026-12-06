@@ -19,17 +19,8 @@ import {
   CircleAlert,
   Truck,
 } from 'lucide-react';
-import {
-  Card,
-  CardContent,
-  Button,
-  Input,
-  Label,
-  Sheet,
-  SheetContent,
-  SheetTitle,
-  Separator,
-} from '@foodwaste/ui';
+import { Card, CardContent, Button, Input, Label, Separator } from '@foodwaste/ui';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
 import {
   Select,
@@ -41,13 +32,15 @@ import {
 import { AdminModuleHeader } from '@/components/dashboard/admin/admin-module-header';
 import { AdminTabNav, type AdminTab } from '@/components/dashboard/admin/admin-tab-nav';
 import { AdminKpiRow, type KpiItem } from '@/components/dashboard/admin/admin-kpi-row';
-import { Skeleton } from '@/components/ui/skeleton';
+import { AdminPageFallback } from '@/components/dashboard/admin/admin-page-fallback';
+import { FailureReference } from '@/components/failure-reference';
 import {
   EnginePerformanceSkeleton,
   EngineRulesSkeleton,
 } from '@/components/dashboard/admin/notification-engine/engine-tab-skeletons';
 import { useAdminNotificationStats, useAdminBroadcast } from '@/hooks/use-admin';
-import { useFormat } from '@/lib/use-format';
+import { useFailureCopy } from '@/lib/use-failure-copy';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 
 // ─── Engine tabs: their own chunks ──────────────────────────────────────────
 
@@ -96,6 +89,8 @@ function BroadcastBuilderDrawer({ open, onClose }: { open: boolean; onClose: () 
   const [channel, setChannel] = useState<'push' | 'in_app' | 'both'>('both');
 
   const broadcast = useAdminBroadcast();
+  const failureCopy = useFailureCopy();
+  const sendFailure = broadcast.isError ? failureCopy(broadcast.error, t('builder.error')) : null;
 
   const handleSend = () => {
     if (!title.trim() || !message.trim()) return;
@@ -211,7 +206,12 @@ function BroadcastBuilderDrawer({ open, onClose }: { open: boolean; onClose: () 
               </Button>
             </div>
 
-            {broadcast.isError && <p className='text-xs text-destructive'>{t('builder.error')}</p>}
+            {sendFailure && (
+              <div role='alert' className='space-y-xxs'>
+                <p className='text-xs text-destructive'>{sendFailure.message}</p>
+                <FailureReference reference={sendFailure.reference} />
+              </div>
+            )}
             {broadcast.isSuccess && (
               <p className='text-xs text-emerald-600'>{t('builder.success')}</p>
             )}
@@ -319,7 +319,7 @@ function NotificationsContent() {
     },
     {
       label: t('kpi.deliveryRate'),
-      value: stats ? `${stats.deliveryRate}%` : '—',
+      value: stats ? `${stats.deliveryRate}%` : MISSING_VALUE,
       icon: CircleCheck,
       iconBg: 'bg-emerald-50',
       iconColor: 'text-emerald-600',
@@ -388,7 +388,7 @@ function NotificationsContent() {
                         },
                         {
                           label: t('overview.deliveryRate'),
-                          value: stats ? `${stats.deliveryRate}%` : '—',
+                          value: stats ? `${stats.deliveryRate}%` : MISSING_VALUE,
                         },
                       ].map(row => (
                         <div key={row.label} className='flex items-center justify-between'>
@@ -426,19 +426,7 @@ function NotificationsContent() {
 
 export default function AdminNotificationsPage() {
   return (
-    <Suspense
-      fallback={
-        <div className='space-y-xl'>
-          <Skeleton className='h-16 rounded-lg' />
-          <div className='grid grid-cols-2 md:grid-cols-4 gap-md'>
-            {[...Array(4)].map((_, i) => (
-              <Skeleton key={i} className='h-24 rounded-lg' />
-            ))}
-          </div>
-          <Skeleton className='h-96 rounded-lg' />
-        </div>
-      }
-    >
+    <Suspense fallback={<AdminPageFallback />}>
       <NotificationsContent />
     </Suspense>
   );

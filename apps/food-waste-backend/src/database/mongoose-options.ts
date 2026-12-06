@@ -2,6 +2,7 @@ import type { ConfigService } from '@nestjs/config';
 import type { MongooseModuleFactoryOptions } from '@nestjs/mongoose';
 import type { Connection } from 'mongoose';
 
+import { LOCAL_DATABASE_URL } from './local-database-url';
 import { mongoPoolOptions } from './mongo-pool-options';
 import { appMongoPoolStats, type MongoPoolStats } from './mongo-pool-stats';
 
@@ -17,7 +18,7 @@ export function mongooseModuleOptions(
   poolStats: MongoPoolStats = appMongoPoolStats,
 ): MongooseModuleFactoryOptions {
   return {
-    uri: configService.get<string>('DATABASE_URL') ?? 'mongodb://localhost:27017/foodwaste',
+    uri: configService.get<string>('DATABASE_URL') ?? LOCAL_DATABASE_URL,
     ...mongoPoolOptions(configService),
     socketTimeoutMS:
       Number.parseInt(configService.get('MONGO_SOCKET_TIMEOUT_MS', '45000'), 10) || 45000,

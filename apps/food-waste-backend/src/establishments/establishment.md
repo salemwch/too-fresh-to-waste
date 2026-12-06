@@ -443,7 +443,25 @@ endpoints require `RolesGuard`.
 
 ### 3. Get My Establishments
 
-**Endpoint:** `GET /establishments/my-establishment` **Roles:** MERCHANT
+**Endpoint:** `GET /establishments/my-establishment` **Roles:** MERCHANT,
+LOCATION_MANAGER (the owner's shops, or the manager's one shop)
+
+Each shop is built by `toMyEstablishment`
+(`utils/my-establishment.presenter.ts`), never the stored document, and
+documented as `MyEstablishmentDto`: `_id`, `name`, `status`, `ordersState`
+(`ShopOrdersStateDto`), `type`, `description`, `address` (`street`, `city`,
+`postalCode`), `phoneNumber`, `email`, `website`, `images`, `cuisineTypes`,
+`businessHours`, `acceptsReservations`, `isVerified`, `averageRating`,
+`totalReviews`, `completedOrders`, `rejectionReason`, `legalDocuments` (each
+document's object path, upload time and verification), `subscriptionStatus`,
+`trialEndsAt`, `subscriptionTier`, `subscriptionExpiresAt`, `publicSlug`. An
+optional field the shop never set is left out; a counter or a flag reads its
+default. `publicSlug` is the public page's address (`/m/{publicSlug}`), sent
+only while that page shows (`publicPageState`, the rule
+`GET /public/merchants/{slug}` answers by): an ACTIVE shop, a lapsed
+subscription included, or one suspended for its subscription. The owner's list
+is every shop, oldest first, unpaged (an organization owner has no maximum),
+each read with only `MY_ESTABLISHMENT_FIELDS`.
 
 #### Response (200 OK)
 
@@ -455,10 +473,9 @@ endpoints require `RolesGuard`.
       "_id": "507f1f77bcf86cd799439011",
       "name": "Fresh Corner Bakery",
       "status": "active",
-      "totalOffers": 12,
+      "ordersState": { "block": null, "paused": false, "pausedAt": null },
       "completedOrders": 456,
       "averageRating": 4.5
-      /* Full establishment details */
     }
   ]
 }
@@ -635,33 +652,62 @@ Non-owners and non-admins receive:
 
 **Endpoint:** `PATCH /establishments/:id` **Roles:** OWNER (of establishment),
 ADMIN, the location manager assigned to it (whose `legalDocuments` are ignored:
-the legal identity is the owner's) **Content-Type:** `multipart/form-data`
+the legal identity is the owner's) **Content-Type:** `application/json`, or
+`multipart/form-data` with photos
 
-#### Request Body (Partial Update)
+#### Request Body (Partial Update, `UpdateEstablishmentDto`)
 
 ```json
 {
   "name": "Updated Bakery Name",
   "description": "New description",
-  "images": [/* New file objects */]
+  "website": null
 }
 ```
 
-#### Image Handling
+A field left out is kept. `website` and `email` (the shop's public contact
+email, not the sign-in email) are removed by `null`, `""` or blank text (owner,
+2026-12-04). A field every shop must have (`name`, `description`, `type`,
+`address`, `phoneNumber`) refuses `null` and an empty value with 400
+`VALIDATION_FAILED`: it is changed, never cleared.
 
-- New images are **appended** to existing images (not replaced)
-- To replace images, delete establishment and recreate (or implement image
-  removal endpoint)
+`legalDocuments` changes each detail on its own (`siret`, `license`,
+`vatNumber`, `businessLicense`, `foodSafetyLicense`): a detail sent replaces it,
+`null` removes it, one left out is kept, and the documents' files and
+verification are never touched. `legalDocuments: null` is refused (400).
+
+Not part of an edit (400 if sent): `images` (photos change by upload and by the
+removal route below) and `googlePlaceId` (fixed at sign-up, where
+`LOCATION_ALREADY_REGISTERED` is checked; an administrator changes it).
+
+#### Photos
+
+- Files sent as `multipart/form-data` in the field `images` are **added after**
+  the shop's own photos, in one write that holds the cap
+  (`ESTABLISHMENT_IMAGES_MAX`, 8, in `@foodwaste/shared`).
+- More than the shop has room for: 409 `ESTABLISHMENT_PHOTOS_LIMIT_REACHED`,
+  checked before anything is uploaded; if another upload filled the shop
+  meanwhile, the files just stored are deleted and the same 409 is answered.
+- `DELETE /establishments/:id/images?url=<photo address>` removes one photo
+  (same roles as the edit) and answers the shop like the edit. A photo the shop
+  does not hold changes nothing; no `url` is 400. Its stored file is then
+  deleted, best effort: a storage failure is logged with the correlation id and
+  the answer is still 200 (the database is the truth). Only a photo this shop
+  held is deleted. A soft-deleted shop keeps its photos (it can be restored).
 
 #### Response (200 OK)
+
+The shop after the edit as `GET /establishments/my-establishment` lists it
+(`MyEstablishmentDto`, through `toMyEstablishment`), never the stored document.
 
 ```json
 {
   "message": "Establishment updated successfully",
   "data": {
     "_id": "507f1f77bcf86cd799439011",
-    "name": "Updated Bakery Name"
-    /* Full updated establishment */
+    "name": "Updated Bakery Name",
+    "status": "active",
+    "ordersState": { "block": null, "paused": false, "pausedAt": null }
   }
 }
 ```
@@ -670,7 +716,7 @@ the legal identity is the owner's) **Content-Type:** `multipart/form-data`
 
 1. **Owner verification** - Only owner or admin can update
 2. **Status protection** - Merchants cannot change status (admin only)
-3. **Image merging** - New images added to existing array
+3. **Photos** - Uploads are appended up to the cap; removal is its own route
 
 ---
 

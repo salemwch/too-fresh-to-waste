@@ -1,6 +1,9 @@
 'use client';
 
 import React from 'react';
+import { useTranslations } from 'next-intl';
+
+import { BRAND_PRIMARY_HEX } from '@/lib/brand-colors';
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 
@@ -74,47 +77,56 @@ export class ChunkErrorBoundary extends React.Component<{ children: React.ReactN
 
   override render() {
     if (!this.state.hasError) return this.props.children;
+    return <FailurePage isChunk={this.state.isChunk} onRetry={this.handleRetry} />;
+  }
+}
 
-    return (
-      <div
+/**
+ * The failure page, in the page's language. The boundary sits above the route
+ * groups' providers: its words come from the root provider, which carries
+ * `chunkError` for it (`ROOT_NAMESPACES`).
+ */
+function FailurePage({ isChunk, onRetry }: { isChunk: boolean; onRetry: () => void }) {
+  const t = useTranslations('chunkError');
+  return (
+    <div
+      style={{
+        minHeight: '100dvh',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        fontFamily: 'system-ui, sans-serif',
+        textAlign: 'center',
+        padding: '2rem 1rem',
+        gap: '1rem',
+      }}
+    >
+      <p style={{ fontSize: '2.5rem' }} aria-hidden='true'>
+        🔄
+      </p>
+      <h1 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#111827', margin: 0 }}>
+        {isChunk ? t('updateTitle') : t('errorTitle')}
+      </h1>
+      <p style={{ fontSize: '0.9rem', color: '#6b7280', maxWidth: 340, margin: 0 }}>
+        {isChunk ? t('updateBody') : t('errorBody')}
+      </p>
+      <button
+        onClick={onRetry}
         style={{
-          minHeight: '100dvh',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          fontFamily: 'system-ui, sans-serif',
-          textAlign: 'center',
-          padding: '2rem 1rem',
-          gap: '1rem',
+          marginTop: '0.5rem',
+          padding: '0.625rem 1.75rem',
+          backgroundColor: BRAND_PRIMARY_HEX,
+          color: '#fff',
+          borderRadius: '9999px',
+          border: 'none',
+          cursor: 'pointer',
+          fontSize: '0.9rem',
+          fontWeight: 600,
         }}
       >
-        <p style={{ fontSize: '2.5rem' }}>🔄</p>
-        <h1 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#111827', margin: 0 }}>
-          {this.state.isChunk ? 'New version available' : 'Something went wrong'}
-        </h1>
-        <p style={{ fontSize: '0.9rem', color: '#6b7280', maxWidth: 340, margin: 0 }}>
-          {this.state.isChunk
-            ? 'The page failed to load updated files. Refresh to get the latest version.'
-            : 'An unexpected error occurred. Try refreshing the page.'}
-        </p>
-        <button
-          onClick={this.handleRetry}
-          style={{
-            marginTop: '0.5rem',
-            padding: '0.625rem 1.75rem',
-            backgroundColor: '#1E4448',
-            color: '#fff',
-            borderRadius: '9999px',
-            border: 'none',
-            cursor: 'pointer',
-            fontSize: '0.9rem',
-            fontWeight: 600,
-          }}
-        >
-          Refresh page
-        </button>
-      </div>
-    );
-  }
+        {t('refresh')}
+      </button>
+    </div>
+  );
 }

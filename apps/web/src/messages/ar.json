@@ -27,6 +27,7 @@
     "delete": "حذف",
     "edit": "تعديل",
     "retry": "إعادة المحاولة",
+    "errorReference": "المرجع: {id}",
     "confirm": "تأكيد",
     "back": "رجوع",
     "next": "التالي",
@@ -1236,7 +1237,6 @@
       "payments": "المدفوعات",
       "loyalty": "الولاء",
       "voting": "التصويت",
-      "analyticsReports": "التحليلات والتقارير",
       "ordersDisputes": "الطلبات والنزاعات",
       "paymentsPayouts": "المدفوعات والتحويلات",
       "auditLog": "سجل المراجعة",
@@ -1353,11 +1353,11 @@
     },
     "surpriseBag": {
       "title": "انشر فائض اليوم",
-      "subtitle": "يظهر في التطبيق فور النشر",
+      "subtitle": "اعرضه للبيع الآن، أو احفظه كمسودة لوقت لاحق",
       "close": "إغلاق اللوحة",
       "itemName": "اسم المنتج",
-      "itemNamePlaceholder": "مثال: كيس مفاجأة لذيذ",
-      "defaultTitle": "كيس مفاجأة لذيذ",
+      "itemNamePlaceholder": "مثال: كسكسي بالدجاج",
+      "defaultTitle": "تشكيلة اليوم",
       "description": "الوصف",
       "resetSuggestion": "العودة إلى الاقتراح",
       "descriptionHelp": "هذا ما يقرأه الزبائن في عرضك. {count}/500",
@@ -1371,7 +1371,6 @@
       "increaseQuantity": "زيادة الكمية",
       "offerType": "نوع العرض",
       "types": {
-        "surprise_bag": "كيس مفاجأة",
         "specific_items": "منتج محدد",
         "meal_deal": "وجبة كاملة"
       },
@@ -1405,9 +1404,14 @@
       "removeImage": "حذف الصورة",
       "loadingEstablishment": "جارٍ تحميل محلك…",
       "noEstablishment": "لم يتم العثور على محل. يرجى إكمال تسجيلك أولًا.",
-      "publish": "إنشاء العرض",
-      "publishing": "جارٍ الإنشاء…",
-      "publishSuccess": "تم نشر {count} كيس بنجاح!",
+      "publishNow": "انشر الآن",
+      "saveDraft": "احفظ كمسودة",
+      "publishing": "جارٍ النشر…",
+      "savingDraft": "جارٍ الحفظ…",
+      "publishSuccess": "{count, plural, zero {لا أكياس معروضة للبيع} one {كيس واحد معروض للبيع الآن!} two {كيسان معروضان للبيع الآن!} few {# أكياس معروضة للبيع الآن!} many {# كيسًا معروضًا للبيع الآن!} other {# كيس معروض للبيع الآن!}}",
+      "draftSuccess": "تم الحفظ كمسودة. انشره من صفحة العروض عندما تكون جاهزًا.",
+      "publishNeedsApproval": "يمكنك النشر بعد الموافقة على متجرك. احفظ مسودة الآن.",
+      "blockedSuspended": "اشتراكك معلّق، لذا لا يمكن حفظ عروض جديدة. جدّده للمتابعة.",
       "errors": {
         "establishmentMissing": "تعذّر العثور على محلك. يرجى تحديث الصفحة والمحاولة من جديد.",
         "pickupWindowMissing": "يرجى اختيار وقت الاستلام.",
@@ -1418,12 +1422,25 @@
         "weightInvalid": "أدخل الوزن بالكيلوغرام بين {min, number} و{max, number} (مثلًا 1.5)، أو اترك الحقل فارغًا.",
         "endBeforeStart": "يجب أن يكون وقت النهاية بعد وقت البداية.",
         "startPassed": "وقت بداية الاستلام قد مضى. اختر وقتًا لاحقًا أو انتقل إلى الغد.",
-        "publishFailed": "فشل النشر. يرجى المحاولة من جديد."
+        "createFailed": "تعذّر الوصول إلى الخادم. تحقّق من اتصالك وحاول مرة أخرى."
       },
       "autoDescription": {
-        "surprise_bag": "نودّ أن نخبرك بما في الداخل بالضبط - لكن بصراحة، لا نعرف بعد! ما يتبقى في آخر النهار لا يتكرر مرتين، وهذا أجمل ما في الأمر. مهما وجدت في {title}، فقد حُضّر اليوم وهو أطيب من أن يُرمى. {qty} كيس بانتظار من يجرّب.",
         "specific_items": "{title} - تمامًا كما تراه، حُضّر اليوم وبنفس جودته صباحًا. الشيء الوحيد الذي تغيّر هو السعر. {qty} حصة أُنقذت قبل نهاية اليوم. تفضّل واستمتع.",
         "meal_deal": "وجبة كاملة، جاهزة متى شئت - {title}. كل ما تحتاجه لطبق كامل، حُضّر اليوم وأُنقذ من السلة في آخر لحظة. {qty} وجبة متاحة حتى نفاد الكمية."
+      },
+      "publishShopSuspended": "محلك موقوف ولا يمكنه النشر. احفظ مسودة الآن.",
+      "publishShopRejected": "لم يتم قبول محلك ولا يمكنه النشر. تواصل مع الدعم لمعرفة السبب.",
+      "publishShopInactive": "محلك غير نشط. أعد تفعيله للنشر. احفظ مسودة الآن.",
+      "items": {
+        "label": "ما بداخله",
+        "hint": "اختر كل ما يحتويه: يجده الزبائن بهذه الكلمات.",
+        "otherName": "اسم العنصر الآخر",
+        "otherPlaceholder": "مقروض",
+        "add": "إضافة",
+        "remove": "إزالة {name}",
+        "nameLength": "يجب أن يتكوّن الاسم من 2 إلى 60 حرفًا.",
+        "duplicate": "هذا العنصر موجود في القائمة.",
+        "tooMany": "{max} عناصر على الأكثر."
       }
     },
     "merchantProfile": {
@@ -1447,7 +1464,14 @@
       "saving": "جاري الحفظ...",
       "success": "تم تحديث الملف الشخصي بنجاح",
       "error": "فشل تحديث الملف الشخصي",
-      "changePassword": "تغيير كلمة المرور"
+      "changePassword": "تغيير كلمة المرور",
+      "leaderboard": {
+        "title": "لوحة الترتيب",
+        "showRealName": "إظهار اسمي الحقيقي وصورتي",
+        "showRealNameHint": "يظهران في ترتيب التجار",
+        "setFirst": "افتح صفحة لوحة الترتيب لتحديد اختيارك الأول.",
+        "saveFailed": "لم يُحفظ اختيارك. يرجى المحاولة مرة أخرى."
+      }
     },
     "admin": {
       "title": "لوحة تحكم المسؤول",
@@ -1512,7 +1536,9 @@
           "role": "الدور",
           "status": "الحالة",
           "joined": "تاريخ الانضمام",
-          "actions": "الإجراءات"
+          "actions": "الإجراءات",
+          "lastActivity": "آخر نشاط",
+          "noShows": "عدم الحضور"
         },
         "actions": {
           "view": "عرض التفاصيل",
@@ -1527,7 +1553,64 @@
           "phoneVerified": "الهاتف مُحقَّق",
           "lastLogin": "آخر تسجيل دخول",
           "memberSince": "عضو منذ",
-          "noActivity": "لا يوجد نشاط حديث"
+          "noActivity": "لا يوجد نشاط حديث",
+          "loadFailed": "تعذّر تحميل تفاصيل المستخدم",
+          "loadFailedBody": "ربما فشل الطلب أو لم يُعثر على المستخدم.",
+          "tabs": {
+            "overview": "نظرة عامة",
+            "activity": "النشاط",
+            "actions": "الإجراءات"
+          },
+          "identity": "الهوية",
+          "account": "الحساب",
+          "verification": "التحقق",
+          "email": "البريد الإلكتروني",
+          "phone": "الهاتف",
+          "userId": "معرّف المستخدم",
+          "copyUserId": "نسخ معرّف المستخدم كاملًا",
+          "neverLoggedIn": "لم يسجّل الدخول قط",
+          "profileUpdated": "آخر تحديث للملف",
+          "verified": "موثّق",
+          "notVerified": "غير موثّق",
+          "totalActions": "إجمالي الإجراءات",
+          "statusChanges": "تغييرات الحالة",
+          "logins": "عمليات الدخول",
+          "activityScore": "درجة النشاط",
+          "riskScore": "درجة الخطورة",
+          "activityTrend": "اتجاه النشاط",
+          "trend": {
+            "increasing": "في ازدياد",
+            "decreasing": "في تراجع",
+            "stable": "مستقر"
+          },
+          "averagePerDay": "{value} يوميًا في المتوسط",
+          "mostActiveDay": "أكثر الأيام نشاطًا",
+          "lastActivity": "آخر نشاط",
+          "accountAge": "عمر الحساب",
+          "days": "{count, plural, zero {# يوم} one {يوم واحد} two {يومان} few {# أيام} many {# يومًا} other {# يوم}}",
+          "totalEvents": "إجمالي الأحداث المسجّلة",
+          "analysisPeriod": "فترة التحليل",
+          "recentEvents": "الأحداث الأخيرة",
+          "eventType": {
+            "login": "تسجيل دخول",
+            "status_change": "تغيير الحالة",
+            "profile_update": "تحديث الملف",
+            "security_event": "حدث أمني",
+            "admin_action": "إجراء إداري"
+          },
+          "auditTrail": "سجل الإجراءات الإدارية",
+          "byAdmin": "بواسطة {email}",
+          "noActivityData": "لا توجد بيانات نشاط",
+          "actionsNote": "تسري تغييرات الحالة فورًا ويُبلَّغ المستخدم بها.",
+          "suspendUser": "تعليق المستخدم",
+          "suspendUserDesc": "تقييد الوصول إلى المنصة مؤقتًا",
+          "activateUser": "تفعيل المستخدم",
+          "activateUserDesc": "استعادة الوصول الكامل إلى المنصة",
+          "blockUser": "حظر المستخدم",
+          "blockUserDesc": "سحب الوصول إلى المنصة نهائيًا",
+          "dangerZone": "منطقة الخطر",
+          "dangerZoneBody": "الحذف يغلق الحساب. يمكن استعادته خلال 30 يومًا، ثم تُمحى بياناته الشخصية. تُحفظ الطلبات والمدفوعات.",
+          "deleteAccount": "حذف حساب المستخدم"
         },
         "confirmSuspend": {
           "title": "إيقاف المستخدم",
@@ -1554,7 +1637,11 @@
           "reasonPlaceholder": "اذكر سبب حذف هذا المستخدم…"
         },
         "empty": "لم يتم العثور على مستخدمين",
-        "emptyDescription": "حاول تعديل البحث أو الفلاتر"
+        "emptyDescription": "حاول تعديل البحث أو الفلاتر",
+        "activeLast30Days": "نشطون (30 يومًا)",
+        "never": "أبدًا",
+        "actionFailed": "لم يُحفظ التغيير. حاول مرة أخرى.",
+        "deleteFailed": "لم يُحذف الحساب. حاول مرة أخرى."
       },
       "establishments": {
         "title": "إدارة المنشآت",
@@ -1580,7 +1667,8 @@
           "city": "المدينة",
           "rating": "التقييم",
           "created": "تاريخ التقديم",
-          "actions": "الإجراءات"
+          "actions": "الإجراءات",
+          "lastActivity": "آخر نشاط"
         },
         "actions": {
           "approve": "موافقة",
@@ -1639,12 +1727,101 @@
           "verified": "مُحقَّق",
           "notVerified": "غير محقق",
           "rating": "{value} / 5",
-          "reviews": "{count} مراجعة"
+          "reviews": "{count} مراجعة",
+          "loading": "جارٍ التحميل…",
+          "tabs": {
+            "info": "المعلومات",
+            "stats": "الإحصائيات",
+            "activity": "النشاط"
+          },
+          "phone": "الهاتف",
+          "ratingLabel": "التقييم",
+          "ratingSummary": "{value} / 5 ({count, plural, zero {لا مراجعات} one {مراجعة واحدة} two {مراجعتان} few {# مراجعات} many {# مراجعة} other {# مراجعة}})",
+          "owner": "المالك",
+          "recentActivity": "النشاط الأخير",
+          "lastOrder": "آخر طلب",
+          "lastOffer": "آخر عرض",
+          "ownerLogin": "آخر دخول للمالك",
+          "subscription": "الاشتراك",
+          "subscriptionStatus": {
+            "trial": "تجريبي",
+            "paid": "مدفوع",
+            "suspended": "موقوف"
+          },
+          "trialEnds": "ينتهي في {date}",
+          "extendTrial": "تمديد الفترة التجريبية",
+          "markAsPaid": "تسجيله كمدفوع",
+          "verifyDocuments": "التحقق من الوثائق",
+          "verifying": "جارٍ التحقق…",
+          "noActivity": "لا يوجد نشاط بعد",
+          "stats": {
+            "totalOrders": "الطلبات",
+            "completedOrders": "المكتملة",
+            "cancelledOrders": "الملغاة",
+            "completionRate": "نسبة الإكمال",
+            "totalRevenue": "الإيرادات",
+            "averageOrderValue": "متوسط الطلب",
+            "offers": "العروض",
+            "totalOffers": "كل العروض",
+            "activeOffers": "معروضة للبيع",
+            "soldOutOffers": "نفدت",
+            "expiredOffers": "منتهية",
+            "reviews": "المراجعات",
+            "reviewsFrom": "من {count, plural, zero {دون مراجعات} one {مراجعة واحدة} two {مراجعتين} few {# مراجعات} many {# مراجعة} other {# مراجعة}}",
+            "empty": "لا توجد إحصائيات لهذه الفترة"
+          },
+          "extendTrialQuick": "+{days, plural, zero {# يوم} one {يوم واحد} two {يومان} few {# أيام} many {# يومًا} other {# يوم}}",
+          "trialExtendedBy": "مُدِّدت الفترة التجريبية {days, plural, zero {# يوم} one {يومًا واحدًا} two {يومين} few {# أيام} many {# يومًا} other {# يوم}}.",
+          "trialExtended": "مُدِّدت الفترة التجريبية.",
+          "extendTrialFailed": "لم تُمدَّد الفترة التجريبية. حاول مرة أخرى.",
+          "loadFailed": "تعذّر تحميل هذه المنشأة",
+          "loadFailedBody": "تحقّق من اتصالك وحاول مرة أخرى.",
+          "notFound": "المنشأة غير موجودة",
+          "notFoundBody": "ربما حُذفت. حدّث القائمة."
         },
         "empty": "لم يتم العثور على منشآت",
         "emptyDescription": "حاول تعديل البحث أو الفلاتر",
         "addedByHand": "أُضيف يدويًا",
-        "addedByHandHint": "غير موجود على خرائط Google: كتب التاجر العنوان ووضع العلامة. تحقق من أنه ليس مكررًا."
+        "addedByHandHint": "غير موجود على خرائط Google: كتب التاجر العنوان ووضع العلامة. تحقق من أنه ليس مكررًا.",
+        "publishingStop": {
+          "title": "النشر متوقف لهذا اليوم",
+          "body": "ألغى أحد المسؤولين أحد عروض هذه المنشأة اليوم، لذا لا يمكنها عرض أي شيء للبيع قبل الغد.",
+          "cancelledOffer": "العرض الملغى: {title}",
+          "cancelledOfferGone": "العرض الملغى لم يعد موجودًا.",
+          "stoppedAt": "أُوقف في {time} بواسطة {email}",
+          "stoppedAtNoAdmin": "أُوقف في {time}",
+          "lift": "السماح لها بالنشر اليوم",
+          "confirmTitle": "السماح لهذه المنشأة بالنشر مجددًا اليوم؟",
+          "confirmDescription": "ستتمكن من عرض العروض للبيع فورًا. يسجّل سجل التدقيق أنك رفعت الإيقاف.",
+          "lifted": "يمكن للمنشأة النشر مجددًا.",
+          "alreadyLifted": "لم يعد هناك ما يمنع هذه المنشأة من النشر.",
+          "liftFailed": "تعذّر رفع الإيقاف. تحقّق من اتصالك وحاول مجددًا."
+        },
+        "activeLastThirtyDays": "نشطة (30 يومًا)",
+        "lastActivityNever": "أبدًا",
+        "markPaid": {
+          "title": "تسجيله كمدفوع",
+          "description": "يسجّل هذا التاجر كمدفوع دون انتظار فحص نهاية الفترة التجريبية. يُحذف تاريخ نهاية الفترة التجريبية ويُعاد تفعيل التاجر إن كان موقوفًا.",
+          "confirm": "تسجيله كمدفوع",
+          "notesLabel": "ملاحظات داخلية (اختياري)",
+          "notesPlaceholder": "مثال: الفاتورة رقم INV-1204 دُفعت في 2026-04-11"
+        },
+        "extendTrial": {
+          "title": "تمديد الفترة التجريبية المجانية",
+          "current": "تنتهي الفترة التجريبية الحالية في: <strong>{date}</strong>",
+          "byDays": "التمديد بعدد من الأيام",
+          "pickDate": "اختيار تاريخ",
+          "preset": "{days} يوم",
+          "customDays": "عدد الأيام",
+          "customDaysRange": "(من 1 إلى 365)",
+          "newEndDate": "التاريخ الجديد لنهاية الفترة التجريبية",
+          "notes": "ملاحظات داخلية",
+          "optional": "(اختياري)",
+          "notesPlaceholder": "سبب التمديد (يظهر في سجل التدقيق)",
+          "cancel": "إلغاء",
+          "confirm": "تمديد الفترة التجريبية",
+          "extending": "جارٍ التمديد…"
+        }
       },
       "moderation": {
         "title": "إدارة المحتوى",
@@ -1786,7 +1963,23 @@
             "title": "استعادة الإعدادات",
             "description": "سيتم استعادة المنصة إلى الإصدار {version}."
           },
-          "noDescription": "لا يوجد وصف"
+          "noDescription": "لا يوجد وصف",
+          "current": "الحالية"
+        },
+        "exportFailed": "لم يكتمل التصدير. حاول مرة أخرى.",
+        "export": "تصدير",
+        "import": "استيراد",
+        "rollbackFailed": "لم يتم الرجوع إلى هذه النسخة. يرجى المحاولة مرة أخرى.",
+        "importDialog": {
+          "title": "استيراد إعدادات",
+          "description": "الصق ملف إعدادات JSON صدّرته سابقًا. تحقّق منه قبل تطبيقه.",
+          "invalidJson": "هذا النص ليس JSON صالحًا.",
+          "valid": "الإعدادات صالحة وجاهزة للاستيراد.",
+          "invalid": "الإعدادات غير صالحة.",
+          "validate": "تحقّق",
+          "apply": "تطبيق الاستيراد",
+          "validateFailed": "تعذّر التحقق من الإعدادات. يرجى المحاولة مرة أخرى.",
+          "importFailed": "لم تُستورد الإعدادات. يرجى المحاولة مرة أخرى."
         }
       },
       "periods": {
@@ -1909,7 +2102,11 @@
         "autoFeature": "تمييز تلقائي",
         "autoFeatureSuccess": "اكتمل التمييز التلقائي: {featured} مميزة، {unfeatured} غير مميزة",
         "updateExpired": "تحديث المنتهية",
-        "expiredUpdated": "تم تحديث العروض المنتهية بنجاح"
+        "expiredUpdated": "تم تحديث العروض المنتهية بنجاح",
+        "restoreFailed": "تعذّرت استعادة العرض. تحقّق من اتصالك وحاول مجددًا.",
+        "exportFailed": "لم يكتمل التصدير. حاول مرة أخرى.",
+        "autoFeatureFailed": "لم يكتمل الإبراز التلقائي. حاول مرة أخرى.",
+        "updateExpiredFailed": "لم تُحدَّث العروض المنتهية. حاول مرة أخرى."
       },
       "empty": "لا توجد عروض",
       "emptyDescription": "اضبط الفلاتر لرؤية المزيد من العروض",
@@ -1931,8 +2128,28 @@
         "draft": "مسودة",
         "expired": "منتهي",
         "sold_out": "نفدت الكمية",
-        "cancelled": "ملغى"
-      }
+        "cancelled": "ملغى",
+        "paused": "متوقف مؤقتًا",
+        "suspended": "معلّق"
+      },
+      "detail": {
+        "featured": "مميز",
+        "original": "السعر الأصلي",
+        "discounted": "السعر المخفض",
+        "discount": "الخصم",
+        "pickupRate": "نسبة الاستلام",
+        "bags": "الأكياس",
+        "views": "المشاهدات",
+        "favorites": "المفضلة",
+        "establishment": "المؤسسة",
+        "merchant": "التاجر",
+        "type": "النوع",
+        "available": "متاح",
+        "availableRange": "{from} ← {until}",
+        "created": "تاريخ الإنشاء",
+        "categories": "الفئات"
+      },
+      "deletedNoReason": "لم يُذكر سبب"
     },
     "adminDonationPool": {
       "title": "صندوق التبرعات",
@@ -1977,7 +2194,8 @@
         "computedTarget": "المبلغ الإجمالي",
         "save": "حفظ التغييرات",
         "saving": "جارٍ الحفظ...",
-        "saveSuccess": "تم تحديث إعدادات الصندوق بنجاح"
+        "saveSuccess": "تم تحديث إعدادات الصندوق بنجاح",
+        "saveFailed": "لم تُحفظ إعدادات الصندوق. حاول مرة أخرى."
       },
       "reset": {
         "title": "إعادة البدء من الهدف الأول",
@@ -2007,7 +2225,10 @@
         "target": "الهدف",
         "progressCol": "التقدم",
         "date": "تاريخ البدء"
-      }
+      },
+      "refresh": "تحديث",
+      "raisedOf": "تم جمع {amount}",
+      "goalOf": "الهدف: {amount}"
     },
     "adminCommunityGoal": {
       "title": "تحدي المجتمع",
@@ -2082,22 +2303,23 @@
       "notVerified": "غير موثّقة",
       "rejectionReason": "سبب الرفض",
       "rating": "{value} / 5",
-      "reviews": "{count} تقييم",
+      "reviews": "{count, plural, zero {لا تقييمات} one {تقييم واحد} two {تقييمان} few {# تقييمات} many {# تقييمًا} other {# تقييم}}",
       "totalOffers": "{count} عرض",
       "completedOrders": "{count} طلب",
       "photos": "الصور",
-      "photosHint": "حتى 8 صور (JPEG أو PNG أو WebP · الحد الأقصى 5 ميغابايت لكل صورة)",
+      "photosHint": "حتى {max, plural, zero {لا صور} one {صورة واحدة} two {صورتان} few {# صور} many {# صورة} other {# صورة}} (JPEG أو PNG أو WebP · الحد الأقصى 5 ميغابايت لكل صورة)",
       "uploadPhotos": "رفع صور",
       "uploading": "جاري الرفع...",
       "photosSuccess": "تم رفع الصور بنجاح",
       "photosError": "فشل رفع الصور",
       "photosTypeError": "يُقبل فقط صور JPEG أو PNG أو WebP",
       "photosSizeError": "يجب أن يكون حجم كل صورة أقل من 5 ميغابايت",
-      "photosLimitError": "يمكنك رفع 8 صور كحد أقصى",
+      "photosLimitError": "يمكنك رفع {max, plural, zero {لا صور} one {صورة واحدة} two {صورتان} few {# صور} many {# صورة} other {# صورة}} كحد أقصى",
+      "photoRemove": "إزالة الصورة",
+      "photoRemoveError": "لم تتم إزالة الصورة.",
       "basicInfo": "المعلومات الأساسية",
       "name": "اسم المؤسسة",
       "description_field": "الوصف",
-      "descriptionHint": "من 10 إلى 500 حرف",
       "type": "النوع",
       "website": "الموقع الإلكتروني",
       "websitePlaceholder": "https://example.com",
@@ -2169,7 +2391,27 @@
       "docPdfOnly": "يُقبل ملفات PDF فقط",
       "docSizeError": "يجب أن يكون حجم الملف أقل من 10 ميجابايت",
       "documentsPending": "{count} مستندات معلقة",
-      "profileComplete": "الملف الشخصي مكتمل"
+      "profileComplete": "الملف الشخصي مكتمل",
+      "loadFailed": "تعذّر تحميل منشأتك",
+      "loadFailedBody": "تحقّق من اتصالك وحاول مرة أخرى.",
+      "preview": "معاينة",
+      "tabProfile": "الملف",
+      "tabHours": "الأوقات",
+      "tabDocuments": "الوثائق",
+      "statRating": "التقييم",
+      "noReviewsYet": "لا توجد تقييمات بعد",
+      "statOrders": "الطلبات",
+      "ordersAllTime": "مكتملة منذ انضمامك",
+      "statLocation": "الموقع",
+      "statProfileCompletion": "اكتمال الملف",
+      "basicInfoHint": "كيف يظهر محلّك للعملاء",
+      "removeCuisineTag": "إزالة {tag}",
+      "cuisinePlaceholder": "مثال: إيطالي",
+      "descriptionLimit": "حتى {max, plural, zero {لا حرف} one {حرف واحد} two {حرفين} few {# أحرف} many {# حرفًا} other {# حرف}}",
+      "contactLocation": "التواصل والموقع",
+      "contactHint": "كيف يتواصل معك العملاء",
+      "documentsTitle": "الوثائق",
+      "documentsHint": "ارفع الوثائق المطلوبة لإبقاء حسابك موثّقًا"
     },
     "merchantOrders": {
       "title": "الطلبات",
@@ -2245,7 +2487,9 @@
       "paginationInfo": "صفحة {current} من {total}",
       "statusDriverAssigned": "تم تعيين سائق",
       "statusOutForDelivery": "قيد التوصيل",
-      "statusDelivered": "تم التوصيل"
+      "statusDelivered": "تم التوصيل",
+      "orderUnavailable": "لا يمكن فتح هذا الطلب. ربما لا يكون موجودًا، أو أنه يخص متجرًا آخر.",
+      "backToOrders": "العودة إلى الطلبات"
     },
     "merchantOffers": {
       "title": "العروض",
@@ -2349,7 +2593,51 @@
       "repeatUntilTooSoon": "يُغلق خلال أقل من {minutes} دقيقة. اختر وقتًا لاحقًا.",
       "repeatQuantityRequired": "أدخل الكمية.",
       "repeatDayChanged": "تغيّر اليوم منذ تحميل هذه القائمة. أعد تحميلها قبل النشر.",
-      "repeatReload": "إعادة التحميل"
+      "repeatReload": "إعادة التحميل",
+      "suspendedTitle": "محلك موقوف",
+      "suspendedMessage": "لا يمكن نشر العروض ما دام موقوفًا. تواصل مع الدعم.",
+      "rejectedTitle": "لم يتم قبول محلك",
+      "rejectedMessage": "لا يمكن نشر العروض. تواصل مع الدعم لمعرفة السبب.",
+      "inactiveTitle": "محلك غير نشط",
+      "inactiveMessage": "أعد تفعيله قبل نشر العروض.",
+      "blockedShopSuspended": "محلك موقوف، لذا لا يمكن إعادة العروض إلى البيع.",
+      "blockedRejected": "لم يتم قبول محلك، لذا لا يمكن إعادة العروض إلى البيع.",
+      "blockedInactive": "محلك غير نشط. أعد تفعيله لإعادة العروض إلى البيع.",
+      "tabPaused": "متوقفة مؤقتًا",
+      "tabSuspended": "معلّقة",
+      "card": {
+        "status": {
+          "active": "نشط",
+          "paused": "متوقف مؤقتًا",
+          "draft": "مسودة",
+          "sold_out": "نفد",
+          "expired": "منتهٍ",
+          "cancelled": "ملغى",
+          "suspended": "معلّق"
+        },
+        "draftBanner": "غير منشور - لا يراه الزبائن",
+        "pausedNote": "متوقف مؤقتًا: لا يمكن للزبائن حجزه. الطلبات التي تمت تستمر.",
+        "suspendedNote": "علّقه أحد المشرفين. تواصل مع الدعم لحل ذلك.",
+        "publishNow": "انشر الآن",
+        "publishNeedsApproval": "النشر - يحتاج إلى موافقة",
+        "edit": "تعديل",
+        "delete": "حذف العرض",
+        "markSoldOut": "تحديد كنافد",
+        "stopSales": "إيقاف البيع",
+        "pause": "إيقاف مؤقت",
+        "resume": "استئناف",
+        "sold": "بيع {sold}/{total}",
+        "bagsLeft": "{count, plural, zero {لا أكياس متبقية} one {كيس واحد متبقٍ} two {كيسان متبقيان} few {# أكياس متبقية} many {# كيسًا متبقيًا} other {# كيس متبقٍ}}",
+        "lowStock": "مخزون منخفض",
+        "earned": "تم كسب {amount}",
+        "deleteConfirm": "حذف هذا العرض نهائيًا؟",
+        "keepIt": "الإبقاء عليه",
+        "confirmDelete": "نعم، احذف",
+        "stopConfirm": "إيقاف هذا العرض؟ لن يراه الزبائن بعد الآن.",
+        "keepLive": "إبقاؤه معروضًا للبيع",
+        "confirmStop": "إيقاف البيع",
+        "dailyBag": "كيس مفاجآت يومي"
+      }
     },
     "impactCards": {
       "rescued": {
@@ -2448,7 +2736,11 @@
       "weightRescued": "الوزن المُنقَذ",
       "wasteAvoided": "من الهدر المتجنَّب",
       "communityGoal": "الهدف المجتمعي",
-      "active": "نشط",
+      "cycleStatus": {
+        "active": "نشط",
+        "completed": "مكتمل",
+        "archived": "مؤرشف"
+      },
       "bags": "أكياس",
       "remainingGoal": "بقي {count} كيس فقط لإتمام هذا الهدف المجتمعي!",
       "solidarityFund": "صندوق التضامن",
@@ -2550,7 +2842,74 @@
       "details": "التفاصيل",
       "toggleNav": "تبديل التنقل",
       "adminNav": "تنقل المسؤول",
-      "logoAlt": "Too Fresh To Waste"
+      "logoAlt": "Too Fresh To Waste",
+      "auditActions": {
+        "user_created": "إنشاء مستخدم",
+        "user_updated": "تعديل مستخدم",
+        "user_suspended": "تعليق مستخدم",
+        "user_blocked": "حظر مستخدم",
+        "user_activated": "تفعيل مستخدم",
+        "user_deleted": "حذف مستخدم",
+        "establishment_approved": "قبول منشأة",
+        "establishment_rejected": "رفض منشأة",
+        "establishment_suspended": "إيقاف منشأة",
+        "establishment_reactivated": "إعادة تفعيل منشأة",
+        "establishment_updated": "تعديل منشأة",
+        "establishment_trial_extended": "تمديد الفترة التجريبية",
+        "establishment_marked_as_paid": "تسجيل الاشتراك كمدفوع",
+        "establishment_publishing_stop_lifted": "السماح للمنشأة بالنشر مجددًا اليوم",
+        "order_cancelled": "إلغاء طلب",
+        "order_refunded": "استرداد مبلغ طلب",
+        "order_updated": "تعديل طلب",
+        "offer_featured": "إبراز عرض",
+        "offer_unfeatured": "إلغاء إبراز عرض",
+        "offer_disabled": "تعطيل عرض",
+        "offer_enabled": "تفعيل عرض",
+        "offer_deleted": "حذف عرض",
+        "offer_restored": "استعادة عرض",
+        "review_flagged": "الإبلاغ عن تقييم",
+        "review_approved": "قبول تقييم",
+        "review_rejected": "رفض تقييم",
+        "review_deleted": "حذف تقييم",
+        "system_config_updated": "تعديل إعدادات النظام",
+        "bulk_operation": "عملية جماعية",
+        "data_export": "تصدير بيانات",
+        "login": "تسجيل دخول مسؤول",
+        "logout": "تسجيل خروج مسؤول"
+      },
+      "establishmentTypes": {
+        "restaurant": "مطعم",
+        "bakery": "مخبزة",
+        "pastry_shop": "حلويات",
+        "cafe": "مقهى",
+        "fast_food": "وجبات سريعة",
+        "buffet_restaurant": "بوفيه",
+        "sushi_restaurant": "سوشي",
+        "takeaway": "وجبات جاهزة",
+        "supermarket": "سوبرماركت",
+        "wholesaler": "تاجر جملة",
+        "fruit_vegetables": "خضر وفواكه",
+        "butcher_shop": "ملحمة",
+        "beverage_shop": "مشروبات",
+        "pet_store": "متجر حيوانات",
+        "flower_plant": "أزهار ونباتات",
+        "hotel": "فندق",
+        "other": "أخرى",
+        "grocery_store": "بقالة"
+      },
+      "targetTypes": {
+        "user": "مستخدم",
+        "establishment": "منشأة",
+        "order": "طلب",
+        "review": "مراجعة",
+        "offer": "عرض",
+        "system": "النظام"
+      },
+      "auditCategories": {
+        "admin": "إدارة",
+        "security": "أمان",
+        "system": "النظام"
+      }
     },
     "earnings": {
       "title": "أرباحك - {period}",
@@ -2724,6 +3083,320 @@
       },
       "error": "تعذر تحميل إنجازاتك الآن.",
       "retry": "أعد المحاولة"
+    },
+    "organization": {
+      "createOrg": {
+        "title": "إنشاء مؤسسة",
+        "nameLabel": "اسم المؤسسة",
+        "namePlaceholder": "مثال: موفنبيك تونس",
+        "nameHint": "اسم العلامة أو الشركة التي تجمع فروعك.",
+        "firstLocation": "ستكون منشأتك الحالية أول فرع:",
+        "needsEstablishment": "تحتاج إلى منشأة واحدة على الأقل قبل إنشاء مؤسسة. أكمل ملف منشأتك أولًا.",
+        "nameTooShort": "يجب أن يتكوّن اسم المؤسسة من حرفين على الأقل.",
+        "noEstablishment": "لم يُعثر على أي منشأة. أكمل ملف منشأتك أولًا.",
+        "failed": "لم تُنشأ المؤسسة. يرجى المحاولة مرة أخرى.",
+        "createdTitle": "تم إنشاء المؤسسة",
+        "createdBody": "مؤسستك بانتظار موافقة المشرف. بعد الموافقة، يمكنك إضافة فروع ودعوة مديري الفروع.",
+        "done": "تم"
+      },
+      "addLocation": {
+        "searchTitle": "ابحث عن فرعك",
+        "searchDescription": "ابحث عن النشاط الذي تريد إضافته كفرع جديد.",
+        "confirmTitle": "استكمال بيانات الفرع",
+        "confirmDescription": "راجع ما ملأته بطاقة النشاط، وأضف ما ينقص، ثم أنشئ الفرع.",
+        "searchHint": "اختيار النشاط يملأ عنوانه ونوعه تلقائيًا.",
+        "typeLabel": "نوع المنشأة",
+        "selectType": "اختر النوع…",
+        "back": "رجوع",
+        "creating": "جارٍ الإنشاء…",
+        "submit": "إنشاء الفرع",
+        "failed": "لم يُنشأ الفرع. يرجى المحاولة مرة أخرى.",
+        "descriptionLabel": "الوصف",
+        "descriptionHint": "ما يبيعه هذا الفرع، في جملة أو جملتين (من 10 إلى 500 حرف).",
+        "streetLabel": "العنوان",
+        "cityLabel": "المدينة",
+        "postalCodeLabel": "الرمز البريدي",
+        "emailLabel": "البريد الإلكتروني للتواصل",
+        "errors": {
+          "name": "لا يمكن استعمال اسم هذا النشاط. ابحث عن النشاط مرة أخرى.",
+          "description": "اكتب ما بين 10 و500 حرف.",
+          "street": "أدخل العنوان (من 5 إلى 200 حرف).",
+          "city": "أدخل المدينة (من 2 إلى 50 حرفًا).",
+          "postalCode": "يتكوّن الرمز البريدي من 4 أو 5 أرقام.",
+          "email": "أدخل بريدًا إلكترونيًا صالحًا.",
+          "phone": "أدخل أرقام الرقم الثمانية."
+        }
+      },
+      "invite": {
+        "title": "دعوة مدير فرع",
+        "emailLabel": "البريد الإلكتروني",
+        "locationLabel": "تعيين إلى الفرع",
+        "selectLocation": "اختر فرعًا",
+        "submit": "إرسال الدعوة",
+        "failed": "لم تُرسل الدعوة. يرجى المحاولة مرة أخرى."
+      },
+      "tabs": {
+        "locations": "الفروع",
+        "members": "أعضاء الفريق"
+      },
+      "status": {
+        "pending": "بانتظار الموافقة",
+        "active": "نشطة",
+        "suspended": "موقوفة"
+      },
+      "locations": {
+        "emptyTitle": "لا توجد مؤسسة بعد",
+        "emptyBody": "أنشئ مؤسسة لإدارة عدة فروع من لوحة تحكم واحدة.",
+        "count": "{count, plural, zero {لا فروع} one {فرع واحد} two {فرعان} few {# فروع} many {# فرعًا} other {# فرع}}",
+        "add": "إضافة فرع",
+        "addressPending": "العنوان قيد الاستكمال",
+        "noManager": "لا يوجد مدير معيّن"
+      },
+      "members": {
+        "title": "أعضاء الفريق",
+        "description": "أدِر مديري فروع {name}",
+        "invite": "دعوة مدير",
+        "emptyTitle": "لا توجد دعوات بعد",
+        "emptyBody": "ادعُ مديري الفروع ليُدير كلٌّ منهم فرعه بحسابه الخاص.",
+        "role": "مدير فرع",
+        "revoke": "إلغاء دعوة {email}",
+        "revokeFailed": "لم تُلغَ الدعوة. يرجى المحاولة مرة أخرى.",
+        "status": {
+          "pending": "قيد الانتظار",
+          "accepted": "مقبولة",
+          "expired": "منتهية",
+          "revoked": "ملغاة"
+        }
+      }
+    },
+    "breadcrumbs": {
+      "label": "مسار التنقل",
+      "cash": "نقود السائقين",
+      "history": "السجل",
+      "report": "التقرير",
+      "liveVoting": "النتائج المباشرة",
+      "winners": "الفائزون"
+    },
+    "offerTypes": {
+      "surprise_bag": "كيس المفاجآت",
+      "specific_items": "عنصر محدد",
+      "meal_deal": "عرض وجبة",
+      "parcels_bag": "طرد"
+    },
+    "dailyBags": {
+      "title": "أكياس المفاجآت اليوم",
+      "subtitle": "كل كيس وأين وصل اليوم.",
+      "loadFailed": "تعذّر تحميل أكياس اليوم.",
+      "empty": "لا يوجد كيس مفاجآت بعد",
+      "emptyHint": "أنشئه مرة واحدة في صفحة العروض: أسبوعه يحدّد كم كيسًا يُعرض للبيع كل يوم.",
+      "setUp": "أنشئ كيس مفاجآت",
+      "untitled": "كيس المفاجآت",
+      "state": {
+        "planned": "مُبرمج",
+        "adjusted": "تغيّر لليوم",
+        "not_scheduled": "غير مُبرمج اليوم",
+        "paused": "متوقف اليوم",
+        "failed": "غير معروض للبيع",
+        "published": "معروض للبيع",
+        "cancelled": "ملغى",
+        "ended": "انتهى الاستلام",
+        "switched_off": "مُعطّل",
+        "setup_needed": "يحتاج إلى إكمال"
+      },
+      "askLine": "لا يُعرض شيء للبيع دون موافقتك. انشر عندما تكون الأكياس جاهزة.",
+      "autoLine": "يُعرض للبيع تلقائيًا على الساعة {time}. غيّره أو أوقفه قبل ذلك.",
+      "dueLine": "فات وقت البيع: يُعرض للبيع خلال دقيقة.",
+      "notScheduledLine": "أسبوعك لا يشمل اليوم. انشر إن كانت لديك أكياس اليوم.",
+      "notScheduledDueLine": "أسبوعك لا يشمل اليوم، وقد فات وقت البيع: حدّد عددًا لليوم ويُعرض للبيع خلال دقيقة.",
+      "pausedDueLine": "فات وقت البيع: الاستئناف يعرضه للبيع خلال دقيقة.",
+      "pickup": "الاستلام {start} - {end}",
+      "publish": "{count, plural, zero {انشر # كيس} one {انشر كيسًا واحدًا} two {انشر كيسين} few {انشر # أكياس} many {انشر # كيسًا} other {انشر # كيس}}",
+      "retry": "إعادة المحاولة",
+      "reopen": "أعد العرض للبيع",
+      "pauseToday": "أوقف اليوم",
+      "resumeToday": "استئناف",
+      "pauseSale": "أوقف البيع مؤقتًا",
+      "resumeSale": "استأنف البيع",
+      "quantityLabel": "أكياس اليوم",
+      "noQuantity": "حدّد عددًا",
+      "decrease": "كيس أقل",
+      "increase": "كيس أكثر",
+      "booked": "{count, plural, zero {# محجوز} one {# محجوز} two {# محجوزان} few {# محجوزة} many {# محجوزًا} other {# محجوز}}",
+      "finishSetup": "أكمل كيس المفاجآت",
+      "switchedOffLine": "مُعطّل: لا يُعرض منه شيء للبيع.",
+      "endedLine": "انتهى الاستلام لهذا اليوم.",
+      "failure": {
+        "ESTABLISHMENT_PENDING_APPROVAL": "محلك قيد المراجعة. تُعرض أكياسك للبيع بعد قبوله من فريقنا.",
+        "ESTABLISHMENT_SUSPENDED": "محلك موقوف، لذا لا يمكن عرض شيء للبيع. تواصل مع الدعم.",
+        "ESTABLISHMENT_REJECTED": "لم يتم قبول محلك، لذا لا يمكن عرض شيء للبيع. تواصل مع الدعم.",
+        "ESTABLISHMENT_INACTIVE": "محلك غير نشط. أعد تفعيله ثم أعد المحاولة.",
+        "TRIAL_EXPIRED": "انتهى اشتراكك. جدّده ثم أعد المحاولة.",
+        "SHOP_PAUSED": "محلك متوقف مؤقتًا. استأنف استقبال الطلبات ثم أعد المحاولة.",
+        "SHOP_PUBLISHING_STOPPED": "ألغى أحد المسؤولين أحد عروضك اليوم. لا يمكن عرض أي شيء آخر للبيع قبل الغد.",
+        "DAILY_BAG_OWNER_INACTIVE": "لم تُعرض أكياس اليوم للبيع تلقائيًا: حساب صاحب المحل غير نشط. اضغط «إعادة المحاولة» لعرضها للبيع بنفسك، أو تواصل مع الدعم.",
+        "DAILY_BAG_WINDOW_OVER": "انتهى وقت الاستلام اليوم قبل أن تُعرض الأكياس للبيع.",
+        "DAILY_BAG_PUBLISH_FAILED": "تعذّر عرض أكياس اليوم للبيع تلقائيًا. اضغط «إعادة المحاولة» للمحاولة من جديد.",
+        "other": "تعذّر عرض أكياسك للبيع. أعد المحاولة، أو تحقّق من محلك ومن الكيس."
+      },
+      "actionFailed": "لم تتم العملية. حاول مرة أخرى.",
+      "suggestion": {
+        "line": "{count, plural, zero {لم تعرض {name} للبيع بعد. هل تجعله كيسًا يوميًا؟} one {عرضت {name} للبيع يومًا واحدًا. هل تجعله كيسًا يوميًا؟} two {عرضت {name} للبيع يومين متتاليين. هل تجعله كيسًا يوميًا؟} few {عرضت {name} للبيع # أيام متتالية. هل تجعله كيسًا يوميًا؟} many {عرضت {name} للبيع # يومًا متتاليًا. هل تجعله كيسًا يوميًا؟} other {عرضت {name} للبيع # يوم متتالٍ. هل تجعله كيسًا يوميًا؟}}",
+        "yes": "نعم",
+        "notNow": "ليس الآن"
+      }
+    },
+    "shopStatus": {
+      "title": "محلك",
+      "open": "يستقبل الطلبات",
+      "openHint": "أوقف مؤقتًا عندما لا تستطيع استقبال الطلبات. الطلبات المقدّمة تستمر.",
+      "paused": "متوقف مؤقتًا",
+      "pausedSince": "متوقف منذ {time}. لا طلبات جديدة؛ عروضك المعروضة للبيع متوقفة أيضًا.",
+      "pausedNoTime": "متوقف مؤقتًا. لا طلبات جديدة؛ عروضك المعروضة للبيع متوقفة أيضًا.",
+      "pause": "أوقف الطلبات مؤقتًا",
+      "resume": "استأنف الطلبات",
+      "publishingStopped": "ألغى أحد المسؤولين أحد عروضك اليوم: لا يُعرض أي شيء جديد للبيع قبل الغد. الطلبات مستمرة على ما هو معروض للبيع.",
+      "blocked": {
+        "ESTABLISHMENT_PENDING_APPROVAL": {
+          "label": "قيد المراجعة",
+          "hint": "يستقبل محلك الطلبات بعد قبوله من فريقنا."
+        },
+        "ESTABLISHMENT_SUSPENDED": {
+          "label": "موقوف",
+          "hint": "محلك موقوف، لذا لا يستقبل أي طلب. تواصل مع الدعم."
+        },
+        "ESTABLISHMENT_REJECTED": {
+          "label": "غير مقبول",
+          "hint": "لم يُقبل محلك، لذا لا يستقبل أي طلب. تواصل مع الدعم."
+        },
+        "ESTABLISHMENT_INACTIVE": {
+          "label": "غير نشط",
+          "hint": "محلك غير نشط، لذا لا يستقبل أي طلب. أعد تنشيطه لاستقبال الطلبات من جديد."
+        },
+        "TRIAL_EXPIRED": {
+          "label": "انتهى الاشتراك",
+          "hint": "انتهى اشتراكك، لذا لا يستقبل محلك أي طلب. جدّده لاستقبال الطلبات من جديد."
+        }
+      },
+      "failed": "تعذّر تغيير حالة محلك. حاول مرة أخرى.",
+      "loadFailed": "تعذّر تحميل محلك."
+    },
+    "browserAlerts": {
+      "title": "استقبل التنبيهات على هذا الجهاز",
+      "promptBody": "اعرف فورًا بكل طلب جديد وبموعد نشر أكياس المفاجأة، حتى وهذه الصفحة مغلقة.",
+      "allow": "السماح بالتنبيهات",
+      "registering": "جارٍ تفعيل التنبيهات...",
+      "iphoneTitle": "أضف لوحة التحكم إلى الشاشة الرئيسية",
+      "iphoneBody": "على iPhone وiPad، لا تعمل التنبيهات إلا في لوحة التحكم المفتوحة من الشاشة الرئيسية.",
+      "iphoneStepShare": "في Safari، اضغط على مشاركة",
+      "iphoneStepAdd": "اختر إضافة إلى الشاشة الرئيسية.",
+      "iphoneStepOpen": "افتح لوحة التحكم من الأيقونة الجديدة، ثم اضغط على السماح بالتنبيهات.",
+      "unsupportedTitle": "هذا المتصفح لا يعرض التنبيهات",
+      "unsupportedBody": "افتح لوحة التحكم في إصدار حديث من Chrome أو Edge أو Firefox أو Safari لتصلك تنبيهات الطلبات الجديدة وأكياس المفاجأة.",
+      "deniedTitle": "التنبيهات محظورة في هذا المتصفح",
+      "deniedBody": "افتح إعدادات الموقع (الأيقونة بجانب العنوان)، واجعل الإشعارات على السماح، ثم أعد تحميل هذه الصفحة.",
+      "failed": "تعذّر تفعيل التنبيهات. تحقّق من اتصالك وحاول مرة أخرى."
+    },
+    "bagListings": {
+      "title": "أكياس المفاجآت",
+      "subtitle": "تُنشأ مرة واحدة: كل يوم يُعرض للبيع حسب أسبوعه.",
+      "add": "كيس مفاجآت جديد",
+      "loadFailed": "تعذّر تحميل أكياس المفاجآت.",
+      "empty": "لا يوجد كيس مفاجآت بعد",
+      "emptyHint": "أنشئ كيسًا مرة واحدة: أسبوعه يحدّد كم كيسًا يُعرض للبيع كل يوم.",
+      "defaultBadge": "الافتراضي",
+      "status": {
+        "setup_needed": "يحتاج إلى إكمال",
+        "active": "نشط",
+        "inactive": "مُعطّل"
+      },
+      "finish": "أكمل كيس المفاجآت",
+      "edit": "تعديل",
+      "deactivate": "تعطيل",
+      "activate": "تفعيل",
+      "automatic": "يُعرض للبيع تلقائيًا على الساعة {time}",
+      "asksEveryDay": "يسألك كل يوم على الساعة {time}",
+      "pickup": "الاستلام {start} - {end}",
+      "actionFailed": "لم تتم العملية. حاول مرة أخرى.",
+      "form": {
+        "titleNew": "كيس مفاجآت جديد",
+        "titleEdit": "تعديل كيس المفاجآت",
+        "titleFinish": "أكمل كيس المفاجآت",
+        "intro": "أنشئه مرة واحدة. كل يوم، يحدّد أسبوعه كم كيسًا يُعرض للبيع.",
+        "name": "الاسم",
+        "nameHint": "من 5 إلى 100 حرف.",
+        "description": "ما يقرؤه الزبائن",
+        "descriptionHint": "{count} حرفًا، 20 على الأقل.",
+        "originalPrice": "القيمة الأصلية (د.ت)",
+        "discountedPrice": "يدفع الزبون (د.ت)",
+        "priceHint": "أقل من القيمة الأصلية بنسبة 40 إلى 90%.",
+        "valuePromise": "أتعهّد بأن كل كيس يحتوي على طعام لا تقل قيمته عن {price} بالأسعار العادية، مهما كان محتواه في ذلك اليوم.",
+        "saleTime": "يُعرض للبيع على الساعة",
+        "pickupStart": "الاستلام من",
+        "pickupEnd": "الاستلام حتى",
+        "week": "كل أسبوع",
+        "weekHint": "اختر أيام البيع، وعدد الأكياس (من 1 إلى 1000).",
+        "days": {
+          "monday": "الاثنين",
+          "tuesday": "الثلاثاء",
+          "wednesday": "الأربعاء",
+          "thursday": "الخميس",
+          "friday": "الجمعة",
+          "saturday": "السبت",
+          "sunday": "الأحد"
+        },
+        "dayQuantity": "أكياس يوم {day}",
+        "automatic": "اعرضه للبيع تلقائيًا",
+        "automaticHint": "لا تفعّل هذا إلا إذا كان لديك فائض كل يوم.",
+        "save": "حفظ",
+        "saving": "جارٍ الحفظ...",
+        "cancel": "إلغاء",
+        "errors": {
+          "name": "يجب أن يتكوّن الاسم من 5 إلى 100 حرف.",
+          "description": "يجب أن يتكوّن ما يقرؤه الزبائن من 20 إلى 1000 حرف.",
+          "prices": "أدخل السعرين.",
+          "discount": "يجب أن يكون سعر الزبون أقل من القيمة الأصلية بنسبة 40 إلى 90%.",
+          "promise": "وافق على تعهّد القيمة لحفظ هذا السعر.",
+          "time": "أدخل كل وقت بالصيغة HH:MM.",
+          "pickupOrder": "يجب أن ينتهي الاستلام بعد بدايته.",
+          "saleBeforeEnd": "يجب عرض الأكياس للبيع قبل انتهاء الاستلام.",
+          "quantity": "يحتاج كل يوم إلى 1 حتى 1000 كيس.",
+          "failed": "تعذّر حفظ كيس المفاجآت."
+        }
+      }
+    },
+    "offerItems": {
+      "pizza": "بيتزا",
+      "bakery": "مخبوزات",
+      "pasta": "معكرونة",
+      "dessert": "حلويات",
+      "breakfast": "فطور",
+      "lunch": "غداء",
+      "dinner": "عشاء",
+      "sandwich": "سندويش",
+      "salad": "سلطة",
+      "soup": "شوربة",
+      "sushi": "سوشي",
+      "burger": "برغر",
+      "other": "أخرى"
+    },
+    "rankLabel": "الترتيب",
+    "monthlyGoalTitle": "الهدف الأخضر للشهر",
+    "monthlyGoalBags": "{current} / {target, plural, zero {# كيس تم إنقاذه} one {كيس واحد تم إنقاذه} two {كيسان تم إنقاذهما} few {# أكياس تم إنقاذها} many {# كيسًا تم إنقاذه} other {# كيس تم إنقاذه}}",
+    "greetingFallbackName": "أيها التاجر",
+    "headerSwitchLanguage": "تغيير اللغة",
+    "notificationsBell": {
+      "title": "الإشعارات",
+      "buttonLabelUnread": "{count, plural, zero {الإشعارات، لا إشعار غير مقروء} one {الإشعارات، إشعار واحد غير مقروء} two {الإشعارات، إشعاران غير مقروءين} few {الإشعارات، # إشعارات غير مقروءة} many {الإشعارات، # إشعارًا غير مقروء} other {الإشعارات، # إشعار غير مقروء}}",
+      "unread": "غير مقروء",
+      "markAllRead": "تعليم الكل كمقروء",
+      "emptyTitle": "لا توجد إشعارات بعد",
+      "emptyHint": "ستظهر هنا التنبيهات الخاصة بمتجرك.",
+      "loadFailed": "تعذّر تحميل إشعاراتك."
+    },
+    "newOrderToast": {
+      "title": "طلب جديد رقم {number}",
+      "titleNoNumber": "طلب جديد",
+      "description": "تجده في الطلبات."
     }
   },
   "merchantSignup": {
@@ -2835,7 +3508,8 @@
     "manualPinOutsideTunisia": "ضع العلامة على نشاطك التجاري داخل تونس.",
     "manualTypeError": "اختر نوع نشاطك التجاري.",
     "emailUs": "أو راسلنا عبر البريد الإلكتروني",
-    "emailUsSubject": "إضافة نشاطي التجاري إلى Too Fresh To Waste"
+    "emailUsSubject": "إضافة نشاطي التجاري إلى Too Fresh To Waste",
+    "placeDetailsFailed": "تعذّر تحميل هذا النشاط. اختره مرة أخرى أو أضفه يدويًا."
   },
   "enterpriseInquiry": {
     "unsavedWhat": "طلبك",
@@ -3237,7 +3911,20 @@
     "proOnlyDescription": "هذه الميزة متاحة حصريًا مع خطة Pro. قم بالترقية لفتح التحليلات المتقدمة وتقارير ESG والمزيد.",
     "upgradeToPro": "الترقية إلى Pro",
     "proCheckFailed": "تعذّر التحقق من خطتك. يُرجى المحاولة مرة أخرى.",
-    "errorGeneric": "حدث خطأ. يرجى المحاولة مرة أخرى."
+    "errorGeneric": "حدث خطأ. يرجى المحاولة مرة أخرى.",
+    "result": {
+      "verifying": "جارٍ التحقق من دفعتك…",
+      "activatedTitle": "تم تفعيل الاشتراك",
+      "activatedBody": "اشتراكك مفعّل. يمكنك الآن إنشاء العروض ونشرها.",
+      "notConfirmedTitle": "لم يتم تأكيد الدفع",
+      "notConfirmedBody": "لم يتم تأكيد الدفع، لذلك لم يتغيّر اشتراكك. يمكنك المحاولة مرة أخرى من لوحة التحكم.",
+      "verifyFailedTitle": "تعذّر التحقق من دفعتك",
+      "verifyFailedBody": "ربما تمّت دفعتك رغم ذلك. تحقّق مرة أخرى بعد قليل.",
+      "checkAgain": "تحقّق مرة أخرى",
+      "failedTitle": "فشل الدفع",
+      "failedBody": "تعذّرت معالجة دفعتك. حاول مرة أخرى أو استخدم وسيلة دفع أخرى.",
+      "goToDashboard": "الذهاب إلى لوحة التحكم"
+    }
   },
   "adminOrders": {
     "title": "الطلبات والنزاعات",
@@ -3327,7 +4014,11 @@
       "refund": "استرداد",
       "delete": "حذف الطلب",
       "processExpired": "معالجة المنتهية",
-      "expiredUpdated": "تمت معالجة الطلبات المنتهية بنجاح"
+      "expiredUpdated": "تمت معالجة الطلبات المنتهية بنجاح",
+      "processExpiredFailed": "لم تُعالَج الطلبات المنتهية. حاول مرة أخرى.",
+      "cancelFailed": "لم يُلغَ الطلب. حاول مرة أخرى.",
+      "refundFailed": "لم يُصدَر الاسترداد. حاول مرة أخرى.",
+      "deleteFailed": "لم يُحذف الطلب. حاول مرة أخرى."
     },
     "cancelDialog": {
       "title": "إلغاء الطلب",
@@ -3376,7 +4067,22 @@
     "empty": {
       "title": "لا توجد سجلات",
       "description": "لا توجد إدخالات في سجل المراجعة."
-    }
+    },
+    "drawer": {
+      "title": "تفاصيل سجل التدقيق",
+      "eventInfo": "معلومات الحدث",
+      "admin": "المسؤول",
+      "action": "الإجراء",
+      "targetId": "معرّف الهدف",
+      "targetType": "نوع الهدف",
+      "ipAddress": "عنوان IP",
+      "reason": "السبب",
+      "changes": "التغييرات",
+      "before": "قبل",
+      "after": "بعد"
+    },
+    "viewEntry": "عرض السجل",
+    "exportFailed": "لم يكتمل التصدير. حاول مرة أخرى."
   },
   "adminPayments": {
     "title": "المدفوعات والتحويلات",
@@ -3415,13 +4121,11 @@
     }
   },
   "adminAnalytics": {
-    "title": "التحليلات والتقارير",
-    "subtitle": "تتبع تأثير المنصة ومقاييس النمو وإنشاء تقارير أصحاب المصلحة",
-    "export": "تصدير",
+    "title": "التحليلات",
+    "subtitle": "تابع أثر المنصة ونموها خلال الفترة",
     "tabs": {
       "impact": "لوحة التأثير",
-      "growth": "النمو",
-      "reports": "التقارير"
+      "growth": "النمو"
     },
     "kpi": {
       "wasteSaved": "الهدر المُوفَّر",
@@ -4152,7 +4856,9 @@
       "failedAttemptsDetail": "المحاولات الفاشلة",
       "lockStatus": "حالة القفل",
       "locked": "مقفل",
-      "notLocked": "غير مقفل"
+      "notLocked": "غير مقفل",
+      "unlockFailed": "تعذّر إلغاء قفل الحساب. يرجى المحاولة مرة أخرى.",
+      "unlocking": "جارٍ إلغاء القفل…"
     },
     "yourAccount": "حسابك"
   },
@@ -6967,7 +7673,8 @@
       "anomalyAction": "مراجعة",
       "disputesTitle": "نسبة النزاعات مرتفعة",
       "disputesDetail": "{rate}% من الطلبات متنازع عليها. المعدّل المعتاد أقل من 2%.",
-      "disputesAction": "فتح الطلبات"
+      "disputesAction": "فتح الطلبات",
+      "regionLabel": "التنبيهات"
     },
     "queue": {
       "title": "يتطلّب انتباهك",
@@ -6980,7 +7687,14 @@
       "tickets": "تذاكر مفتوحة",
       "ticketsHint": "الردّ",
       "nothing": "لا شيء في الانتظار",
-      "unavailable": "تعذّر التحميل"
+      "unavailable": "تعذّر التحميل",
+      "reportsAssigned": "{count, plural, zero {لا شيء مسند إليك} one {بلاغ واحد مسند إليك} two {بلاغان مسندان إليك} few {# بلاغات مسندة إليك} many {# بلاغًا مسندًا إليك} other {# بلاغ مسند إليك}}",
+      "reviews": "مراجعات بانتظار الموافقة",
+      "reviewsHint": "اقبل أو ارفض",
+      "flaggedReviews": "مراجعات مُبلَّغ عنها",
+      "flaggedReviewsHint": "افحص البلاغات",
+      "socialPosts": "روابط منشورات للتحقق",
+      "socialPostsHint": "وافق أو ارفض"
     },
     "metrics": {
       "gmv": "المبيعات",
@@ -7034,7 +7748,8 @@
       "emptyTitle": "لا يوجد نشاط حديث",
       "emptyBody": "ستظهر إجراءات المشرفين هنا فور حدوثها."
     },
-    "liveUsers": "{count, plural, zero {لا أحد متصل الآن} one {شخص واحد متصل الآن} two {شخصان متصلان الآن} few {# أشخاص متصلون الآن} many {# شخصًا متصلًا الآن} other {# شخص متصل الآن}}"
+    "liveUsers": "{count, plural, zero {لا أحد متصل الآن} one {شخص واحد متصل الآن} two {شخصان متصلان الآن} few {# أشخاص متصلون الآن} many {# شخصًا متصلًا الآن} other {# شخص متصل الآن}}",
+    "moderatorSubtitle": "المهام التي تنتظرك"
   },
   "adminReviews": {
     "title": "التقييمات",
@@ -7077,7 +7792,8 @@
       "title": "تعذّر تحميل التقييمات",
       "body": "حدث خطأ أثناء جلب القائمة. حاول مرة أخرى.",
       "retry": "حاول مرة أخرى"
-    }
+    },
+    "moderateFailed": "لم تتم مراجعة التقييم. حاول مرة أخرى."
   },
   "adminSocialPosts": {
     "title": "المنشورات",
@@ -7423,5 +8139,19 @@
     "body": "حدث خطأ من جهتنا. أعد المحاولة بعد لحظات.",
     "retry": "أعد المحاولة",
     "home": "العودة إلى الصفحة الرئيسية"
+  },
+  "dialog": {
+    "close": "إغلاق"
+  },
+  "chunkError": {
+    "updateTitle": "إصدار جديد متاح",
+    "updateBody": "تعذّر على الصفحة تحميل ملفاتها المحدّثة. حدّث الصفحة للحصول على أحدث إصدار.",
+    "errorTitle": "حدث خطأ ما",
+    "errorBody": "توقفت الصفحة بشكل غير متوقع. حدّث الصفحة للمحاولة مجددًا.",
+    "refresh": "تحديث الصفحة"
+  },
+  "silentRefresh": {
+    "title": "جارٍ إعادة الاتصال…",
+    "body": "جارٍ إعادة الاتصال بالخادم…"
   }
 }

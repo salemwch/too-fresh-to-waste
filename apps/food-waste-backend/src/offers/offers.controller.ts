@@ -31,8 +31,10 @@ import { SupabaseStorageService } from '../common/services/supabase-storage.serv
 import { QueryOptimizer } from '../common/utils/query-optimization.util';
 
 import { CreateOfferDto } from './DTO/create-offer.dto';
+import { CreatedOfferDto } from './DTO/created-offer.dto';
 import { MyOffersQueryDto } from './DTO/my-offers-query.dto';
 import { ExpiringOffersPageDto, OfferCardDto } from './DTO/offer-list.dto';
+import { OfferPauseStateDto } from './DTO/offer-pause.dto';
 import { MyOffersShortcutsQueryDto, OfferShortcutsDto } from './DTO/offer-shortcuts.dto';
 import { ReactivateOfferDto } from './DTO/reactivate-offer.dto';
 import { SearchOffersDto } from './DTO/search-offers.dto';
@@ -60,39 +62,24 @@ export class OffersController {
   @ApiOperation({
     summary: '📝 Create New Food Offer',
     description:
-      'Create a new surplus food offer with images. Merchants can upload up to 5 images per offer.',
+      'Create a new surplus food offer with images. Merchants can upload up to 5 images per offer. ' +
+      'Saved as a draft, or on sale at once with `publish: true`: the same checks as publishing a ' +
+      'draft (`PATCH /offers/{id}/status`), and nothing is saved when one refuses.',
   })
   @ApiConsumes('multipart/form-data')
   @ApiResponse({
     status: 201,
-    description: '✅ Offer created successfully',
-    schema: {
-      // What the client receives after the global TransformInterceptor
-      // (api-response-examples.spec.ts checks every success example).
-      example: {
-        status: 201,
-        message: 'Offer created successfully',
-        data: {
-          id: '507f1f77bcf86cd799439011',
-          title: 'Fresh Bakery Surprise Bag',
-          description: "Delicious pastries and bread from today's batch",
-          images: [
-            'https://<project>.supabase.co/storage/v1/object/public/uploads/offers/bakery_items_1625097600000_abc123.jpg',
-          ],
-          pricing: {
-            originalPrice: 15.0,
-            discountedPrice: 5.99,
-            discountPercentage: 60,
-          },
-          status: 'draft',
-        },
-        timestamp: '2026-10-25T10:00:00.000Z',
-      },
-    },
+    description: '✅ Offer created successfully: the offer as saved, a draft or on sale',
+    type: CreatedOfferDto,
   })
   @ApiResponse({ status: 400, description: '❌ Invalid offer data or image upload failed' })
   @ApiResponse({ status: 401, description: '❌ Unauthorized' })
-  @ApiResponse({ status: 403, description: '❌ Forbidden - Only merchants can create offers' })
+  @ApiResponse({
+    status: 403,
+    description:
+      '❌ Forbidden - Only the owner or location manager of the shop creates offers; with `publish: true`, also the ' +
+      'publish gate (ESTABLISHMENT_PENDING_APPROVAL, SHOP_PAUSED, SHOP_PUBLISHING_STOPPED, ...)',
+  })
   @HttpCode(HttpStatus.CREATED)
   async create(
     @Body() createOfferDto: CreateOfferDto,
@@ -121,12 +108,9 @@ export class OffersController {
         images: imageUrls,
       };
 
-      const offer = await this.offersService.create(
-        offerData,
-        req.user.userId,
-        req.user.role,
-        req.user.assignedEstablishmentId,
-      );
+      // Who may create in this shop, and publish there when `publish` is
+      // true, is decided in the service before anything is written.
+      const offer = await this.offersService.create(offerData, req.user);
 
       return {
         message: 'Offer created successfully',
@@ -752,6 +736,49 @@ export class OffersController {
       message: 'Offer disabled successfully',
       data: offer,
     };
+  }
+
+  @Patch(':id/pause')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.MERCHANT, UserRole.LOCATION_MANAGER)
+  @ApiOperation({
+    summary: 'Pause an offer (no new reservations for now)',
+    description:
+      'The owner or the location manager of the shop takes an offer on sale off sale for now. Existing reservations are kept and their orders continue; the window keeps running. Administrators suspend instead.',
+  })
+  @ApiResponse({ status: 200, description: 'The offer is paused', type: OfferPauseStateDto })
+  @ApiResponse({
+    status: 400,
+    description:
+      'OFFER_PAUSE_NOT_ALLOWED (not on sale), OFFER_WINDOW_PASSED, OFFER_STATE_UNCHANGED (already paused)',
+  })
+  @ApiResponse({ status: 403, description: 'Not this shop, not shop staff, or OFFER_SUSPENDED' })
+  @ApiResponse({ status: 404, description: 'Offer not found' })
+  @ApiResponse({ status: 409, description: 'OFFER_CHANGED: the offer changed meanwhile' })
+  async pauseOffer(@ObjectIdParam('id') id: string, @Request() req: AuthenticatedRequest) {
+    const data = await this.offersService.pauseOffer(id, req.user);
+    return { message: 'Offer paused', data };
+  }
+
+  @Patch(':id/resume')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.MERCHANT, UserRole.LOCATION_MANAGER)
+  @ApiOperation({
+    summary: 'Resume a paused offer',
+    description:
+      'Puts a paused offer back on sale: active with a bag left, sold out without. Not a new publication. Refused once its window has passed or while the shop cannot trade.',
+  })
+  @ApiResponse({ status: 200, description: 'The offer is back on sale', type: OfferPauseStateDto })
+  @ApiResponse({ status: 400, description: 'OFFER_NOT_PAUSED, OFFER_WINDOW_PASSED' })
+  @ApiResponse({
+    status: 403,
+    description: 'Not this shop, not shop staff, or the shop cannot have an offer on sale now',
+  })
+  @ApiResponse({ status: 404, description: 'Offer not found' })
+  @ApiResponse({ status: 409, description: 'OFFER_CHANGED: the offer changed meanwhile' })
+  async resumeOffer(@ObjectIdParam('id') id: string, @Request() req: AuthenticatedRequest) {
+    const data = await this.offersService.resumeOffer(id, req.user);
+    return { message: 'Offer resumed', data };
   }
 
   @Get('pricing-suggestions')

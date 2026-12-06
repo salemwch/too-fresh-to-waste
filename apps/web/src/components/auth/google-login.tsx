@@ -14,6 +14,7 @@ import { signedInDestination } from '@/lib/login-callback';
 import { loginErrorMessage } from '@/lib/login-error';
 import { mfaChallengeOf } from '@/lib/mfa-challenge';
 import { announceSession } from '@/lib/session-channel';
+import { useFailureCopy } from '@/lib/use-failure-copy';
 import { authService } from '@/services/auth.service';
 
 const ERROR_ID = 'google-login-error';
@@ -44,7 +45,12 @@ export function GoogleLogin({
   const locale = useLocale();
   const open = useGoogleSignInOpen();
   const focusRequest = useFocusRequest();
-  const [error, setError] = useState<{ text: string; noAccount: boolean } | null>(null);
+  const failureCopy = useFailureCopy();
+  const [error, setError] = useState<{
+    text: string;
+    reference: string | null;
+    noAccount: boolean;
+  } | null>(null);
   // A credential is good for one request (its nonce is spent), so every failed
   // attempt draws a new button, which asks for a new nonce.
   const [buttonKey, setButtonKey] = useState(0);
@@ -71,14 +77,16 @@ export function GoogleLogin({
         onBusyChange(false);
         setButtonKey(key => key + 1);
         const message = loginErrorMessage(failure);
+        const text = 'text' in message ? message.text : t(message.key);
         setError({
-          text: 'text' in message ? message.text : t(message.key),
+          text,
+          reference: failureCopy(failure, text).reference,
           noAccount: apiErrorCode(failure) === 'GOOGLE_ACCOUNT_NOT_FOUND',
         });
         focusRequest(ERROR_ID);
       }
     },
-    [focusRequest, locale, onBusyChange, onMfaChallenge, t],
+    [failureCopy, focusRequest, locale, onBusyChange, onMfaChallenge, t],
   );
 
   if (!open || !isGoogleSignInConfigured()) return null;
@@ -86,7 +94,7 @@ export function GoogleLogin({
   return (
     <div className='space-y-md'>
       {error && (
-        <AuthFormError id={ERROR_ID} message={error.text}>
+        <AuthFormError id={ERROR_ID} message={error.text} reference={error.reference}>
           {error.noAccount && (
             <Link href='/merchant-signup' className='font-medium underline underline-offset-2'>
               {t('signUpBusiness')}

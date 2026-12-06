@@ -1,3 +1,4 @@
+import { defaultBagListings } from './default-bag-listings';
 import { establishmentDocumentsPrivate } from './establishment-documents-private';
 import { mfaSecretsAtRest } from './mfa-secrets-at-rest';
 import { orderLineImpact } from './order-line-impact';
@@ -14,4 +15,5 @@ export const RELEASE_STEPS: readonly ReleaseStep[] = [
   publicStoreIdentity,
   orderLineImpact,
   establishmentDocumentsPrivate,
+  defaultBagListings,
 ];

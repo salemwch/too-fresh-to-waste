@@ -10,6 +10,11 @@ import { AdminEstablishmentEventsListener } from './listeners/admin-establishmen
 import { OffersController } from './offers.controller';
 import { OffersService } from './offers.service';
 import { Offer, OfferSchema } from './schemas/offer.schema';
+import {
+  DailyAvailability,
+  DailyAvailabilitySchema,
+} from '../availability/schemas/daily-availability.schema';
+import { ListingOfferEvent, ListingOfferEventSchema } from './schemas/listing-offer-event.schema';
 
 // Note: ScheduleModule.forRoot() is already called in AppModule
 // Cron decorators in OffersService will work automatically
@@ -19,7 +24,12 @@ import { Offer, OfferSchema } from './schemas/offer.schema';
     CommonModule,
     EstablishmentsModule, // For ownership + approval validation on offer creation
     SustainabilityModule, // For StreakService — records listing streak on offer creation
-    MongooseModule.forFeature([{ name: Offer.name, schema: OfferSchema }]),
+    MongooseModule.forFeature([
+      { name: Offer.name, schema: OfferSchema },
+      { name: ListingOfferEvent.name, schema: ListingOfferEventSchema },
+      // A deleted listing's offer lets go of its day (`OffersService.softDeleteOne`).
+      { name: DailyAvailability.name, schema: DailyAvailabilitySchema },
+    ]),
     // ✅ MULTER CONFIGURATION: Handle file uploads with proper limits
     MulterModule.register({
       limits: {

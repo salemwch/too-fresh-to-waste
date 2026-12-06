@@ -5,23 +5,17 @@ import { useCallback, useMemo, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { z } from 'zod';
 import { Check, Copy, Radio, Truck, Users, Wallet } from 'lucide-react';
-import {
-  Badge,
-  Button,
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  Input,
-  Label,
-} from '@foodwaste/ui';
+import { Badge, Button, Input, Label } from '@foodwaste/ui';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { AdminModuleHeader } from '@/components/dashboard/admin/admin-module-header';
 import { AdminKpiRow, type KpiItem } from '@/components/dashboard/admin/admin-kpi-row';
 import { AdminDataTable, type ColumnDef } from '@/components/dashboard/admin/admin-data-table';
 import { StatusBadge } from '@/components/dashboard/admin/status-badge';
+import { FailureReference } from '@/components/failure-reference';
 import { useCreateDriver, useDrivers } from '@/hooks/use-drivers';
-import { formatDate, formatMoney, formatRelative } from '@/lib/format';
+import { formatDate, formatMoney, formatRelative, MISSING_VALUE } from '@/lib/format';
 import { Link } from '@/i18n/routing';
+import { useFailureCopy, type FailureCopy } from '@/lib/use-failure-copy';
 import { cn } from '@/lib/utils';
 import type { CreateDriverResponse, DriverRow } from '@/types/admin';
 import { createDriverFailure, type DriverFormField } from './create-driver-failure';
@@ -32,7 +26,6 @@ const NOOP = () => {};
 const preventDefault = (e: Event) => e.preventDefault();
 
 const PAGE_SIZE = 10;
-const EM_DASH = '—';
 
 /** Frozen so the table never receives a fresh array identity per render. */
 const NO_DRIVERS: readonly DriverRow[] = Object.freeze([]) as readonly DriverRow[];
@@ -52,7 +45,7 @@ const EMPTY_FORM: Record<FormFields, string> = {
 
 /**
  * Field layout, three per row. Labels and placeholders are i18n keys resolved
- * at render — the shape itself is static so it lives outside the component.
+ * at render - the shape itself is static so it lives outside the component.
  */
 const FORM_ROWS: { name: FormFields; labelKey: string; placeholderKey: string }[][] = [
   [
@@ -72,7 +65,7 @@ const FORM_ROWS: { name: FormFields; labelKey: string; placeholderKey: string }[
 ];
 
 /**
- * Validation messages are i18n keys, not sentences — the component resolves
+ * Validation messages are i18n keys, not sentences - the component resolves
  * them so the same schema serves all three locales.
  */
 const schema = z.object({
@@ -98,14 +91,16 @@ export default function DriversPage() {
   const t = useTranslations('adminDrivers');
   const locale = useLocale();
 
-  const { data, isLoading, isError, isRefetchError } = useDrivers();
+  const failureCopy = useFailureCopy();
+  const { data, isLoading, isError, error: listError, isRefetchError } = useDrivers();
+  const listFailure = isError ? failureCopy(listError, t('list.error')) : null;
   const { mutateAsync: createDriver, isPending } = useCreateDriver();
 
   const drivers = data ?? NO_DRIVERS;
 
   const [values, setValues] = useState<Record<FormFields, string>>(EMPTY_FORM);
   const [errors, setErrors] = useState<Partial<Record<FormFields, string>>>({});
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<FailureCopy | null>(null);
   const [created, setCreated] = useState<CreateDriverResponse | null>(null);
   const [copied, setCopied] = useState(false);
   const [search, setSearch] = useState('');
@@ -156,7 +151,7 @@ export default function DriversPage() {
   }, [drivers, locale, t]);
 
   // The whole fleet arrives in one request, so search and paging stay on the
-  // client — no round trip per keystroke.
+  // client - no round trip per keystroke.
   const filtered = useMemo(() => {
     if (!search.trim()) return drivers;
     // Each value on its own, so a word never spans two of them; the e-mail
@@ -203,9 +198,9 @@ export default function DriversPage() {
         header: t('columns.contact'),
         render: d => (
           <div className='min-w-0'>
-            <p className='truncate text-xs'>{d.phoneNumber ?? EM_DASH}</p>
+            <p className='truncate text-xs'>{d.phoneNumber ?? MISSING_VALUE}</p>
             <p className='truncate text-[11px] text-muted-foreground'>
-              {d.driverProfile?.address ?? EM_DASH}
+              {d.driverProfile?.address ?? MISSING_VALUE}
             </p>
           </div>
         ),
@@ -214,7 +209,9 @@ export default function DriversPage() {
         key: 'cin',
         header: t('columns.cin'),
         render: d => (
-          <span className='font-mono text-xs'>{d.driverProfile?.idCardNumber ?? EM_DASH}</span>
+          <span className='font-mono text-xs'>
+            {d.driverProfile?.idCardNumber ?? MISSING_VALUE}
+          </span>
         ),
       },
       {
@@ -305,7 +302,7 @@ export default function DriversPage() {
         header: t('columns.joined'),
         render: d => (
           <span className='text-xs text-muted-foreground'>
-            {formatDate(locale, d.createdAt) ?? EM_DASH}
+            {formatDate(locale, d.createdAt) ?? MISSING_VALUE}
           </span>
         ),
       },
@@ -345,11 +342,13 @@ export default function DriversPage() {
         const onFields = Object.keys(failure.fields).length > 0;
         if (onFields) setErrors(prev => ({ ...prev, ...failure.fields }));
         if (failure.message !== null || !onFields) {
-          setSubmitError(failure.message ?? t('create.error'));
+          // The mapped words (a raw 5xx text is never shown), with the reference.
+          const message = failure.message ?? t('create.error');
+          setSubmitError({ message, reference: failureCopy(error, message).reference });
         }
       }
     },
-    [createDriver, t, values],
+    [createDriver, failureCopy, t, values],
   );
 
   const handleCopy = useCallback(async () => {
@@ -424,9 +423,10 @@ export default function DriversPage() {
           ))}
 
           {submitError && (
-            <p role='alert' className='text-xs text-destructive'>
-              {submitError}
-            </p>
+            <div role='alert' className='space-y-xxs'>
+              <p className='text-xs text-destructive'>{submitError.message}</p>
+              <FailureReference reference={submitError.reference} />
+            </div>
           )}
 
           <div className='flex justify-end pt-xs'>
@@ -438,9 +438,10 @@ export default function DriversPage() {
       </section>
 
       {/* Fleet table */}
-      {isError ? (
-        <div className='rounded-lg border border-border/60 bg-card py-3xl text-center'>
-          <p className='text-sm text-muted-foreground'>{t('list.error')}</p>
+      {listFailure ? (
+        <div className='space-y-xxs rounded-lg border border-border/60 bg-card py-3xl text-center'>
+          <p className='text-sm text-muted-foreground'>{listFailure.message}</p>
+          <FailureReference reference={listFailure.reference} />
         </div>
       ) : (
         <AdminDataTable<DriverRow>
@@ -463,7 +464,7 @@ export default function DriversPage() {
 
       <DriverDetailSheet driverId={selectedId} open={!!selectedId} onClose={handleSheetClose} />
 
-      {/* Temporary password — shown once, non-dismissible by outside click */}
+      {/* Temporary password - shown once, non-dismissible by outside click */}
       <Dialog open={!!created} onOpenChange={NOOP}>
         <DialogContent onInteractOutside={preventDefault} onEscapeKeyDown={preventDefault}>
           <DialogHeader>

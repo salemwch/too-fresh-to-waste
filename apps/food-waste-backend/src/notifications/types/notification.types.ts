@@ -46,8 +46,16 @@ export enum NotificationTrigger {
   ESTABLISHMENT_REJECTED = 'establishment_rejected',
   ESTABLISHMENT_TRIAL_EXPIRING_SOON = 'establishment_trial_expiring_soon',
   ESTABLISHMENT_TRIAL_EXPIRED = 'establishment_trial_expired',
+  /** An admin extended the trial and chose to tell the owner (TrialExpiryListener). */
+  ESTABLISHMENT_TRIAL_EXTENDED = 'establishment_trial_extended',
   /** A paid period ended and the store stopped trading (TrialExpiryListener). */
   ESTABLISHMENT_SUBSCRIPTION_EXPIRED = 'establishment_subscription_expired',
+  /** 20 minutes before a Surprise Bag that asks every day goes on sale: publish it? (DailyBagAlertsService) */
+  DAILY_BAG_PUBLISH_PROMPT = 'daily_bag_publish_prompt',
+  /** 15 minutes before an automatic Surprise Bag goes on sale by itself (DailyBagAlertsService). */
+  DAILY_BAG_AUTO_NOTICE = 'daily_bag_auto_notice',
+  /** A new order the shop can prepare, to its owner and location managers (MerchantOrderAlertService). */
+  MERCHANT_NEW_ORDER = 'merchant_new_order',
   ESTABLISHMENT_STATUS_CHANGED = 'establishment_status_changed',
   USER_STATUS_ACTIVE = 'user_status_active',
   USER_STATUS_PENDING = 'user_status_pending',
@@ -87,7 +95,27 @@ export interface NotificationPayload {
   image?: string;
   sound?: string;
   badge?: number;
+  /**
+   * Where a browser opens the notice (its `webpush.fcmOptions.link`, an
+   * absolute https URL). Phones never get it: the app opens a notice from
+   * `data` (trigger and ids), and no app registers an APNs category.
+   */
   clickAction?: string;
+  /**
+   * The notice's tag on every device: a later notice with the same tag
+   * replaces this one instead of stacking. A browser reads it as its
+   * notification tag (this first, then `PushDispatchOptions.tag`); a phone as
+   * Android's `notification.tag` and the APNs `apns-collapse-id` (the
+   * caller's `PushDispatchOptions.tag` first, then this). Absent from both:
+   * no tag, and each notice stacks.
+   */
+  tag?: string;
+  /**
+   * An alert someone must act on now (a new order, a bag to publish): a
+   * browser keeps it on screen, vibrates strongly and delivers it at once.
+   * Phones' messages are unchanged.
+   */
+  urgent?: boolean;
 }
 
 export interface NotificationTarget {

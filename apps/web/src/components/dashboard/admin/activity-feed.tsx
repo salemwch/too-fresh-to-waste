@@ -13,17 +13,19 @@ import {
   LogIn,
   LogOut,
   Search,
+  Tag,
   ChevronDown,
   type LucideIcon,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { AuditLogItem, AdminAction } from '@/types/admin';
 import { AdminTableSkeleton } from './admin-skeletons';
-import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { useAdminActionLabel } from './admin-action-label';
+import { useFormat, MISSING_VALUE } from '@/lib/use-format';
 
 // ─── Config maps ──────────────────────────────────────────────────────────────
 
-const ACTION_ICON: Partial<Record<AdminAction, LucideIcon>> = {
+const ACTION_ICON: Record<AdminAction, LucideIcon> = {
   user_created: User,
   user_updated: User,
   user_suspended: User,
@@ -35,9 +37,18 @@ const ACTION_ICON: Partial<Record<AdminAction, LucideIcon>> = {
   establishment_suspended: Building2,
   establishment_reactivated: Building2,
   establishment_updated: Building2,
+  establishment_trial_extended: Building2,
+  establishment_marked_as_paid: Building2,
+  establishment_publishing_stop_lifted: Building2,
   order_cancelled: ShoppingBag,
   order_refunded: ShoppingBag,
   order_updated: ShoppingBag,
+  offer_featured: Tag,
+  offer_unfeatured: Tag,
+  offer_disabled: Tag,
+  offer_enabled: Tag,
+  offer_deleted: Tag,
+  offer_restored: Tag,
   review_flagged: Star,
   review_approved: Star,
   review_rejected: Star,
@@ -75,33 +86,7 @@ const ACTION_COLOR: Partial<Record<AdminAction, string>> = {
   logout: 'bg-slate-100 text-slate-500',
 };
 
-const ACTION_LABEL: Record<AdminAction, string> = {
-  user_created: 'Created user',
-  user_updated: 'Updated user',
-  user_suspended: 'Suspended user',
-  user_blocked: 'Blocked user',
-  user_activated: 'Activated user',
-  user_deleted: 'Deleted user',
-  establishment_approved: 'Approved establishment',
-  establishment_rejected: 'Rejected establishment',
-  establishment_suspended: 'Suspended establishment',
-  establishment_reactivated: 'Reactivated establishment',
-  establishment_updated: 'Updated establishment',
-  order_cancelled: 'Cancelled order',
-  order_refunded: 'Refunded order',
-  order_updated: 'Updated order',
-  review_flagged: 'Flagged review',
-  review_approved: 'Approved review',
-  review_rejected: 'Rejected review',
-  review_deleted: 'Deleted review',
-  system_config_updated: 'System config updated',
-  bulk_operation: 'Bulk operation',
-  data_export: 'Data export',
-  login: 'Admin login',
-  logout: 'Admin logout',
-};
-
-// Avatar color palette — deterministic from email
+// Avatar color palette - deterministic from email
 const AVATAR_COLORS = [
   'bg-indigo-500',
   'bg-violet-500',
@@ -156,7 +141,7 @@ function DetailCell({ item }: { item: AuditLogItem }) {
   if (item.reason) {
     parts.push(item.reason);
   }
-  if (parts.length === 0) return <span className='text-muted-foreground/50'>—</span>;
+  if (parts.length === 0) return <span className='text-muted-foreground/50'>{MISSING_VALUE}</span>;
 
   return (
     <span className='text-[11px] text-muted-foreground'>
@@ -218,6 +203,7 @@ export function ActivityFeed({
   emptyDescription,
 }: ActivityFeedProps) {
   const t = useTranslations('dashboard.adminShared');
+  const actionLabel = useAdminActionLabel();
   const fmt = useFormat();
   const [actionFilter, setActionFilter] = useState<string>('all');
   const [adminFilter, setAdminFilter] = useState<string>('all');
@@ -238,12 +224,12 @@ export function ActivityFeed({
       if (actionFilter !== 'all' && item.action !== actionFilter) return false;
       if (adminFilter !== 'all' && item.adminEmail !== adminFilter) return false;
       if (search) {
-        const label = ACTION_LABEL[item.action] ?? item.action;
+        const label = actionLabel(item.action);
         if (!matchesSearch(label, search)) return false;
       }
       return true;
     });
-  }, [activities, actionFilter, adminFilter, search]);
+  }, [activities, actionFilter, adminFilter, search, actionLabel]);
 
   if (loading) return <AdminTableSkeleton rows={5} cols={4} />;
 
@@ -257,7 +243,7 @@ export function ActivityFeed({
           placeholder={t('allActions')}
           options={uniqueActions.map(a => ({
             value: a,
-            label: ACTION_LABEL[a] ?? a,
+            label: actionLabel(a),
           }))}
         />
         <FilterSelect
@@ -320,17 +306,17 @@ export function ActivityFeed({
               {filtered.map((item, idx) => {
                 const Icon = ACTION_ICON[item.action] ?? Shield;
                 const color = ACTION_COLOR[item.action] ?? 'bg-slate-100 text-slate-500';
-                const label = ACTION_LABEL[item.action] ?? item.action;
+                const label = actionLabel(item.action);
 
                 return (
                   <tr key={item.id ?? idx} className='transition-colors hover:bg-muted/20'>
-                    {/* Date — fixed-width, never wraps */}
+                    {/* Date - fixed-width, never wraps */}
                     <td className='whitespace-nowrap px-sm py-sm'>
                       <p className='text-[11px] font-medium tabular-nums text-foreground'>
-                        {fmt.dateShort(item.timestamp) ?? MISSING_COUNT}
+                        {fmt.dateShort(item.timestamp) ?? MISSING_VALUE}
                       </p>
                       <p className='text-[10px] tabular-nums text-muted-foreground'>
-                        {fmt.time(item.timestamp) ?? MISSING_COUNT}
+                        {fmt.time(item.timestamp) ?? MISSING_VALUE}
                       </p>
                     </td>
 
@@ -354,7 +340,7 @@ export function ActivityFeed({
                       </div>
                     </td>
 
-                    {/* Details — takes all remaining width */}
+                    {/* Details - takes all remaining width */}
                     <td className='px-sm py-sm'>
                       <DetailCell item={item} />
                     </td>

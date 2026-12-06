@@ -21,6 +21,9 @@ jest.mock('@/i18n/routing', () => ({
       {children}
     </a>
   ),
+  // The locale-aware router hands its navigations to the browser's (mocked above).
+  useRouter: () =>
+    (jest.requireMock('next/navigation') as { useRouter: () => unknown }).useRouter(),
 }));
 jest.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ register: jest.fn() }) }));
 jest.mock('@/services/auth.service', () => ({ authService: {} }));

@@ -13,6 +13,7 @@
 import { Logger } from '@nestjs/common';
 
 import { EstablishmentReactivationTask } from '../../../admin/tasks/establishment-reactivation.task';
+import { DailyBagsSweepTask } from '../../../availability/daily-bags-sweep.task';
 import { DeliveryTimeoutSweepTask } from '../../../drivers/tasks/delivery-timeout-sweep.task';
 import { OrderCompletionSweepTask } from '../../../loyalty/tasks/order-completion-sweep.task';
 import { OwedOrderPointsSweepTask } from '../../../loyalty/tasks/owed-order-points-sweep.task';
@@ -94,6 +95,19 @@ const SWEEPS: Sweep[] = [
     ttl: CronLockTtl.STANDARD,
     build: (service, cronLock) => {
       const task = new OwedOrderPointsSweepTask(service as never, cronLock);
+      return {
+        run: async () => {
+          await task.handleSweep();
+        },
+      };
+    },
+  },
+  {
+    name: 'DailyBagsSweepTask',
+    lock: CronLockName.DAILY_BAGS_SWEEP,
+    method: 'run',
+    build: (service, cronLock) => {
+      const task = new DailyBagsSweepTask(service as never, cronLock);
       return {
         run: async () => {
           await task.handleSweep();

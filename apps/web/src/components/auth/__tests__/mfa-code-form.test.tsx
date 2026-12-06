@@ -159,7 +159,10 @@ it('an expired, used or locked challenge goes back to sign in with the reason', 
   verify();
 
   await waitFor(() =>
-    expect(onRestart).toHaveBeenCalledWith('Your verification session has expired.'),
+    expect(onRestart).toHaveBeenCalledWith({
+      message: 'Your verification session has expired.',
+      reference: null,
+    }),
   );
   expect(navigatedTo).toBeNull();
   expect(mockAnnounceSession).not.toHaveBeenCalled();
@@ -172,7 +175,9 @@ it('an expired challenge with no message still explains itself', async () => {
   renderStep();
   type('123456');
   verify();
-  await waitFor(() => expect(onRestart).toHaveBeenCalledWith(a.mfaExpired));
+  await waitFor(() =>
+    expect(onRestart).toHaveBeenCalledWith({ message: a.mfaExpired, reference: null }),
+  );
 });
 
 it('too many tries: the throttle message is shown and the step stays', async () => {
@@ -251,7 +256,7 @@ it.each([
     fireEvent.click(
       screen.getByRole('button', { name: locale === 'ar' ? ar.auth.mfaVerify : a.mfaVerify }),
     );
-    await waitFor(() => expect(onRestart).toHaveBeenCalledWith(copy));
+    await waitFor(() => expect(onRestart).toHaveBeenCalledWith({ message: copy, reference: null }));
     expect(copy).toEqual(expect.any(String));
     expect(screen.queryByRole('alert')).toBeNull();
     expect(navigatedTo).toBeNull();

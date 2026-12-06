@@ -1,11 +1,11 @@
 'use client';
 
 import { Suspense, useEffect, useRef } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
-import { useLocale, useTranslations } from 'next-intl';
+import { useSearchParams } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { UserRole } from '@foodwaste/shared';
 import { CircleX } from 'lucide-react';
-import { Link } from '@/i18n/routing';
+import { Link, useRedirectRouter } from '@/i18n/routing';
 import { useAuthStore } from '@/lib/auth';
 import { authService } from '@/services/auth.service';
 
@@ -18,15 +18,16 @@ import { authService } from '@/services/auth.service';
  * silently fetch /auth/me, then push to the correct dashboard by role.
  */
 
-function roleDashboardPath(role: UserRole | undefined, locale: string): string {
+/** The role's home, without the language: the router adds the page's own. */
+function roleDashboardPath(role: UserRole | undefined): string {
   switch (role) {
     case UserRole.ADMIN:
     case UserRole.MODERATOR:
-      return `/${locale}/admin/dashboard`;
+      return '/admin/dashboard';
     case UserRole.MERCHANT:
-      return `/${locale}/merchant/dashboard`;
+      return '/merchant/dashboard';
     default:
-      return `/${locale}`;
+      return '/';
   }
 }
 
@@ -76,8 +77,7 @@ function DashboardSkeleton() {
 
 function EmailVerifiedInner() {
   const t = useTranslations('auth');
-  const router = useRouter();
-  const locale = useLocale();
+  const router = useRedirectRouter();
   const searchParams = useSearchParams();
   const status = searchParams.get('status');
 
@@ -99,16 +99,16 @@ function EmailVerifiedInner() {
         const user = response.data.data;
         setUser(user);
         setAuthenticated(true);
-        router.replace(roleDashboardPath(user?.role, locale));
+        router.replace(roleDashboardPath(user?.role));
       } catch {
         // The backend verified the email before sending the user here; only
         // the session it opened could not be read (a cookie that never landed,
         // a refresh refused). Saying "verification failed" would be false, so
         // send them to sign in, told that the email is verified.
-        router.replace(`/${locale}/login?reason=verified`);
+        router.replace('/login?reason=verified');
       }
     })();
-  }, [status, router, locale, setUser, setAuthenticated]);
+  }, [status, router, setUser, setAuthenticated]);
 
   if (errored) {
     // A <main> of its own, like the skeleton's: the (auth) layout draws none.

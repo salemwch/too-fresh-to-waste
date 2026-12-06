@@ -57,7 +57,6 @@ const PLAIN_KEYS = [
   'decreaseQuantity',
   'increaseQuantity',
   'offerType',
-  'types.surprise_bag',
   'types.specific_items',
   'types.meal_deal',
   'pricing',
@@ -84,14 +83,19 @@ const PLAIN_KEYS = [
   'removeImage',
   'loadingEstablishment',
   'noEstablishment',
-  'publish',
+  'publishNow',
+  'saveDraft',
   'publishing',
+  'savingDraft',
+  'draftSuccess',
+  'publishNeedsApproval',
+  'blockedSuspended',
   'errors.establishmentMissing',
   'errors.pickupWindowMissing',
   'errors.priceInvalid',
   'errors.endBeforeStart',
   'errors.startPassed',
-  'errors.publishFailed',
+  'errors.createFailed',
 ];
 
 /** Keys the panel reads with interpolation, and the params it actually passes. */
@@ -107,7 +111,8 @@ const PARAMETERISED: Array<[string, Record<string, string | number>]> = [
   ['errors.descriptionTooShort', { min: 20 }],
 ];
 
-const BAG_TYPES = ['surprise_bag', 'specific_items', 'meal_deal'];
+/** The types the one-off form offers; Surprise Bags have their own section. */
+const BAG_TYPES = ['specific_items', 'meal_deal'];
 
 describe.each(LOCALES)('create-offer panel messages — %s', (locale, messages) => {
   const t = translatorFor(locale, messages);
@@ -131,7 +136,8 @@ describe.each(LOCALES)('create-offer panel messages — %s', (locale, messages) 
     }
   });
 
-  it.each([1, 2, 12])('renders the publish confirmation for %i bags', count => {
+  // Arabic has a form for one, two, a few (3-10) and many (11-99) bags.
+  it.each([1, 2, 3, 11, 100])('renders the publish confirmation for %i bags', count => {
     assertFullyResolved(t('publishSuccess', { count }), 'publishSuccess');
   });
 

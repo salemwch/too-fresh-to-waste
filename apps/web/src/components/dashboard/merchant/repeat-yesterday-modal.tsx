@@ -40,6 +40,8 @@ import {
 } from '@/hooks/use-merchant-dashboard';
 import { tunisNow } from '@/lib/tunis-clock';
 import { useFormat } from '@/lib/use-format';
+import { useFailureCopy } from '@/lib/use-failure-copy';
+import { FailureReference } from '@/components/failure-reference';
 import { dashboardService } from '@/services/dashboard.service';
 import type { OfferShortcut } from '@/types/dashboard';
 
@@ -81,6 +83,7 @@ export function RepeatYesterdayModal({
 }: RepeatYesterdayModalProps) {
   const tm = useTranslations('dashboard.merchantOffers');
   const fmt = useFormat();
+  const failureCopy = useFailureCopy();
   const queryClient = useQueryClient();
   const reactivate = useReactivateOffer();
 
@@ -162,6 +165,7 @@ export function RepeatYesterdayModal({
           return response.data.data;
         },
         refreshShortcuts: () => void queryClient.invalidateQueries({ queryKey: shortcutsKey }),
+        describeFailure: error => failureCopy(error, tm('actionFailed')),
       });
       if (state.kind === 'published') anyPublished = true;
       setState(row.offer.id, state);
@@ -169,7 +173,7 @@ export function RepeatYesterdayModal({
     runningRef.current = false;
     setRunning(false);
     if (anyPublished) invalidateOfferCaches(queryClient);
-  }, [rows, setState, queryClient, snapshotDay]);
+  }, [rows, setState, queryClient, snapshotDay, failureCopy, tm]);
 
   const close = useCallback(() => {
     if (runningRef.current) return;
@@ -478,10 +482,13 @@ function RowStatus({ state }: { state: RowState }) {
   // A row not sent says why next to the field to change (quantity, closing time).
   if (state.kind === 'failed' && !state.notSent) {
     return (
-      <p className='mt-xs inline-flex items-start gap-xs text-xs text-red-600'>
-        <TriangleAlert className='h-3 w-3 mt-xxs shrink-0' aria-hidden='true' />
-        <span>{state.message ?? tm('actionFailed')}</span>
-      </p>
+      <div className='mt-xs'>
+        <p className='inline-flex items-start gap-xs text-xs text-red-600'>
+          <TriangleAlert className='h-3 w-3 mt-xxs shrink-0' aria-hidden='true' />
+          <span>{state.failure?.message ?? tm('actionFailed')}</span>
+        </p>
+        <FailureReference reference={state.failure?.reference ?? null} />
+      </div>
     );
   }
   return null;

@@ -194,8 +194,8 @@ describe('every image upload uses a preset', () => {
   const callSites = sites.filter(site => !site.includes('supabase-storage.service.ts'));
 
   it('finds the upload routes, so a broken walk cannot pass', () => {
-    // offers x3, establishments x2, profile photo x2, prize picture x1
-    expect(callSites).toHaveLength(8);
+    // offers x3, Surprise Bag photo x1, establishments x2, profile photo x2, prize picture x1
+    expect(callSites).toHaveLength(9);
   });
 
   it('passes IMAGE_PRESETS at every one', () => {

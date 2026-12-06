@@ -19,12 +19,13 @@ const customConfig = {
    * Playwright specs live in tests/visual and import @playwright/test, which is
    * not a Jest runner. Without this Jest collects them and every suite fails to
    * run - the two frameworks share the .spec.ts suffix.
+   *
+   * No <rootDir> here: on Windows Jest reads the backslash before ".worktrees"
+   * in a checkout under C:/WFA/.worktrees as escaping the dot, so a
+   * <rootDir> pattern never matched there and every Playwright spec ran as a
+   * failing Jest suite.
    */
-  testPathIgnorePatterns: [
-    '<rootDir>/tests/visual/',
-    '<rootDir>/node_modules/',
-    '<rootDir>/.next/',
-  ],
+  testPathIgnorePatterns: ['/apps/web/tests/visual/', '/node_modules/', '/apps/web/[.]next/'],
 
   /*
    * Coverage floor, not a coverage target.

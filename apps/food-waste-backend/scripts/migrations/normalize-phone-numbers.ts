@@ -30,6 +30,7 @@ import * as mongoose from 'mongoose';
 import * as dotenv from 'dotenv';
 
 import { USER_AUDIT_LOG_MAX } from '../../src/common/constants/document-limits.constant';
+import { LOCAL_DATABASE_URL } from '../../src/database/local-database-url';
 import * as path from 'path';
 
 // Load environment variables
@@ -201,7 +202,7 @@ function isE164Format(phoneNumber: string): boolean {
 // ============================================
 
 async function connectToDatabase(): Promise<typeof mongoose> {
-  const mongoUri = process.env['DATABASE_URL'] || 'mongodb://localhost:27017/foodwaste';
+  const mongoUri = process.env['DATABASE_URL'] || LOCAL_DATABASE_URL;
 
   logger.log(
     `Connecting to MongoDB: ${mongoUri.replace(/\/\/[^:]+:[^@]+@/, '//***:***@')}`,

@@ -16,7 +16,7 @@
     "test:watch": "jest --watch",
     "clean": "rimraf dist node_modules",
     "spec:fetch": "node scripts/fetch-openapi-spec.mjs",
-    "spec:generate": "openapi-typescript openapi.json -o src/types/generated/api.generated.ts",
+    "spec:generate": "openapi-typescript openapi.json --default-non-nullable=false -o src/types/generated/api.generated.ts",
     "generate": "pnpm spec:fetch && pnpm spec:generate",
     "security:check": "npx audit-ci --config audit-ci.json"
   },

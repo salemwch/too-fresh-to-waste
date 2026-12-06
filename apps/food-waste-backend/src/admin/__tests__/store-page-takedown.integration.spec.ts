@@ -15,11 +15,12 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-import { STORE_PAGE_REVALIDATE_PATH, UserRole } from '@foodwaste/shared';
+import { STORE_PAGE_REVALIDATE_PATH, UserRole, subscriptionPrice } from '@foodwaste/shared';
 import { Logger } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
+import { defaultBagListingStub } from '../../../test/helpers/default-bag-listing-stub';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { StorePageRevalidationService } from '../../common/services/store-page-revalidation.service';
 import { EstablishmentsService } from '../../establishments/establishments.service';
@@ -133,6 +134,7 @@ describe('A store whose public page changes is taken down on the website at once
       EstablishmentManagementService.prototype,
     ) as EstablishmentManagementService;
     Object.assign(admin, {
+      defaultBag: defaultBagListingStub(),
       establishmentModel,
       orderModel: connection.model('Order', OrderSchema),
       offerModel: connection.model('Offer', OfferSchema),
@@ -155,6 +157,7 @@ describe('A store whose public page changes is taken down on the website at once
 
     establishments = Object.create(EstablishmentsService.prototype) as EstablishmentsService;
     Object.assign(establishments, {
+      defaultBag: defaultBagListingStub(),
       establishmentModel,
       cacheService,
       eventEmitter: { emit: jest.fn() },
@@ -483,9 +486,13 @@ describe('A store whose public page changes is taken down on the website at once
       establishmentModel,
       userModel: userModel(),
       konnectService: {
-        getPaymentDetails: jest
-          .fn()
-          .mockResolvedValue({ payment: { status: 'completed', amount: 15_500 } }),
+        // The grid's price for what was started: the webhook grants nothing on another amount.
+        getPaymentDetails: jest.fn().mockResolvedValue({
+          payment: {
+            status: 'completed',
+            amount: subscriptionPrice('standard', 'monthly').ttcMillimes,
+          },
+        }),
       },
       eventBus: { emit: jest.fn().mockResolvedValue(undefined) },
       cacheService,

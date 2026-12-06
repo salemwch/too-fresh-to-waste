@@ -121,7 +121,14 @@ function renderPage() {
 const navLink = (name: string) =>
   within(screen.getByRole('navigation')).getByRole('link', { name });
 
-/** Lets a started dynamic import resolve. */
+/**
+ * Lets a started dynamic import resolve, inside `act`. A tab's first render
+ * suspends on its chunk; inside `act` React commits the resolved chunk at
+ * once. Left to a `findBy` wait (which runs outside `act`), React 19 holds that
+ * Suspense retry back up to 300 ms (FALLBACK_THROTTLE_MS) on a real timer, and
+ * two such holds plus the queries ran past `findBy`'s one second under
+ * full-suite load.
+ */
 const flush = () => act(() => new Promise<void>(resolve => setTimeout(resolve, 0)));
 
 // First in the file: the module registry keeps a loaded tab for the tests after it.
@@ -160,10 +167,12 @@ it('keeps an unsaved Rules change after a visit to Performance', async () => {
 
   tab = 'rules';
   const { rerender } = renderPage();
+  await flush(); // the Rules chunk; `findBy` then waits on the settings query alone
   fireEvent.change(await screen.findByLabelText(label), { target: { value: '2' } });
 
   tab = 'performance';
   rerender();
+  await flush(); // the Performance chunk
   expect(
     await screen.findByText(en.adminNotifications.engine.performance.empty.title),
   ).toBeVisible();

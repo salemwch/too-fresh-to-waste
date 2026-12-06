@@ -93,9 +93,36 @@ export type CreateEstablishmentInput = z.infer<typeof CreateEstablishmentSchema>
 // Update Establishment (all fields optional + status)
 // ============================================================================
 
-export const UpdateEstablishmentSchema = CreateEstablishmentSchema.partial().extend({
-  status: z.nativeEnum(EstablishmentStatus).optional(),
-});
+/** A legal detail of a shop edit: a text replaces it, null removes it. */
+const LegalDetailUpdateSchema = z.string().nullable().optional();
+
+/**
+ * A shop edit (`PATCH /establishments/:id`): each field left out is kept. Not
+ * part of it: the photos (uploaded, or removed with
+ * `DELETE /establishments/:id/images`).
+ */
+export const UpdateEstablishmentSchema = CreateEstablishmentSchema.partial()
+  .omit({ images: true, legalDocuments: true })
+  .extend({
+    /** null, or an empty or blank text, removes the website; left out, it is kept. */
+    website: z.string().trim().nullable().optional(),
+    /** The shop's public contact email: null, or an empty or blank text, removes it. */
+    email: z
+      .union([z.string().trim().toLowerCase().email(), z.string().trim().max(0)])
+      .nullable()
+      .optional(),
+    /** Each legal detail on its own: sent replaces it, null removes it, left out keeps it. */
+    legalDocuments: z
+      .object({
+        siret: LegalDetailUpdateSchema,
+        license: LegalDetailUpdateSchema,
+        vatNumber: LegalDetailUpdateSchema,
+        businessLicense: LegalDetailUpdateSchema,
+        foodSafetyLicense: LegalDetailUpdateSchema,
+      })
+      .optional(),
+    status: z.nativeEnum(EstablishmentStatus).optional(),
+  });
 
 export type UpdateEstablishmentInput = z.infer<typeof UpdateEstablishmentSchema>;
 

@@ -59,6 +59,16 @@ const label = (locale: Locale, key: string): string =>
     }) as unknown as (key: string) => string
   )(key);
 
+/** "Reference: ERR-…" in the locale, as `useFailureCopy` words it. */
+const referenceLine = (locale: Locale, id: string): string =>
+  (
+    createTranslator({
+      locale,
+      messages: MESSAGES[locale] as NonNullable<Parameters<typeof createTranslator>[0]['messages']>,
+      namespace: 'common' as never,
+    }) as unknown as (key: string, values: Record<string, string>) => string
+  )('errorReference', { id });
+
 const row = (overrides: Partial<AdminOrderItem> = {}): AdminOrderItem => ({
   _id: 'order-1',
   orderNumber: 'ORD-1',
@@ -251,10 +261,9 @@ describe('unlocking', () => {
 
   describe.each(['en', 'fr', 'ar'] as const)('when the server refuses, in %s', locale => {
     it.each([
-      ['a server failure', { response: { status: 500, data: { message: 'boom' } } }],
-      ['a moderator refused', { response: { status: 403, data: { code: 'FORBIDDEN' } } }],
+      ['a refusal with no message', { response: { status: 403, data: { code: 'FORBIDDEN' } } }],
       ['no connection', new Error('Network Error')],
-    ])('%s: translated, and the order stays locked', async (_label, error) => {
+    ])('%s: translated, no reference, and the order stays locked', async (_label, error) => {
       mockPatch.mockRejectedValue(error);
       renderPage(locale);
 
@@ -262,10 +271,29 @@ describe('unlocking', () => {
       fireEvent.click(within(menu).getByText(label(locale, 'actions.unlockCode')));
 
       await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
-      expect(jest.mocked(toast.error).mock.calls[0]?.[0]).toBe(
-        label(locale, 'actions.unlockCodeFailed'),
-      );
+      const [message, options] = jest.mocked(toast.error).mock.calls[0] ?? [];
+      expect(message).toBe(label(locale, 'actions.unlockCodeFailed'));
+      expect(options?.description).toBeUndefined();
       expect(toast.success).not.toHaveBeenCalled();
+      expect(screen.getAllByText(label(locale, 'lockedBadge')).length).toBeGreaterThan(0);
+    });
+
+    it('a refusal the server explains: its own words, its reference under them', async () => {
+      mockPatch.mockRejectedValue({
+        response: {
+          status: 409,
+          data: { code: 'X', message: 'The order was collected.', errorId: 'ERR-12AB' },
+        },
+      });
+      renderPage(locale);
+
+      const menu = await openRowMenu(locale);
+      fireEvent.click(within(menu).getByText(label(locale, 'actions.unlockCode')));
+
+      await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+      const [message, options] = jest.mocked(toast.error).mock.calls[0] ?? [];
+      expect(message).toBe('The order was collected.');
+      expect(options?.description).toBe(referenceLine(locale, 'ERR-12AB'));
       expect(screen.getAllByText(label(locale, 'lockedBadge')).length).toBeGreaterThan(0);
     });
   });

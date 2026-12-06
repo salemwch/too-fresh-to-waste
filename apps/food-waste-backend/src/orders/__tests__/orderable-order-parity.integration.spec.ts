@@ -1,6 +1,6 @@
 /**
  * "Orderable now" (offers/utils/orderable.util.ts) claims to be order
- * creation's own rule plus isActive. This drives both from one table on a real
+ * creation's own rule. This drives both from one table on a real
  * replica set: the pickupDate rules of CreateOrderDto (class-validator, the
  * real decorators), the offer query and the item validation OrdersService.create
  * runs, with the pickupDate the app sends (max(now + 2 min, availableFrom),
@@ -11,10 +11,9 @@
  * service takes the bag in at least one of the offer's slots (a customer picks
  * one slot).
  *
- * isActive is the one deliberate difference: order creation accepts a hidden
- * offer, isOrderableNow refuses it, so the expectation is
- * `orderable === (orderCreationAccepts && isActive === true)`. Windows sit
- * hours from now (a day, for the opening-tomorrow row) except the two rows at
+ * They agree exactly, hidden offers included: order creation refuses an
+ * offer an administrator hid (`isActive: false`), as isOrderableNow always
+ * did (until 2026-12-01 it accepted one). Windows sit hours from now (a day, for the opening-tomorrow row) except the two rows at
  * the 30-day booking horizon, which sit `HORIZON_MARGIN` either side of that
  * line. The 2-minute pickupDate lead is far inside the send
  * cutoff (minMinutesBeforePickupEnds >= 15), so it never decides a push.
@@ -94,6 +93,7 @@ const ROWS: [string, Partial<Row>][] = [
   ['SOLD_OUT', { status: OfferStatus.SOLD_OUT }],
   ['EXPIRED', { status: OfferStatus.EXPIRED }],
   ['DRAFT', { status: OfferStatus.DRAFT }],
+  ['PAUSED', { status: OfferStatus.PAUSED }],
   ['ended an hour ago', { fromMs: -300 * MIN, untilMs: -60 * MIN }],
   ['opening tomorrow', { fromMs: DAY, untilMs: DAY + 240 * MIN }],
   [
@@ -247,6 +247,6 @@ describe('isOrderableNow agrees with order creation', () => {
       new Date(now),
     );
 
-    expect(orderable).toBe(accepts && row.isActive);
+    expect(orderable).toBe(accepts);
   });
 });

@@ -1474,20 +1474,35 @@
     },
     "/api/v1/users/{id}/status": {
       "patch": {
-        "operationId": "UsersController_updateStatus_api/v1",
+        "description": "Same change as PATCH /admin/users/{userId}/status: audited, and suspending or blocking ends the account sessions.",
+        "operationId": "UserStatusController_updateStatus_api/v1",
         "parameters": [
           {
             "name": "id",
             "required": true,
             "in": "path",
+            "description": "User ID",
             "schema": {
               "type": "string"
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUserStatusDto"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
-            "description": ""
+            "description": "User status updated successfully"
+          },
+          "404": {
+            "description": "User not found"
           }
         },
         "security": [
@@ -1495,6 +1510,7 @@
             "bearer": []
           }
         ],
+        "summary": "Update user status",
         "tags": ["👥 User Management"]
       }
     },
@@ -2202,7 +2218,11 @@
                 "establishment_rejected",
                 "establishment_trial_expiring_soon",
                 "establishment_trial_expired",
+                "establishment_trial_extended",
                 "establishment_subscription_expired",
+                "daily_bag_publish_prompt",
+                "daily_bag_auto_notice",
+                "merchant_new_order",
                 "establishment_status_changed",
                 "user_status_active",
                 "user_status_pending",
@@ -3345,13 +3365,25 @@
     },
     "/api/v1/establishments/my-establishment": {
       "get": {
+        "description": "The owner's shops, or the location manager's one shop: the fields the merchant dashboard reads, never the stored document, each with `ordersState`: where it stands for orders now, computed on each answer from the rules its pause and resume routes apply.",
         "operationId": "EstablishmentsController_getMyEstablishment_api/v1",
         "parameters": [],
         "responses": {
           "200": {
-            "description": ""
+            "description": "The caller's shops",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MyEstablishmentDto"
+                  }
+                }
+              }
+            }
           }
         },
+        "summary": "The caller's shops",
         "tags": ["🏪 Establishments Management"]
       }
     },
@@ -3442,7 +3474,7 @@
         "tags": ["🏪 Establishments Management"]
       },
       "patch": {
-        "description": "Update an existing establishment with optional new images. New images will be added to existing ones.",
+        "description": "Changes the fields sent and keeps the others: as JSON (`UpdateEstablishmentDto`), or as a form with photos (`UpdateEstablishmentFormDto`), whose `images` files are added after the shop's own. A photo is removed with DELETE /establishments/{id}/images.",
         "operationId": "EstablishmentsController_update_api/v1",
         "parameters": [
           {
@@ -3457,32 +3489,25 @@
         "requestBody": {
           "required": true,
           "content": {
-            "multipart/form-data": {
+            "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/UpdateEstablishmentDto"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateEstablishmentFormDto"
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "✅ Establishment updated successfully",
+            "description": "The shop after the edit, as GET /establishments/my-establishment lists it: the fields the merchant dashboard reads, never the stored document.",
             "content": {
               "application/json": {
                 "schema": {
-                  "example": {
-                    "status": 200,
-                    "message": "Establishment updated successfully",
-                    "data": {
-                      "id": "507f1f77bcf86cd799439011",
-                      "name": "Updated Bakery Name",
-                      "images": [
-                        "https://<project>.supabase.co/storage/v1/object/public/uploads/establishments/storefront_1625097600000_abc123.jpg",
-                        "https://<project>.supabase.co/storage/v1/object/public/uploads/establishments/new_interior_1625097700000_def456.jpg"
-                      ]
-                    },
-                    "timestamp": "2026-10-25T10:00:00.000Z"
-                  }
+                  "$ref": "#/components/schemas/MyEstablishmentDto"
                 }
               }
             }
@@ -3495,6 +3520,9 @@
           },
           "404": {
             "description": "❌ Establishment not found"
+          },
+          "409": {
+            "description": "ESTABLISHMENT_PHOTOS_LIMIT_REACHED: the shop would hold more than 8 photos; nothing is uploaded or changed"
           }
         },
         "summary": "✏️ Update Establishment",
@@ -3687,7 +3715,7 @@
     },
     "/api/v1/offers": {
       "post": {
-        "description": "Create a new surplus food offer with images. Merchants can upload up to 5 images per offer.",
+        "description": "Create a new surplus food offer with images. Merchants can upload up to 5 images per offer. Saved as a draft, or on sale at once with `publish: true`: the same checks as publishing a draft (`PATCH /offers/{id}/status`), and nothing is saved when one refuses.",
         "operationId": "OffersController_create_api/v1",
         "parameters": [],
         "requestBody": {
@@ -3702,29 +3730,11 @@
         },
         "responses": {
           "201": {
-            "description": "✅ Offer created successfully",
+            "description": "✅ Offer created successfully: the offer as saved, a draft or on sale",
             "content": {
               "application/json": {
                 "schema": {
-                  "example": {
-                    "status": 201,
-                    "message": "Offer created successfully",
-                    "data": {
-                      "id": "507f1f77bcf86cd799439011",
-                      "title": "Fresh Bakery Surprise Bag",
-                      "description": "Delicious pastries and bread from today's batch",
-                      "images": [
-                        "https://<project>.supabase.co/storage/v1/object/public/uploads/offers/bakery_items_1625097600000_abc123.jpg"
-                      ],
-                      "pricing": {
-                        "originalPrice": 15,
-                        "discountedPrice": 5.99,
-                        "discountPercentage": 60
-                      },
-                      "status": "draft"
-                    },
-                    "timestamp": "2026-10-25T10:00:00.000Z"
-                  }
+                  "$ref": "#/components/schemas/CreatedOfferDto"
                 }
               }
             }
@@ -3736,7 +3746,7 @@
             "description": "❌ Unauthorized"
           },
           "403": {
-            "description": "❌ Forbidden - Only merchants can create offers"
+            "description": "❌ Forbidden - Only the owner or location manager of the shop creates offers; with `publish: true`, also the publish gate (ESTABLISHMENT_PENDING_APPROVAL, SHOP_PAUSED, SHOP_PUBLISHING_STOPPED, ...)"
           }
         },
         "summary": "📝 Create New Food Offer",
@@ -4157,7 +4167,7 @@
             "description": "Filter by offer status",
             "schema": {
               "type": "string",
-              "enum": ["draft", "active", "sold_out", "expired", "cancelled", "suspended"]
+              "enum": ["draft", "active", "sold_out", "expired", "cancelled", "suspended", "paused"]
             }
           },
           {
@@ -4527,6 +4537,90 @@
           }
         },
         "summary": "Disable an offer (hide from public)",
+        "tags": ["Offers Management"]
+      }
+    },
+    "/api/v1/offers/{id}/pause": {
+      "patch": {
+        "description": "The owner or the location manager of the shop takes an offer on sale off sale for now. Existing reservations are kept and their orders continue; the window keeps running. Administrators suspend instead.",
+        "operationId": "OffersController_pauseOffer_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The offer is paused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferPauseStateDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OFFER_PAUSE_NOT_ALLOWED (not on sale), OFFER_WINDOW_PASSED, OFFER_STATE_UNCHANGED (already paused)"
+          },
+          "403": {
+            "description": "Not this shop, not shop staff, or OFFER_SUSPENDED"
+          },
+          "404": {
+            "description": "Offer not found"
+          },
+          "409": {
+            "description": "OFFER_CHANGED: the offer changed meanwhile"
+          }
+        },
+        "summary": "Pause an offer (no new reservations for now)",
+        "tags": ["Offers Management"]
+      }
+    },
+    "/api/v1/offers/{id}/resume": {
+      "patch": {
+        "description": "Puts a paused offer back on sale: active with a bag left, sold out without. Not a new publication. Refused once its window has passed or while the shop cannot trade.",
+        "operationId": "OffersController_resumeOffer_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The offer is back on sale",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferPauseStateDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OFFER_NOT_PAUSED, OFFER_WINDOW_PASSED"
+          },
+          "403": {
+            "description": "Not this shop, not shop staff, or the shop cannot have an offer on sale now"
+          },
+          "404": {
+            "description": "Offer not found"
+          },
+          "409": {
+            "description": "OFFER_CHANGED: the offer changed meanwhile"
+          }
+        },
+        "summary": "Resume a paused offer",
         "tags": ["Offers Management"]
       }
     },
@@ -5057,6 +5151,572 @@
         ],
         "summary": "Download the ESG carbon balance PDF report",
         "tags": ["Sustainability"]
+      }
+    },
+    "/api/v1/establishments/{id}/orders/pause": {
+      "patch": {
+        "description": "The owner or the location manager of the shop stops taking orders. Its offers on sale are paused with it; orders already placed continue. Administrators suspend instead.",
+        "operationId": "ShopPauseController_pause_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The shop is paused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShopPauseStateDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "SHOP_ALREADY_PAUSED"
+          },
+          "403": {
+            "description": "Not this shop, or not shop staff"
+          },
+          "404": {
+            "description": "ESTABLISHMENT_NOT_FOUND"
+          }
+        },
+        "summary": "Pause the shop (no new orders for now)",
+        "tags": ["🏪 Establishments Management"]
+      }
+    },
+    "/api/v1/establishments/{id}/orders/resume": {
+      "patch": {
+        "description": "Puts back on sale the offers the shop pause took off sale and still in their window, as their stock says. Offers paused one by one stay paused. Refused while the shop cannot trade (not approved, suspended, or its trial or subscription ended).",
+        "operationId": "ShopPauseController_resume_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The shop takes orders again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShopPauseStateDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "SHOP_NOT_PAUSED"
+          },
+          "403": {
+            "description": "Not this shop, not shop staff, or the shop cannot trade now"
+          },
+          "404": {
+            "description": "ESTABLISHMENT_NOT_FOUND"
+          }
+        },
+        "summary": "Resume the shop (take orders again)",
+        "tags": ["🏪 Establishments Management"]
+      }
+    },
+    "/api/v1/establishments/{id}/bag-listings": {
+      "get": {
+        "description": "Its default bag first, then the others oldest first. Each says what setup it still needs.",
+        "operationId": "BagListingsController_list_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The bags",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BagListingDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS"
+          },
+          "404": {
+            "description": "ESTABLISHMENT_NOT_FOUND"
+          }
+        },
+        "summary": "The shop's Surprise Bags",
+        "tags": ["🏪 Establishments Management"]
+      },
+      "post": {
+        "description": "A complete bag, active at once. The merchant promises every bag holds food worth at least its original price.",
+        "operationId": "BagListingsController_create_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBagListingDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The bag",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BagListingDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DAILY_BAG_VALUE_PROMISE, DAILY_BAG_SALE_TIME, OFFER_SLOT_ORDER, the offer pricing codes, VALIDATION_FAILED"
+          },
+          "403": {
+            "description": "DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS"
+          },
+          "404": {
+            "description": "ESTABLISHMENT_NOT_FOUND"
+          }
+        },
+        "summary": "Set up a Surprise Bag",
+        "tags": ["🏪 Establishments Management"]
+      }
+    },
+    "/api/v1/bag-listings/{id}": {
+      "patch": {
+        "description": "Each part sent replaces the stored one. A new original price needs the value promise in the same request. A bag that becomes complete becomes active, unless switched off.",
+        "operationId": "BagListingsController_update_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBagListingDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The bag",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BagListingDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DAILY_BAG_VALUE_PROMISE, DAILY_BAG_SALE_TIME, OFFER_SLOT_ORDER, OFFER_PRICES_REQUIRED, the offer pricing codes, VALIDATION_FAILED"
+          },
+          "403": {
+            "description": "DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS"
+          },
+          "404": {
+            "description": "DAILY_BAG_NOT_FOUND"
+          },
+          "409": {
+            "description": "DAILY_BAG_CHANGED"
+          }
+        },
+        "summary": "Change a Surprise Bag",
+        "tags": ["🏪 Establishments Management"]
+      }
+    },
+    "/api/v1/bag-listings/{id}/deactivate": {
+      "patch": {
+        "operationId": "BagListingsController_deactivate_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The bag",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BagListingDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DAILY_BAG_STATE_UNCHANGED"
+          },
+          "403": {
+            "description": "DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS"
+          },
+          "404": {
+            "description": "DAILY_BAG_NOT_FOUND"
+          },
+          "409": {
+            "description": "DAILY_BAG_CHANGED"
+          }
+        },
+        "summary": "Switch a Surprise Bag off (nothing more goes on sale from it)",
+        "tags": ["🏪 Establishments Management"]
+      }
+    },
+    "/api/v1/bag-listings/{id}/activate": {
+      "patch": {
+        "operationId": "BagListingsController_activate_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The bag",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BagListingDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DAILY_BAG_STATE_UNCHANGED, DAILY_BAG_SETUP_NEEDED, DAILY_BAG_VALUE_PROMISE"
+          },
+          "403": {
+            "description": "DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS"
+          },
+          "404": {
+            "description": "DAILY_BAG_NOT_FOUND"
+          },
+          "409": {
+            "description": "DAILY_BAG_CHANGED"
+          }
+        },
+        "summary": "Switch a Surprise Bag on (only once its setup is complete)",
+        "tags": ["🏪 Establishments Management"]
+      }
+    },
+    "/api/v1/bag-listings/{id}/image": {
+      "put": {
+        "description": "One JPEG, PNG or WebP image, stored and resized as an offer image is. Each day of the bag on sale shows it.",
+        "operationId": "BagListingsController_setImage_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["image"],
+                "properties": {
+                  "image": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The bag",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BagListingDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "IMAGES_REQUIRED, FILE_TYPE_NOT_ALLOWED, FILE_TOO_LARGE"
+          },
+          "403": {
+            "description": "DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS"
+          },
+          "404": {
+            "description": "DAILY_BAG_NOT_FOUND"
+          }
+        },
+        "summary": "Set a Surprise Bag's photo",
+        "tags": ["🏪 Establishments Management"]
+      }
+    },
+    "/api/v1/establishments/{id}/bag-listings/today": {
+      "get": {
+        "description": "Each bag with where it stands today (derived on each read; reading changes nothing), in the order of the bag list.",
+        "operationId": "DailyBagsController_today_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Today",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DailyBagDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS"
+          },
+          "404": {
+            "description": "ESTABLISHMENT_NOT_FOUND"
+          }
+        },
+        "summary": "The shop's Surprise Bags today",
+        "tags": ["🏪 Establishments Management"]
+      }
+    },
+    "/api/v1/bag-listings/{id}/today": {
+      "patch": {
+        "description": "Before the bags go on sale it beats the week’s number, also on a day the week leaves off. Once on sale it is the offer’s total: never below the bags booked or collected, sold out at exactly those, back on sale above them; booked bags do not block it. Nothing changes after the pickup ends.",
+        "operationId": "DailyBagsController_setQuantity_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DailyBagQuantityDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The bag today",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyBagDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DAILY_BAG_WINDOW_OVER, DAILY_BAG_SWITCHED_OFF, DAILY_BAG_SETUP_NEEDED, DAILY_BAG_VALUE_PROMISE, VALIDATION_FAILED; on sale: OFFER_QUANTITY_BELOW_COMMITTED, OFFER_WINDOW_PASSED, OFFER_SLOT_CAPACITY_EXCEEDED"
+          },
+          "403": {
+            "description": "DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS"
+          },
+          "404": {
+            "description": "DAILY_BAG_NOT_FOUND, OFFER_NOT_FOUND"
+          },
+          "409": {
+            "description": "DAILY_BAG_CHANGED, OFFER_CHANGED"
+          }
+        },
+        "summary": "Change today's number of bags",
+        "tags": ["🏪 Establishments Management"]
+      }
+    },
+    "/api/v1/bag-listings/{id}/today/pause": {
+      "patch": {
+        "operationId": "DailyBagsController_pause_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The bag today",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyBagDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DAILY_BAG_WINDOW_OVER, DAILY_BAG_SWITCHED_OFF, DAILY_BAG_SETUP_NEEDED, DAILY_BAG_VALUE_PROMISE, DAILY_BAG_ALREADY_PUBLISHED, DAILY_BAG_CANCELLED, DAILY_BAG_STATE_UNCHANGED"
+          },
+          "403": {
+            "description": "DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS"
+          },
+          "404": {
+            "description": "DAILY_BAG_NOT_FOUND"
+          },
+          "409": {
+            "description": "DAILY_BAG_CHANGED"
+          }
+        },
+        "summary": "Pause the bag for today (nothing goes on sale from it today)",
+        "tags": ["🏪 Establishments Management"]
+      }
+    },
+    "/api/v1/bag-listings/{id}/today/resume": {
+      "patch": {
+        "operationId": "DailyBagsController_resume_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The bag today",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyBagDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DAILY_BAG_WINDOW_OVER, DAILY_BAG_SWITCHED_OFF, DAILY_BAG_SETUP_NEEDED, DAILY_BAG_VALUE_PROMISE, DAILY_BAG_ALREADY_PUBLISHED, DAILY_BAG_CANCELLED, DAILY_BAG_STATE_UNCHANGED"
+          },
+          "403": {
+            "description": "DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS"
+          },
+          "404": {
+            "description": "DAILY_BAG_NOT_FOUND"
+          },
+          "409": {
+            "description": "DAILY_BAG_CHANGED"
+          }
+        },
+        "summary": "Take back today's pause",
+        "tags": ["🏪 Establishments Management"]
+      }
+    },
+    "/api/v1/bag-listings/{id}/today/publish": {
+      "post": {
+        "description": "Yes, Publish and Retry: on sale at once until the pickup ends, with today’s number of bags. A day already on sale answers as it is (one live offer per bag per day; a deleted offer lets go of its day, which is then published as a new offer). A refusal by the shop’s state is recorded on the day (state failed) and returned. A cancelled day goes back on sale as the same offer while that offer’s window is open; an offer that ended answers as it is.",
+        "operationId": "DailyBagsController_publish_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The bag today",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyBagDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DAILY_BAG_WINDOW_OVER, DAILY_BAG_SWITCHED_OFF, DAILY_BAG_SETUP_NEEDED, DAILY_BAG_VALUE_PROMISE, DAILY_BAG_PAUSED_TODAY, the offer pricing and slot codes; cancelled: OFFER_WINDOW_PASSED, OFFER_NO_BAGS_LEFT"
+          },
+          "403": {
+            "description": "DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS, and the publish gate: ESTABLISHMENT_PENDING_APPROVAL, ESTABLISHMENT_SUSPENDED, ESTABLISHMENT_REJECTED, ESTABLISHMENT_INACTIVE, TRIAL_EXPIRED, SHOP_PAUSED, SHOP_PUBLISHING_STOPPED (an administrator cancelled one of the shop’s offers today); cancelled: OFFER_SUSPENDED"
+          },
+          "404": {
+            "description": "DAILY_BAG_NOT_FOUND"
+          }
+        },
+        "summary": "Put today's bags on sale now",
+        "tags": ["🏪 Establishments Management"]
       }
     },
     "/api/v1/orders": {
@@ -14528,7 +15188,14 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Establishment overview retrieved successfully"
+            "description": "Establishment overview retrieved successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminEstablishmentOverviewResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -14557,7 +15224,17 @@
         ],
         "responses": {
           "200": {
-            "description": "Pending approvals retrieved successfully"
+            "description": "Pending approvals retrieved successfully, oldest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminEstablishmentResponseDto"
+                  }
+                }
+              }
+            }
           }
         },
         "security": [
@@ -14685,7 +15362,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Establishments retrieved successfully"
+            "description": "Establishments retrieved successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminEstablishmentListResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -14714,7 +15398,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Establishment retrieved successfully"
+            "description": "Establishment retrieved successfully, with `publishingStop`: today’s stop of its publications after an administrator cancelled one of its offers, or null",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminEstablishmentDetailResponseDto"
+                }
+              }
+            }
           },
           "404": {
             "description": "Establishment not found"
@@ -14858,6 +15549,45 @@
         "tags": ["Admin Establishment Management"]
       }
     },
+    "/api/v1/admin/establishments/{establishmentId}/publishing-stop": {
+      "delete": {
+        "description": "Lifts the stop an administrator’s cancel of one of the shop’s offers put on its publications for the day: the shop may put offers on sale again at once. Recorded in the audit log. Answers lifted=false, changing nothing, when nothing stopped the shop today.",
+        "operationId": "EstablishmentManagementController_liftPublishingStop_api/v1",
+        "parameters": [
+          {
+            "name": "establishmentId",
+            "required": true,
+            "in": "path",
+            "description": "Establishment ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingStopLiftDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ESTABLISHMENT_NOT_FOUND"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Let the shop publish again today",
+        "tags": ["Admin Establishment Management"]
+      }
+    },
     "/api/v1/admin/establishments/{establishmentId}/status": {
       "patch": {
         "description": "Update the status of a specific establishment (suspend, activate, etc.)",
@@ -14947,7 +15677,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Establishment statistics retrieved successfully"
+            "description": "Establishment statistics retrieved successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminEstablishmentStatsResponseDto"
+                }
+              }
+            }
           },
           "404": {
             "description": "Establishment not found"
@@ -14988,7 +15725,17 @@
         ],
         "responses": {
           "200": {
-            "description": "Establishment activity retrieved successfully"
+            "description": "The 50 latest audit entries about the establishment, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AuditLogItemResponseDto"
+                  }
+                }
+              }
+            }
           }
         },
         "security": [
@@ -15302,7 +16049,7 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "enum": ["draft", "active", "sold_out", "expired", "cancelled", "suspended"]
+              "enum": ["draft", "active", "sold_out", "expired", "cancelled", "suspended", "paused"]
             }
           },
           {
@@ -15686,7 +16433,7 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "enum": ["draft", "active", "sold_out", "expired", "cancelled", "suspended"]
+              "enum": ["draft", "active", "sold_out", "expired", "cancelled", "suspended", "paused"]
             }
           },
           {
@@ -20388,6 +21135,145 @@
         "summary": "Prize picture settings",
         "tags": ["Voting Admin"]
       }
+    },
+    "/api/v1/establishments/{id}/images": {
+      "delete": {
+        "description": "Removes the photo at `url` from the shop, for whoever may edit it (its owner, its location manager, an administrator). A photo the shop does not hold changes nothing.",
+        "operationId": "EstablishmentsController_removePhoto_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "url",
+            "required": true,
+            "in": "query",
+            "description": "The address of one of the shop photos, as `images` lists it.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The shop after the removal, as GET /establishments/my-establishment lists it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyEstablishmentDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED: no photo address"
+          },
+          "403": {
+            "description": "ESTABLISHMENT_NOT_YOURS"
+          },
+          "404": {
+            "description": "ESTABLISHMENT_NOT_FOUND"
+          }
+        },
+        "summary": "Remove one of the shop's photos",
+        "tags": ["🏪 Establishments Management"]
+      }
+    },
+    "/api/v1/establishments/{id}/bag-listings/suggestions": {
+      "get": {
+        "description": "Each Surprise Bag offer made by hand (no bag listing) that went on sale on at least 3 consecutive Tunis days, the last today or yesterday, as the same offer (the same title, whatever the case and spacing, and the same items), with no active bag of that name and no \"Not now\" in the last 14 days. `listing` holds the fields of POST /establishments/{id}/bag-listings, from the latest offer. Reading changes nothing.",
+        "operationId": "BagSuggestionsController_list_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Most recent first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BagSuggestionDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS"
+          },
+          "404": {
+            "description": "ESTABLISHMENT_NOT_FOUND"
+          }
+        },
+        "summary": "Daily bags the shop could set up",
+        "tags": ["🏪 Establishments Management"]
+      }
+    },
+    "/api/v1/establishments/{id}/bag-listings/suggestions/dismiss": {
+      "post": {
+        "description": "Hides the suggestion for the shop, on every device, for 14 days; then it comes back if the offer still does. A key the shop is not shown changes nothing.",
+        "operationId": "BagSuggestionsController_dismiss_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DismissBagSuggestionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The suggestions left",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BagSuggestionDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED: not a suggestion key"
+          },
+          "403": {
+            "description": "DAILY_BAGS_UNAVAILABLE (the feature is off), FORBIDDEN (not shop staff), ESTABLISHMENT_NOT_YOURS"
+          },
+          "404": {
+            "description": "ESTABLISHMENT_NOT_FOUND"
+          }
+        },
+        "summary": "Not now, for a daily bag suggestion",
+        "tags": ["🏪 Establishments Management"]
+      }
     }
   },
   "info": {
@@ -21249,15 +22135,111 @@
       },
       "CreateUserDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 255,
+            "example": "amira@example.com"
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "minLength": 12,
+            "maxLength": 128,
+            "description": "The shared password policy (buildPasswordRegex)."
+          },
+          "firstName": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Trimmed."
+          },
+          "lastName": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Trimmed."
+          },
+          "phoneNumber": {
+            "type": "string",
+            "example": "+21620123456",
+            "description": "International (+...) or Tunisian national format; stored as E.164."
+          },
+          "role": {
+            "type": "string",
+            "enum": ["consumer", "merchant"],
+            "description": "consumer when absent."
+          }
+        },
+        "required": ["email", "password"]
       },
       "UpdateUserDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "firstName": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Trimmed."
+          },
+          "lastName": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Trimmed."
+          },
+          "phoneNumber": {
+            "type": "string",
+            "example": "+21620123456",
+            "description": "International (+...) or Tunisian national format; stored as E.164."
+          },
+          "role": {
+            "type": "string",
+            "enum": ["consumer", "merchant", "admin", "moderator", "driver", "location_manager"]
+          },
+          "isEmailVerified": {
+            "type": "boolean"
+          },
+          "phone": {
+            "type": "string",
+            "description": "Saved as phoneNumber; blank is ignored."
+          },
+          "avatar": {
+            "type": "string"
+          },
+          "profileImage": {
+            "type": "string",
+            "format": "uri"
+          }
+        }
       },
       "UpdateProfileDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "firstName": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Trimmed."
+          },
+          "lastName": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Trimmed."
+          },
+          "phoneNumber": {
+            "type": "string",
+            "example": "+21620123456",
+            "description": "International (+...) or Tunisian national format; stored as E.164."
+          },
+          "phone": {
+            "type": "string",
+            "description": "Saved as phoneNumber; blank is ignored."
+          },
+          "avatar": {
+            "type": "string"
+          },
+          "profileImage": {
+            "type": "string",
+            "format": "uri"
+          }
+        }
       },
       "UpdatePasswordDto": {
         "type": "object",
@@ -21684,7 +22666,11 @@
               "establishment_rejected",
               "establishment_trial_expiring_soon",
               "establishment_trial_expired",
+              "establishment_trial_extended",
               "establishment_subscription_expired",
+              "daily_bag_publish_prompt",
+              "daily_bag_auto_notice",
+              "merchant_new_order",
               "establishment_status_changed",
               "user_status_active",
               "user_status_pending",
@@ -21842,7 +22828,11 @@
               "establishment_rejected",
               "establishment_trial_expiring_soon",
               "establishment_trial_expired",
+              "establishment_trial_extended",
               "establishment_subscription_expired",
+              "daily_bag_publish_prompt",
+              "daily_bag_auto_notice",
+              "merchant_new_order",
               "establishment_status_changed",
               "user_status_active",
               "user_status_pending",
@@ -21979,7 +22969,11 @@
               "establishment_rejected",
               "establishment_trial_expiring_soon",
               "establishment_trial_expired",
+              "establishment_trial_extended",
               "establishment_subscription_expired",
+              "daily_bag_publish_prompt",
+              "daily_bag_auto_notice",
+              "merchant_new_order",
               "establishment_status_changed",
               "user_status_active",
               "user_status_pending",
@@ -22859,7 +23853,7 @@
           },
           "locale": {
             "type": "string",
-            "enum": ["en", "fr", "ar"],
+            "enum": ["en", "fr", "ar", null],
             "nullable": true
           }
         },
@@ -23123,6 +24117,58 @@
       "CreateEstablishmentDto": {
         "type": "object",
         "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100
+          },
+          "description": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 500
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "restaurant",
+              "bakery",
+              "pastry_shop",
+              "cafe",
+              "fast_food",
+              "buffet_restaurant",
+              "sushi_restaurant",
+              "takeaway",
+              "grocery_store",
+              "supermarket",
+              "fruit_vegetables",
+              "butcher_shop",
+              "beverage_shop",
+              "pet_store",
+              "flower_plant",
+              "hotel",
+              "wholesaler",
+              "other"
+            ]
+          },
+          "address": {
+            "$ref": "#/components/schemas/EstablishmentAddressDto"
+          },
+          "phoneNumber": {
+            "type": "string",
+            "example": "+21671000000",
+            "description": "International format"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "googlePlaceId": {
+            "type": "string"
+          },
+          "website": {
+            "type": "string",
+            "example": "https://boulangerie.tn"
+          },
           "images": {
             "type": "array",
             "items": {
@@ -23132,12 +24178,102 @@
             "description": "Establishment images (up to 8 images, JPEG/PNG/WebP, max 5MB each)",
             "maxItems": 8,
             "example": ["storefront.jpg", "interior.jpg", "menu.jpg"]
+          },
+          "cuisineTypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "businessHours": {
+            "$ref": "#/components/schemas/EstablishmentBusinessHoursDto"
+          },
+          "legalDocuments": {
+            "$ref": "#/components/schemas/EstablishmentLegalDocumentsDto"
+          },
+          "acceptsReservations": {
+            "type": "boolean"
           }
-        }
+        },
+        "required": ["name", "description", "type", "address", "phoneNumber", "email"]
       },
       "UpdateEstablishmentDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100
+          },
+          "description": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 500
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "restaurant",
+              "bakery",
+              "pastry_shop",
+              "cafe",
+              "fast_food",
+              "buffet_restaurant",
+              "sushi_restaurant",
+              "takeaway",
+              "grocery_store",
+              "supermarket",
+              "fruit_vegetables",
+              "butcher_shop",
+              "beverage_shop",
+              "pet_store",
+              "flower_plant",
+              "hotel",
+              "wholesaler",
+              "other"
+            ]
+          },
+          "address": {
+            "$ref": "#/components/schemas/EstablishmentAddressDto"
+          },
+          "phoneNumber": {
+            "type": "string",
+            "example": "+21671000000",
+            "description": "International format"
+          },
+          "cuisineTypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "businessHours": {
+            "$ref": "#/components/schemas/EstablishmentBusinessHoursDto"
+          },
+          "acceptsReservations": {
+            "type": "boolean"
+          },
+          "website": {
+            "type": "string",
+            "nullable": true,
+            "example": "https://boulangerie.tn",
+            "description": "The shop's website. null, or an empty or blank text, removes it; left out, it is kept."
+          },
+          "email": {
+            "type": "string",
+            "nullable": true,
+            "format": "email",
+            "description": "The shop's public contact email. null, or an empty or blank text, removes it; left out, it is kept."
+          },
+          "legalDocuments": {
+            "$ref": "#/components/schemas/UpdateEstablishmentLegalDocumentsDto"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["pending", "active", "suspended", "rejected", "inactive"],
+            "description": "Set by an administrator only: ignored from anyone else."
+          }
+        }
       },
       "VerifyDocumentDto": {
         "type": "object",
@@ -23167,6 +24303,35 @@
       "CreateOfferDto": {
         "type": "object",
         "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 100,
+            "description": "Trimmed."
+          },
+          "description": {
+            "type": "string",
+            "minLength": 20,
+            "maxLength": 1000,
+            "description": "Trimmed."
+          },
+          "establishmentId": {
+            "type": "string",
+            "description": "The shop the offer is sold from; never changed by an update."
+          },
+          "type": {
+            "type": "string",
+            "enum": ["surprise_bag", "specific_items", "meal_deal", "parcels_bag"]
+          },
+          "pricing": {
+            "$ref": "#/components/schemas/OfferPriceDto"
+          },
+          "totalQuantity": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1000,
+            "description": "Whole units."
+          },
           "images": {
             "type": "array",
             "items": {
@@ -23177,10 +24342,78 @@
             "maxItems": 5,
             "example": ["image1.jpg", "image2.jpg"]
           },
+          "categories": {
+            "type": "array",
+            "description": "The canonical categories customers filter by. Set from `items` (sent, or stored on an update) when they name any category; otherwise the ones sent.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "pizza",
+                "bakery",
+                "pasta",
+                "dessert",
+                "breakfast",
+                "lunch",
+                "dinner",
+                "sandwich",
+                "salad",
+                "soup",
+                "sushi",
+                "burger"
+              ]
+            }
+          },
+          "items": {
+            "minItems": 1,
+            "maxItems": 20,
+            "description": "What the offer holds, each item once (a category once; an `other` name once, trimmed, in any case). Its `categories` are set from these when they name any category; otherwise the `categories` sent are kept.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferItemDto"
+            }
+          },
+          "nutritionalInfo": {
+            "$ref": "#/components/schemas/OfferNutritionDto"
+          },
+          "availableFrom": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "availableUntil": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "pickupTimeSlots": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferPickupTimeSlotDto"
+            }
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "estimatedWeight": {
             "type": "string",
             "example": "1.5 kg",
             "description": "Weight of one unit (one bag), \"<kg> kg\" with up to 3 decimals, 0.1 to 50 kg; an empty string clears it. Counted as stated in the sustainability figures."
+          },
+          "isRecurring": {
+            "type": "boolean"
+          },
+          "recurringDays": {
+            "$ref": "#/components/schemas/OfferRecurringDaysDto"
+          },
+          "specialInstructions": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "cancellationDeadline": {
+            "type": "string",
+            "format": "date-time"
           },
           "timezone": {
             "type": "string",
@@ -23199,8 +24432,177 @@
             "description": "Show offer in \"Pickup Tomorrow\" section on mobile app",
             "example": false,
             "default": false
+          },
+          "publish": {
+            "type": "boolean",
+            "description": "Put the offer on sale at once, through the same approval, plan and shop checks as publishing a draft; nothing is saved when one refuses. Absent or false saves a draft.",
+            "example": false
           }
-        }
+        },
+        "required": [
+          "title",
+          "description",
+          "establishmentId",
+          "type",
+          "pricing",
+          "totalQuantity",
+          "availableFrom",
+          "availableUntil",
+          "pickupTimeSlots"
+        ]
+      },
+      "CreatedOfferPickupSlotDto": {
+        "type": "object",
+        "properties": {
+          "startTime": {
+            "type": "string",
+            "example": "18:00"
+          },
+          "endTime": {
+            "type": "string",
+            "example": "19:30"
+          },
+          "maxOrders": {
+            "type": "number",
+            "minimum": 1,
+            "description": "Orders the slot takes at most"
+          },
+          "currentOrders": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": ["startTime", "endTime", "currentOrders"]
+      },
+      "CreatedOfferDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "507f1f77bcf86cd799439011",
+            "description": "The offer id (the schema sends `id`, never `_id`)"
+          },
+          "title": {
+            "type": "string",
+            "example": "Fresh Bakery Surprise Bag"
+          },
+          "description": {
+            "type": "string"
+          },
+          "establishmentId": {
+            "type": "string",
+            "description": "The shop the offer belongs to"
+          },
+          "merchantId": {
+            "type": "string",
+            "description": "The shop owner"
+          },
+          "type": {
+            "type": "string",
+            "enum": ["surprise_bag", "specific_items", "meal_deal", "parcels_bag"]
+          },
+          "status": {
+            "type": "string",
+            "enum": ["draft", "active", "sold_out", "expired", "cancelled", "suspended", "paused"],
+            "description": "`draft` when saved, `active` with `publish: true`"
+          },
+          "isActive": {
+            "type": "boolean",
+            "description": "Shown to customers: true once on sale"
+          },
+          "pricing": {
+            "$ref": "#/components/schemas/OfferCardPricingDto"
+          },
+          "totalQuantity": {
+            "type": "number",
+            "minimum": 1
+          },
+          "reservedQuantity": {
+            "type": "number",
+            "minimum": 0
+          },
+          "soldQuantity": {
+            "type": "number",
+            "minimum": 0
+          },
+          "categories": {
+            "description": "Canonical categories, set from `items` when sent",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "items": {
+            "description": "What the offer holds; absent when the shop listed none",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferItemDto"
+            }
+          },
+          "images": {
+            "description": "Uploaded image URLs; empty without images",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "availableFrom": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "availableUntil": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "pickupTimeSlots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreatedOfferPickupSlotDto"
+            }
+          },
+          "isPickupToday": {
+            "type": "boolean"
+          },
+          "isPickupTomorrow": {
+            "type": "boolean"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Set when on sale"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "description",
+          "establishmentId",
+          "merchantId",
+          "type",
+          "status",
+          "isActive",
+          "pricing",
+          "totalQuantity",
+          "reservedQuantity",
+          "soldQuantity",
+          "categories",
+          "images",
+          "availableFrom",
+          "availableUntil",
+          "pickupTimeSlots",
+          "isPickupToday",
+          "isPickupTomorrow",
+          "createdAt",
+          "updatedAt"
+        ]
       },
       "OfferCardPricingDto": {
         "type": "object",
@@ -23309,7 +24711,7 @@
           },
           "status": {
             "type": "string",
-            "enum": ["draft", "active", "sold_out", "expired", "cancelled", "suspended"]
+            "enum": ["draft", "active", "sold_out", "expired", "cancelled", "suspended", "paused"]
           },
           "isFavorite": {
             "type": "boolean",
@@ -23343,6 +24745,10 @@
             "type": "string",
             "example": "1.5 kg",
             "description": "Weight of one unit as the merchant stated it; absent when none. Sent by the lists that read the whole offer (GET /offers/my-offers), so the edit form opens on it."
+          },
+          "listingId": {
+            "type": "string",
+            "description": "The Surprise Bag listing that put this offer on sale (a daily bag); absent for an offer the merchant made by hand."
           }
         },
         "required": [
@@ -23412,7 +24818,7 @@
           },
           "status": {
             "type": "string",
-            "enum": ["draft", "active", "sold_out", "expired", "cancelled", "suspended"]
+            "enum": ["draft", "active", "sold_out", "expired", "cancelled", "suspended", "paused"]
           },
           "comebackCount": {
             "type": "number",
@@ -23549,11 +24955,646 @@
       },
       "UpdateOfferDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 100,
+            "description": "Trimmed."
+          },
+          "description": {
+            "type": "string",
+            "minLength": 20,
+            "maxLength": 1000,
+            "description": "Trimmed."
+          },
+          "type": {
+            "type": "string",
+            "enum": ["surprise_bag", "specific_items", "meal_deal", "parcels_bag"]
+          },
+          "pricing": {
+            "$ref": "#/components/schemas/OfferPriceDto"
+          },
+          "totalQuantity": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1000,
+            "description": "Whole units."
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "binary"
+            },
+            "description": "Food offer images (up to 5 images, JPEG/PNG/WebP, max 5MB each)",
+            "maxItems": 5,
+            "example": ["image1.jpg", "image2.jpg"]
+          },
+          "categories": {
+            "type": "array",
+            "description": "The canonical categories customers filter by. Set from `items` (sent, or stored on an update) when they name any category; otherwise the ones sent.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "pizza",
+                "bakery",
+                "pasta",
+                "dessert",
+                "breakfast",
+                "lunch",
+                "dinner",
+                "sandwich",
+                "salad",
+                "soup",
+                "sushi",
+                "burger"
+              ]
+            }
+          },
+          "items": {
+            "minItems": 1,
+            "maxItems": 20,
+            "description": "What the offer holds, each item once (a category once; an `other` name once, trimmed, in any case). Its `categories` are set from these when they name any category; otherwise the `categories` sent are kept.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferItemDto"
+            }
+          },
+          "nutritionalInfo": {
+            "$ref": "#/components/schemas/OfferNutritionDto"
+          },
+          "availableFrom": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "availableUntil": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "pickupTimeSlots": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferPickupTimeSlotDto"
+            }
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "estimatedWeight": {
+            "type": "string",
+            "example": "1.5 kg",
+            "description": "Weight of one unit (one bag), \"<kg> kg\" with up to 3 decimals, 0.1 to 50 kg; an empty string clears it. Counted as stated in the sustainability figures."
+          },
+          "isRecurring": {
+            "type": "boolean"
+          },
+          "recurringDays": {
+            "$ref": "#/components/schemas/OfferRecurringDaysDto"
+          },
+          "specialInstructions": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "cancellationDeadline": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "timezone": {
+            "type": "string",
+            "description": "IANA timezone (e.g., \"Africa/Tunis\", \"Europe/Paris\"). If not provided, defaults to Africa/Tunis.",
+            "example": "Africa/Tunis",
+            "default": "Africa/Tunis"
+          },
+          "isPickupToday": {
+            "type": "boolean",
+            "description": "Show offer in \"Pickup Today\" section on mobile app",
+            "example": false,
+            "default": false
+          },
+          "isPickupTomorrow": {
+            "type": "boolean",
+            "description": "Show offer in \"Pickup Tomorrow\" section on mobile app",
+            "example": false,
+            "default": false
+          },
+          "publish": {
+            "type": "boolean",
+            "description": "Put the offer on sale at once, through the same approval, plan and shop checks as publishing a draft; nothing is saved when one refuses. Absent or false saves a draft.",
+            "example": false
+          },
+          "status": {
+            "type": "string",
+            "enum": ["draft", "active", "sold_out", "expired", "cancelled", "suspended", "paused"]
+          }
+        }
       },
       "UpdateMonthlyGoalDto": {
         "type": "object",
         "properties": {}
+      },
+      "ShopOrdersPauseDto": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "by": {
+            "type": "string",
+            "description": "Who paused it (user id)"
+          }
+        },
+        "required": ["at", "by"]
+      },
+      "ShopPauseStateDto": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string"
+          },
+          "paused": {
+            "type": "boolean",
+            "description": "true after a pause, false after a resume"
+          },
+          "ordersPause": {
+            "description": "Present while paused",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ShopOrdersPauseDto"
+              }
+            ]
+          },
+          "offersChanged": {
+            "type": "number",
+            "description": "Offers this change took off sale (pause) or put back on sale (resume)"
+          }
+        },
+        "required": ["_id", "paused", "offersChanged"]
+      },
+      "BagListingPricingDto": {
+        "type": "object",
+        "properties": {
+          "originalPrice": {
+            "type": "number",
+            "example": 20,
+            "description": "The bag contents at normal prices"
+          },
+          "discountedPrice": {
+            "type": "number",
+            "example": 8,
+            "description": "40 to 90 % below the original price"
+          },
+          "discountPercentage": {
+            "type": "number",
+            "example": 60
+          },
+          "currency": {
+            "type": "string",
+            "enum": ["TND", "EUR", "USD"]
+          }
+        },
+        "required": ["originalPrice", "discountedPrice", "discountPercentage", "currency"]
+      },
+      "BagValuePromiseDto": {
+        "type": "object",
+        "properties": {
+          "originalPrice": {
+            "type": "number",
+            "description": "The original price the promise was given for"
+          },
+          "acceptedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": ["originalPrice", "acceptedAt"]
+      },
+      "BagPickupWindowDto": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "string",
+            "example": "19:00",
+            "description": "HH:mm, Tunisia time"
+          },
+          "end": {
+            "type": "string",
+            "example": "21:00",
+            "description": "HH:mm, Tunisia time, the same day; 00:00 is midnight"
+          }
+        },
+        "required": ["start", "end"]
+      },
+      "BagDayDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "quantity": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1000,
+            "description": "Bags that day"
+          }
+        },
+        "required": ["enabled", "quantity"]
+      },
+      "BagWeekDto": {
+        "type": "object",
+        "properties": {
+          "monday": {
+            "$ref": "#/components/schemas/BagDayDto"
+          },
+          "tuesday": {
+            "$ref": "#/components/schemas/BagDayDto"
+          },
+          "wednesday": {
+            "$ref": "#/components/schemas/BagDayDto"
+          },
+          "thursday": {
+            "$ref": "#/components/schemas/BagDayDto"
+          },
+          "friday": {
+            "$ref": "#/components/schemas/BagDayDto"
+          },
+          "saturday": {
+            "$ref": "#/components/schemas/BagDayDto"
+          },
+          "sunday": {
+            "$ref": "#/components/schemas/BagDayDto"
+          }
+        },
+        "required": ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+      },
+      "BagListingDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "establishmentId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "pizza",
+                "bakery",
+                "pasta",
+                "dessert",
+                "breakfast",
+                "lunch",
+                "dinner",
+                "sandwich",
+                "salad",
+                "soup",
+                "sushi",
+                "burger"
+              ]
+            }
+          },
+          "pricing": {
+            "$ref": "#/components/schemas/BagListingPricingDto"
+          },
+          "valuePromise": {
+            "$ref": "#/components/schemas/BagValuePromiseDto"
+          },
+          "image": {
+            "type": "string"
+          },
+          "pickupWindow": {
+            "$ref": "#/components/schemas/BagPickupWindowDto"
+          },
+          "saleTime": {
+            "type": "string"
+          },
+          "weekly": {
+            "$ref": "#/components/schemas/BagWeekDto"
+          },
+          "autoPublish": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["setup_needed", "active", "inactive"]
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "missing": {
+            "type": "array",
+            "description": "What setup still needs before the bag can be active; empty when complete",
+            "items": {
+              "type": "string",
+              "enum": [
+                "name",
+                "description",
+                "pricing",
+                "valuePromise",
+                "pickupWindow",
+                "saleTime",
+                "weekly"
+              ]
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "establishmentId",
+          "categories",
+          "autoPublish",
+          "status",
+          "isDefault",
+          "missing",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "BagPriceDto": {
+        "type": "object",
+        "properties": {
+          "originalPrice": {
+            "type": "number",
+            "example": 20,
+            "description": "The bag contents at normal prices"
+          },
+          "discountedPrice": {
+            "type": "number",
+            "example": 8,
+            "description": "40 to 90 % below the original price"
+          }
+        },
+        "required": ["originalPrice", "discountedPrice"]
+      },
+      "CreateBagListingDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 100,
+            "example": "Panier du soir"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 20,
+            "maxLength": 1000
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "pizza",
+                "bakery",
+                "pasta",
+                "dessert",
+                "breakfast",
+                "lunch",
+                "dinner",
+                "sandwich",
+                "salad",
+                "soup",
+                "sushi",
+                "burger"
+              ]
+            }
+          },
+          "pricing": {
+            "$ref": "#/components/schemas/BagPriceDto"
+          },
+          "acceptValuePromise": {
+            "type": "boolean",
+            "description": "The merchant promises every bag holds food worth at least the original price. Required with any new original price."
+          },
+          "pickupWindow": {
+            "$ref": "#/components/schemas/BagPickupWindowDto"
+          },
+          "saleTime": {
+            "type": "string",
+            "example": "18:30",
+            "description": "HH:mm, before the pickup ends"
+          },
+          "weekly": {
+            "$ref": "#/components/schemas/BagWeekDto"
+          },
+          "autoPublish": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": ["name", "description", "pricing", "pickupWindow", "saleTime", "weekly"]
+      },
+      "UpdateBagListingDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 100,
+            "example": "Panier du soir"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 20,
+            "maxLength": 1000
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "pizza",
+                "bakery",
+                "pasta",
+                "dessert",
+                "breakfast",
+                "lunch",
+                "dinner",
+                "sandwich",
+                "salad",
+                "soup",
+                "sushi",
+                "burger"
+              ]
+            }
+          },
+          "pricing": {
+            "$ref": "#/components/schemas/BagPriceDto"
+          },
+          "acceptValuePromise": {
+            "type": "boolean",
+            "description": "The merchant promises every bag holds food worth at least the original price. Required with any new original price."
+          },
+          "pickupWindow": {
+            "$ref": "#/components/schemas/BagPickupWindowDto"
+          },
+          "saleTime": {
+            "type": "string",
+            "example": "18:30",
+            "description": "HH:mm, before the pickup ends"
+          },
+          "weekly": {
+            "$ref": "#/components/schemas/BagWeekDto"
+          },
+          "autoPublish": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "DailyBagFailureDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "ESTABLISHMENT_PENDING_APPROVAL",
+              "ESTABLISHMENT_SUSPENDED",
+              "ESTABLISHMENT_REJECTED",
+              "ESTABLISHMENT_INACTIVE",
+              "TRIAL_EXPIRED",
+              "SHOP_PAUSED",
+              "SHOP_PUBLISHING_STOPPED",
+              "DAILY_BAG_WINDOW_OVER",
+              "DAILY_BAG_OWNER_INACTIVE",
+              "DAILY_BAG_PUBLISH_FAILED"
+            ],
+            "description": "Why the bags did not go on sale (`DAY_FAILURE_CODES`)",
+            "example": "SHOP_PAUSED"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": ["code", "at"]
+      },
+      "DailyBagOfferDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["draft", "active", "sold_out", "expired", "cancelled", "suspended", "paused"]
+          },
+          "totalQuantity": {
+            "type": "number"
+          },
+          "reservedQuantity": {
+            "type": "number"
+          },
+          "soldQuantity": {
+            "type": "number"
+          }
+        },
+        "required": ["id", "status", "totalQuantity", "reservedQuantity", "soldQuantity"]
+      },
+      "DailyBagDto": {
+        "type": "object",
+        "properties": {
+          "listingId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "image": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "example": "2026-12-02",
+            "description": "The Tunis day"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "planned",
+              "adjusted",
+              "not_scheduled",
+              "paused",
+              "failed",
+              "published",
+              "cancelled",
+              "ended",
+              "switched_off",
+              "setup_needed"
+            ],
+            "description": "Derived on each read: published or cancelled (the shop cancelled the day’s offer; publishing again reopens that same offer) wins, then ended (pickup over), switched_off, setup_needed, paused, failed, adjusted (today’s quantity), planned or not_scheduled (the week)."
+          },
+          "actions": {
+            "type": "array",
+            "example": ["publish", "quantity", "pause"],
+            "description": "What the server accepts on this bag now, read at the time of this answer: publish (POST .../today/publish), quantity (PATCH .../today), pause and resume (PATCH .../today/pause, .../resume), and on the offer it went on sale as, pauseSale and resumeSale (PATCH /offers/{offer.id}/pause, /offers/{offer.id}/resume). Empty once the pickup has ended. The shop’s own state (approval, pause, a stop) is judged when it publishes or resumes (ordersState on GET /establishments/my-establishment), and a publication refused then reads failed.",
+            "items": {
+              "type": "string",
+              "enum": ["publish", "quantity", "pause", "resume", "pauseSale", "resumeSale"]
+            }
+          },
+          "quantity": {
+            "type": "number",
+            "description": "On sale, the offer’s total; before, today’s quantity if set, otherwise the week’s; absent while the bag has no week"
+          },
+          "autoPublish": {
+            "type": "boolean"
+          },
+          "saleTime": {
+            "type": "string",
+            "example": "18:30"
+          },
+          "pickupWindow": {
+            "$ref": "#/components/schemas/BagPickupWindowDto"
+          },
+          "failure": {
+            "$ref": "#/components/schemas/DailyBagFailureDto"
+          },
+          "offer": {
+            "description": "Once on sale; absent if that offer was deleted (the day is then not on sale, and may be published again)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DailyBagOfferDto"
+              }
+            ]
+          }
+        },
+        "required": ["listingId", "date", "state", "actions", "autoPublish"]
+      },
+      "DailyBagQuantityDto": {
+        "type": "object",
+        "properties": {
+          "quantity": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1000,
+            "example": 5
+          }
+        },
+        "required": ["quantity"]
       },
       "CreateOrderDto": {
         "type": "object",
@@ -25439,7 +27480,7 @@
           },
           "approvedKind": {
             "type": "string",
-            "enum": ["video", "photo"],
+            "enum": ["video", "photo", null],
             "nullable": true
           },
           "pointsAwarded": {
@@ -25455,7 +27496,8 @@
               "not_this_bag",
               "link_already_used",
               "not_a_post",
-              "order_cancelled"
+              "order_cancelled",
+              null
             ],
             "nullable": true
           },
@@ -25572,7 +27614,7 @@
           },
           "approvedKind": {
             "type": "string",
-            "enum": ["video", "photo"],
+            "enum": ["video", "photo", null],
             "nullable": true
           },
           "pointsAwarded": {
@@ -25588,7 +27630,8 @@
               "not_this_bag",
               "link_already_used",
               "not_a_post",
-              "order_cancelled"
+              "order_cancelled",
+              null
             ],
             "nullable": true
           },
@@ -27473,6 +29516,7 @@
               "establishment_updated",
               "establishment_trial_extended",
               "establishment_marked_as_paid",
+              "establishment_publishing_stop_lifted",
               "order_cancelled",
               "order_refunded",
               "order_updated",
@@ -27665,6 +29709,439 @@
         },
         "required": ["userIds", "status", "reason"]
       },
+      "AdminEstablishmentOverviewResponseDto": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number"
+          },
+          "pending": {
+            "type": "number"
+          },
+          "active": {
+            "type": "number"
+          },
+          "suspended": {
+            "type": "number"
+          },
+          "rejected": {
+            "type": "number"
+          },
+          "activeLastThirtyDays": {
+            "type": "number",
+            "description": "Active establishments updated in the last 30 days."
+          }
+        },
+        "required": ["total", "pending", "active", "suspended", "rejected", "activeLastThirtyDays"]
+      },
+      "EstablishmentType": {
+        "type": "string",
+        "enum": [
+          "restaurant",
+          "bakery",
+          "pastry_shop",
+          "cafe",
+          "fast_food",
+          "buffet_restaurant",
+          "sushi_restaurant",
+          "takeaway",
+          "grocery_store",
+          "supermarket",
+          "fruit_vegetables",
+          "butcher_shop",
+          "beverage_shop",
+          "pet_store",
+          "flower_plant",
+          "hotel",
+          "wholesaler",
+          "other"
+        ]
+      },
+      "EstablishmentStatus": {
+        "type": "string",
+        "enum": ["pending", "active", "suspended", "rejected", "inactive"]
+      },
+      "AdminEstablishmentCoordinatesDto": {
+        "type": "object",
+        "properties": {
+          "latitude": {
+            "type": "number",
+            "description": "0 when none is stored."
+          },
+          "longitude": {
+            "type": "number",
+            "description": "0 when none is stored."
+          }
+        },
+        "required": ["latitude", "longitude"]
+      },
+      "AdminEstablishmentAddressDto": {
+        "type": "object",
+        "properties": {
+          "street": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "postalCode": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "coordinates": {
+            "$ref": "#/components/schemas/AdminEstablishmentCoordinatesDto"
+          }
+        },
+        "required": ["street", "city", "postalCode", "country", "coordinates"]
+      },
+      "AdminEstablishmentResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "description": "The establishment's contact email."
+          },
+          "phone": {
+            "type": "string",
+            "description": "The establishment's phone number."
+          },
+          "type": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EstablishmentType"
+              }
+            ]
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EstablishmentStatus"
+              }
+            ]
+          },
+          "locationSource": {
+            "type": "string",
+            "enum": ["google_places", "manual"],
+            "description": "`manual`: entered by hand at sign-up, no Google place."
+          },
+          "address": {
+            "$ref": "#/components/schemas/AdminEstablishmentAddressDto"
+          },
+          "isVerified": {
+            "type": "boolean"
+          },
+          "verifiedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "averageRating": {
+            "type": "number",
+            "description": "0 with no review."
+          },
+          "totalReviews": {
+            "type": "number"
+          },
+          "ownerId": {
+            "type": "string"
+          },
+          "owner": {
+            "nullable": true,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "firstName": {
+                "type": "string"
+              },
+              "lastName": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string"
+              }
+            },
+            "required": ["id", "firstName", "lastName", "email"],
+            "description": "The owner's account, sent by the reads that look it up (search, pending approvals, detail). Null on an action's answer and when the account is gone.",
+            "type": "object"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "lastOrderAt": {
+            "format": "date-time",
+            "type": "string",
+            "description": "Sent by the search and the detail."
+          },
+          "lastOfferCreatedAt": {
+            "format": "date-time",
+            "type": "string",
+            "description": "Sent by the search and the detail."
+          },
+          "ownerLastLoginAt": {
+            "format": "date-time",
+            "type": "string",
+            "description": "Sent by the search and the detail."
+          },
+          "lastActivityAt": {
+            "format": "date-time",
+            "type": "string",
+            "description": "The latest of the three above. Sent by the search and the detail."
+          },
+          "subscriptionStatus": {
+            "type": "string",
+            "enum": ["trial", "paid", "suspended"]
+          },
+          "trialEndsAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "subscriptionCycle": {
+            "type": "string",
+            "enum": ["monthly", "yearly"]
+          },
+          "subscriptionTier": {
+            "type": "string",
+            "enum": ["standard", "pro"]
+          },
+          "subscriptionExpiresAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "email",
+          "phone",
+          "type",
+          "status",
+          "locationSource",
+          "address",
+          "isVerified",
+          "averageRating",
+          "totalReviews",
+          "ownerId",
+          "owner",
+          "createdAt",
+          "updatedAt",
+          "subscriptionStatus"
+        ]
+      },
+      "AdminEstablishmentListResponseDto": {
+        "type": "object",
+        "properties": {
+          "establishments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminEstablishmentResponseDto"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "totalPages": {
+            "type": "number"
+          }
+        },
+        "required": ["establishments", "total", "page", "limit", "totalPages"]
+      },
+      "AdminEstablishmentDetailResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "description": "The establishment's contact email."
+          },
+          "phone": {
+            "type": "string",
+            "description": "The establishment's phone number."
+          },
+          "type": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EstablishmentType"
+              }
+            ]
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EstablishmentStatus"
+              }
+            ]
+          },
+          "locationSource": {
+            "type": "string",
+            "enum": ["google_places", "manual"],
+            "description": "`manual`: entered by hand at sign-up, no Google place."
+          },
+          "address": {
+            "$ref": "#/components/schemas/AdminEstablishmentAddressDto"
+          },
+          "isVerified": {
+            "type": "boolean"
+          },
+          "verifiedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "averageRating": {
+            "type": "number",
+            "description": "0 with no review."
+          },
+          "totalReviews": {
+            "type": "number"
+          },
+          "ownerId": {
+            "type": "string"
+          },
+          "owner": {
+            "nullable": true,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "firstName": {
+                "type": "string"
+              },
+              "lastName": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string"
+              }
+            },
+            "required": ["id", "firstName", "lastName", "email"],
+            "description": "The owner's account, sent by the reads that look it up (search, pending approvals, detail). Null on an action's answer and when the account is gone.",
+            "type": "object"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "lastOrderAt": {
+            "format": "date-time",
+            "type": "string",
+            "description": "Sent by the search and the detail."
+          },
+          "lastOfferCreatedAt": {
+            "format": "date-time",
+            "type": "string",
+            "description": "Sent by the search and the detail."
+          },
+          "ownerLastLoginAt": {
+            "format": "date-time",
+            "type": "string",
+            "description": "Sent by the search and the detail."
+          },
+          "lastActivityAt": {
+            "format": "date-time",
+            "type": "string",
+            "description": "The latest of the three above. Sent by the search and the detail."
+          },
+          "subscriptionStatus": {
+            "type": "string",
+            "enum": ["trial", "paid", "suspended"]
+          },
+          "trialEndsAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "subscriptionCycle": {
+            "type": "string",
+            "enum": ["monthly", "yearly"]
+          },
+          "subscriptionTier": {
+            "type": "string",
+            "enum": ["standard", "pro"]
+          },
+          "subscriptionExpiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "publishingStop": {
+            "nullable": true,
+            "properties": {
+              "at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "cancelledOfferId": {
+                "type": "string"
+              },
+              "cancelledOfferTitle": {
+                "type": "string",
+                "nullable": true,
+                "description": "Null when the offer is gone."
+              },
+              "stoppedByEmail": {
+                "type": "string",
+                "nullable": true,
+                "description": "Null when the administrator's account is gone."
+              }
+            },
+            "required": ["at", "cancelledOfferId", "cancelledOfferTitle", "stoppedByEmail"],
+            "description": "Today's stop of the shop's publications: an administrator cancelled one of its offers today, so it puts nothing more on sale until tomorrow, unless an administrator lifts it (DELETE /admin/establishments/{establishmentId}/publishing-stop). Null when nothing stops it today (a stop from an earlier day has ended).",
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "email",
+          "phone",
+          "type",
+          "status",
+          "locationSource",
+          "address",
+          "isVerified",
+          "averageRating",
+          "totalReviews",
+          "ownerId",
+          "owner",
+          "createdAt",
+          "updatedAt",
+          "subscriptionStatus",
+          "publishingStop"
+        ]
+      },
       "ApproveEstablishmentDto": {
         "type": "object",
         "properties": {
@@ -27747,6 +30224,17 @@
           }
         }
       },
+      "PublishingStopLiftDto": {
+        "type": "object",
+        "properties": {
+          "lifted": {
+            "type": "boolean",
+            "description": "True when an administrator’s cancel had stopped the shop’s publications today and the shop may publish again now; false when nothing stopped it today (nothing is changed or recorded).",
+            "example": true
+          }
+        },
+        "required": ["lifted"]
+      },
       "EstablishmentSuspensionKind": {
         "type": "string",
         "enum": ["administrative", "subscription", "safety"],
@@ -27807,6 +30295,66 @@
           }
         },
         "required": ["status", "reason"]
+      },
+      "AdminEstablishmentStatsResponseDto": {
+        "type": "object",
+        "properties": {
+          "totalOrders": {
+            "type": "number"
+          },
+          "completedOrders": {
+            "type": "number"
+          },
+          "cancelledOrders": {
+            "type": "number"
+          },
+          "completionRate": {
+            "type": "number",
+            "description": "Completed orders out of all, in percent (0 to 100, two decimals)."
+          },
+          "totalRevenue": {
+            "type": "number",
+            "description": "TND."
+          },
+          "averageOrderValue": {
+            "type": "number",
+            "description": "TND."
+          },
+          "totalOffers": {
+            "type": "number"
+          },
+          "activeOffers": {
+            "type": "number"
+          },
+          "soldOutOffers": {
+            "type": "number"
+          },
+          "expiredOffers": {
+            "type": "number"
+          },
+          "periodStart": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "periodEnd": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "totalOrders",
+          "completedOrders",
+          "cancelledOrders",
+          "completionRate",
+          "totalRevenue",
+          "averageOrderValue",
+          "totalOffers",
+          "activeOffers",
+          "soldOutOffers",
+          "expiredOffers",
+          "periodStart",
+          "periodEnd"
+        ]
       },
       "BusinessHoursResponseDto": {
         "type": "object",
@@ -31238,6 +33786,866 @@
           }
         },
         "required": ["foodKg", "co2Kg", "waterLitres"]
+      },
+      "OfferPauseDto": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": ["offer", "shop"],
+            "description": "`offer`: that offer was paused; `shop`: the whole shop was paused"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "by": {
+            "type": "string",
+            "description": "Who paused it (user id)"
+          }
+        },
+        "required": ["scope", "at"]
+      },
+      "OfferPauseStateDto": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["draft", "active", "sold_out", "expired", "cancelled", "suspended", "paused"],
+            "description": "`paused` after a pause; `active` or `sold_out` (by the bags left) after a resume"
+          },
+          "isActive": {
+            "type": "boolean",
+            "description": "Shown to customers; a pause does not change it"
+          },
+          "pause": {
+            "$ref": "#/components/schemas/OfferPauseDto"
+          }
+        },
+        "required": ["_id", "status", "isActive"]
+      },
+      "OfferItemDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "pizza",
+              "bakery",
+              "pasta",
+              "dessert",
+              "breakfast",
+              "lunch",
+              "dinner",
+              "sandwich",
+              "salad",
+              "soup",
+              "sushi",
+              "burger",
+              "other"
+            ],
+            "example": "bakery"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 60,
+            "example": "Makroudh",
+            "description": "Required on an `other` item, refused on any other"
+          }
+        },
+        "required": ["id"]
+      },
+      "ShopOrdersStateDto": {
+        "type": "object",
+        "properties": {
+          "block": {
+            "type": "string",
+            "enum": [
+              "ESTABLISHMENT_PENDING_APPROVAL",
+              "ESTABLISHMENT_SUSPENDED",
+              "ESTABLISHMENT_REJECTED",
+              "ESTABLISHMENT_INACTIVE",
+              "TRIAL_EXPIRED",
+              null
+            ],
+            "nullable": true,
+            "example": null,
+            "description": "Why the platform keeps the shop from trading (not approved, suspended, trial or paid period ended): the code the resume route refuses with. Null when it may trade."
+          },
+          "paused": {
+            "type": "boolean",
+            "description": "The shop paused its own orders."
+          },
+          "pausedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "example": null,
+            "description": "When the shop paused its orders; null when it is not paused."
+          },
+          "publishingStopped": {
+            "type": "boolean",
+            "description": "An administrator stopped the shop's publications for today (Tunis day): nothing goes on sale until tomorrow or until an administrator lifts it."
+          },
+          "canPause": {
+            "type": "boolean",
+            "description": "PATCH /establishments/{id}/orders/pause would pause the shop now."
+          },
+          "canResume": {
+            "type": "boolean",
+            "description": "Whether this paused shop may reopen now: PATCH /establishments/{id}/orders/resume would take orders again. False for a shop that is not paused (nothing to reopen) and for a paused shop the platform keeps from trading (`block`). It is about the shop’s own pause only and says nothing about resuming an offer’s sale (`resumeSale` on a day’s bags, PATCH /offers/{id}/resume)."
+          }
+        },
+        "required": ["block", "paused", "pausedAt", "publishingStopped", "canPause", "canResume"]
+      },
+      "MyEstablishmentDto": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string",
+            "example": "665f1c2b9d3e4a0012345678"
+          },
+          "name": {
+            "type": "string",
+            "example": "Boulangerie du Lac"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["pending", "active", "suspended", "rejected", "inactive"]
+          },
+          "ordersState": {
+            "$ref": "#/components/schemas/ShopOrdersStateDto"
+          },
+          "description": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "restaurant",
+              "bakery",
+              "pastry_shop",
+              "cafe",
+              "fast_food",
+              "buffet_restaurant",
+              "sushi_restaurant",
+              "takeaway",
+              "grocery_store",
+              "supermarket",
+              "fruit_vegetables",
+              "butcher_shop",
+              "beverage_shop",
+              "pet_store",
+              "flower_plant",
+              "hotel",
+              "wholesaler",
+              "other"
+            ]
+          },
+          "address": {
+            "$ref": "#/components/schemas/MyEstablishmentAddressDto"
+          },
+          "phoneNumber": {
+            "type": "string",
+            "example": "+21671000000"
+          },
+          "email": {
+            "type": "string"
+          },
+          "website": {
+            "type": "string"
+          },
+          "images": {
+            "description": "Storage paths of the shop’s photos.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cuisineTypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "businessHours": {
+            "$ref": "#/components/schemas/MyEstablishmentBusinessHoursDto"
+          },
+          "acceptsReservations": {
+            "type": "boolean"
+          },
+          "isVerified": {
+            "type": "boolean",
+            "description": "An administrator verified the shop."
+          },
+          "averageRating": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 5
+          },
+          "totalReviews": {
+            "type": "number",
+            "minimum": 0
+          },
+          "completedOrders": {
+            "type": "number",
+            "minimum": 0
+          },
+          "rejectionReason": {
+            "type": "string",
+            "description": "Why an administrator refused the shop."
+          },
+          "legalDocuments": {
+            "$ref": "#/components/schemas/MyEstablishmentLegalDocumentsDto"
+          },
+          "subscriptionStatus": {
+            "type": "string",
+            "enum": ["trial", "paid", "suspended"]
+          },
+          "trialEndsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "subscriptionTier": {
+            "type": "string",
+            "enum": ["standard", "pro"]
+          },
+          "subscriptionExpiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "publicSlug": {
+            "type": "string",
+            "example": "boulangerie-el-menzah-ariana",
+            "description": "The address of the shop's public page, `/m/{publicSlug}` (served by GET /public/merchants/{slug}). Sent only while that page shows: an ACTIVE shop (a lapsed subscription included) or one suspended for its subscription. Left out for a shop that is pending, rejected, closed, deleted or suspended for cause, and for one not yet given an address (it gets one when first approved)."
+          }
+        },
+        "required": [
+          "_id",
+          "name",
+          "status",
+          "ordersState",
+          "images",
+          "cuisineTypes",
+          "acceptsReservations",
+          "isVerified",
+          "averageRating",
+          "totalReviews",
+          "completedOrders",
+          "subscriptionStatus"
+        ]
+      },
+      "MyEstablishmentAddressDto": {
+        "type": "object",
+        "properties": {
+          "street": {
+            "type": "string",
+            "example": "1 Rue de Marseille"
+          },
+          "city": {
+            "type": "string",
+            "example": "Tunis"
+          },
+          "postalCode": {
+            "type": "string",
+            "example": "1000"
+          }
+        }
+      },
+      "MyEstablishmentDayHoursDto": {
+        "type": "object",
+        "properties": {
+          "open": {
+            "type": "string",
+            "example": "08:00"
+          },
+          "close": {
+            "type": "string",
+            "example": "19:00"
+          },
+          "closed": {
+            "type": "boolean"
+          }
+        },
+        "required": ["closed"]
+      },
+      "MyEstablishmentBusinessHoursDto": {
+        "type": "object",
+        "properties": {
+          "monday": {
+            "$ref": "#/components/schemas/MyEstablishmentDayHoursDto"
+          },
+          "tuesday": {
+            "$ref": "#/components/schemas/MyEstablishmentDayHoursDto"
+          },
+          "wednesday": {
+            "$ref": "#/components/schemas/MyEstablishmentDayHoursDto"
+          },
+          "thursday": {
+            "$ref": "#/components/schemas/MyEstablishmentDayHoursDto"
+          },
+          "friday": {
+            "$ref": "#/components/schemas/MyEstablishmentDayHoursDto"
+          },
+          "saturday": {
+            "$ref": "#/components/schemas/MyEstablishmentDayHoursDto"
+          },
+          "sunday": {
+            "$ref": "#/components/schemas/MyEstablishmentDayHoursDto"
+          }
+        }
+      },
+      "MyEstablishmentDocumentDto": {
+        "type": "object",
+        "properties": {
+          "uploadedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "verified": {
+            "type": "boolean",
+            "description": "An administrator verified it."
+          }
+        }
+      },
+      "MyEstablishmentLegalDocumentsDto": {
+        "type": "object",
+        "properties": {
+          "businessLicenseUrl": {
+            "type": "string"
+          },
+          "businessLicenseMetadata": {
+            "$ref": "#/components/schemas/MyEstablishmentDocumentDto"
+          },
+          "foodSafetyLicenseUrl": {
+            "type": "string"
+          },
+          "foodSafetyLicenseMetadata": {
+            "$ref": "#/components/schemas/MyEstablishmentDocumentDto"
+          },
+          "insuranceDocumentUrl": {
+            "type": "string"
+          },
+          "insuranceDocumentMetadata": {
+            "$ref": "#/components/schemas/MyEstablishmentDocumentDto"
+          },
+          "taxCertificateUrl": {
+            "type": "string"
+          },
+          "taxCertificateMetadata": {
+            "$ref": "#/components/schemas/MyEstablishmentDocumentDto"
+          },
+          "ownerIdDocumentUrl": {
+            "type": "string"
+          },
+          "ownerIdDocumentMetadata": {
+            "$ref": "#/components/schemas/MyEstablishmentDocumentDto"
+          }
+        }
+      },
+      "EstablishmentAddressDto": {
+        "type": "object",
+        "properties": {
+          "street": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 200
+          },
+          "city": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 50
+          },
+          "postalCode": {
+            "type": "string",
+            "pattern": "^[0-9]{4,5}$",
+            "example": "1000"
+          },
+          "country": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 50
+          },
+          "coordinates": {
+            "type": "object",
+            "description": "A GeoJSON point: `type` \"Point\", `coordinates` [longitude, latitude].",
+            "properties": {
+              "type": {
+                "type": "string",
+                "example": "Point"
+              },
+              "coordinates": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 2,
+                "maxItems": 2
+              }
+            }
+          }
+        },
+        "required": ["street", "city", "postalCode", "country", "coordinates"]
+      },
+      "EstablishmentBusinessHoursDto": {
+        "type": "object",
+        "properties": {
+          "monday": {
+            "type": "object",
+            "properties": {
+              "open": {
+                "type": "string",
+                "example": "08:00"
+              },
+              "close": {
+                "type": "string",
+                "example": "19:00"
+              },
+              "closed": {
+                "type": "boolean"
+              }
+            }
+          },
+          "tuesday": {
+            "type": "object",
+            "properties": {
+              "open": {
+                "type": "string",
+                "example": "08:00"
+              },
+              "close": {
+                "type": "string",
+                "example": "19:00"
+              },
+              "closed": {
+                "type": "boolean"
+              }
+            }
+          },
+          "wednesday": {
+            "type": "object",
+            "properties": {
+              "open": {
+                "type": "string",
+                "example": "08:00"
+              },
+              "close": {
+                "type": "string",
+                "example": "19:00"
+              },
+              "closed": {
+                "type": "boolean"
+              }
+            }
+          },
+          "thursday": {
+            "type": "object",
+            "properties": {
+              "open": {
+                "type": "string",
+                "example": "08:00"
+              },
+              "close": {
+                "type": "string",
+                "example": "19:00"
+              },
+              "closed": {
+                "type": "boolean"
+              }
+            }
+          },
+          "friday": {
+            "type": "object",
+            "properties": {
+              "open": {
+                "type": "string",
+                "example": "08:00"
+              },
+              "close": {
+                "type": "string",
+                "example": "19:00"
+              },
+              "closed": {
+                "type": "boolean"
+              }
+            }
+          },
+          "saturday": {
+            "type": "object",
+            "properties": {
+              "open": {
+                "type": "string",
+                "example": "08:00"
+              },
+              "close": {
+                "type": "string",
+                "example": "19:00"
+              },
+              "closed": {
+                "type": "boolean"
+              }
+            }
+          },
+          "sunday": {
+            "type": "object",
+            "properties": {
+              "open": {
+                "type": "string",
+                "example": "08:00"
+              },
+              "close": {
+                "type": "string",
+                "example": "19:00"
+              },
+              "closed": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "required": ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+      },
+      "EstablishmentLegalDocumentsDto": {
+        "type": "object",
+        "properties": {
+          "siret": {
+            "type": "string"
+          },
+          "license": {
+            "type": "string"
+          },
+          "vatNumber": {
+            "type": "string"
+          },
+          "businessLicense": {
+            "type": "string"
+          },
+          "foodSafetyLicense": {
+            "type": "string"
+          }
+        }
+      },
+      "UpdateEstablishmentLegalDocumentsDto": {
+        "type": "object",
+        "properties": {
+          "siret": {
+            "type": "string",
+            "nullable": true
+          },
+          "license": {
+            "type": "string",
+            "nullable": true
+          },
+          "vatNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "businessLicense": {
+            "type": "string",
+            "nullable": true
+          },
+          "foodSafetyLicense": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "BagSuggestionItemDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["id"]
+      },
+      "BagSuggestionListingDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The offer title, as the bag name"
+          },
+          "description": {
+            "type": "string",
+            "description": "The offer description (a bag needs 20 to 1000 characters: the shop may edit it)"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "pizza",
+                "bakery",
+                "pasta",
+                "dessert",
+                "breakfast",
+                "lunch",
+                "dinner",
+                "sandwich",
+                "salad",
+                "soup",
+                "sushi",
+                "burger"
+              ]
+            }
+          },
+          "pricing": {
+            "$ref": "#/components/schemas/BagPriceDto"
+          },
+          "pickupWindow": {
+            "description": "The pickup window the offer's slots span",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BagPickupWindowDto"
+              }
+            ]
+          },
+          "quantity": {
+            "type": "number",
+            "description": "Bags a day: the latest offer’s total, for each day of the week"
+          }
+        },
+        "required": ["name", "description", "categories", "pricing", "pickupWindow", "quantity"]
+      },
+      "BagSuggestionDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{24}$",
+            "description": "Names the suggestion, for \"Not now\""
+          },
+          "days": {
+            "description": "The consecutive Tunis days it was on sale, oldest first; the last is today or yesterday",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          "offerId": {
+            "type": "string",
+            "description": "The latest of those offers, the one it is filled from"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BagSuggestionItemDto"
+            }
+          },
+          "listing": {
+            "$ref": "#/components/schemas/BagSuggestionListingDto"
+          }
+        },
+        "required": ["key", "days", "offerId", "items", "listing"]
+      },
+      "DismissBagSuggestionDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{24}$"
+          }
+        },
+        "required": ["key"]
+      },
+      "UpdateEstablishmentFormDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100
+          },
+          "description": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 500
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "restaurant",
+              "bakery",
+              "pastry_shop",
+              "cafe",
+              "fast_food",
+              "buffet_restaurant",
+              "sushi_restaurant",
+              "takeaway",
+              "grocery_store",
+              "supermarket",
+              "fruit_vegetables",
+              "butcher_shop",
+              "beverage_shop",
+              "pet_store",
+              "flower_plant",
+              "hotel",
+              "wholesaler",
+              "other"
+            ]
+          },
+          "address": {
+            "$ref": "#/components/schemas/EstablishmentAddressDto"
+          },
+          "phoneNumber": {
+            "type": "string",
+            "example": "+21671000000",
+            "description": "International format"
+          },
+          "cuisineTypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "businessHours": {
+            "$ref": "#/components/schemas/EstablishmentBusinessHoursDto"
+          },
+          "acceptsReservations": {
+            "type": "boolean"
+          },
+          "website": {
+            "type": "string",
+            "nullable": true,
+            "example": "https://boulangerie.tn",
+            "description": "The shop's website. null, or an empty or blank text, removes it; left out, it is kept."
+          },
+          "email": {
+            "type": "string",
+            "nullable": true,
+            "format": "email",
+            "description": "The shop's public contact email. null, or an empty or blank text, removes it; left out, it is kept."
+          },
+          "legalDocuments": {
+            "$ref": "#/components/schemas/UpdateEstablishmentLegalDocumentsDto"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["pending", "active", "suspended", "rejected", "inactive"],
+            "description": "Set by an administrator only: ignored from anyone else."
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "binary"
+            },
+            "maxItems": 8,
+            "description": "Photos added after the shop's own: JPEG, PNG or WebP, at most 5 MB each. A shop holds at most 8; more is refused (409 ESTABLISHMENT_PHOTOS_LIMIT_REACHED) and nothing is stored."
+          }
+        }
+      },
+      "OfferPriceDto": {
+        "type": "object",
+        "properties": {
+          "originalPrice": {
+            "type": "number",
+            "minimum": 0.01,
+            "example": 30,
+            "description": "Price before the discount, TND."
+          },
+          "discountedPrice": {
+            "type": "number",
+            "minimum": 0.01,
+            "example": 12,
+            "description": "Price paid, TND."
+          }
+        },
+        "required": ["originalPrice", "discountedPrice"]
+      },
+      "OfferNutritionDto": {
+        "type": "object",
+        "properties": {
+          "calories": {
+            "type": "number",
+            "minimum": 0
+          },
+          "protein": {
+            "type": "number",
+            "minimum": 0
+          },
+          "carbs": {
+            "type": "number",
+            "minimum": 0
+          },
+          "fat": {
+            "type": "number",
+            "minimum": 0
+          },
+          "allergens": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "dietaryInfo": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "OfferPickupTimeSlotDto": {
+        "type": "object",
+        "properties": {
+          "startTime": {
+            "type": "string",
+            "example": "18:00",
+            "description": "Trimmed."
+          },
+          "endTime": {
+            "type": "string",
+            "example": "20:00",
+            "description": "Trimmed."
+          },
+          "maxOrders": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "currentOrders": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": ["startTime", "endTime"]
+      },
+      "OfferRecurringDaysDto": {
+        "type": "object",
+        "properties": {
+          "monday": {
+            "type": "boolean"
+          },
+          "tuesday": {
+            "type": "boolean"
+          },
+          "wednesday": {
+            "type": "boolean"
+          },
+          "thursday": {
+            "type": "boolean"
+          },
+          "friday": {
+            "type": "boolean"
+          },
+          "saturday": {
+            "type": "boolean"
+          },
+          "sunday": {
+            "type": "boolean"
+          }
+        },
+        "required": ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
       }
     }
   }

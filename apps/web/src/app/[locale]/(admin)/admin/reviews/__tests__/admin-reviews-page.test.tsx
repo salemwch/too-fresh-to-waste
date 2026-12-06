@@ -30,6 +30,12 @@ let queue: QueueState;
 const refetch = jest.fn();
 const moderate = jest.fn();
 const queueCalls: Array<[string, number]> = [];
+/** The page's query string: the dashboard's flagged tile links to `?tab=flagged`. */
+let mockSearch = '';
+
+jest.mock('next/navigation', () => ({
+  useSearchParams: () => new URLSearchParams(mockSearch),
+}));
 
 jest.mock('@/hooks/use-admin', () => ({
   useModerationReviews: (tab: string, page: number) => {
@@ -48,6 +54,7 @@ let intlErrors: IntlError[] = [];
 beforeEach(() => {
   intlErrors = [];
   queueCalls.length = 0;
+  mockSearch = '';
   jest.clearAllMocks();
   queue = { data: undefined, isLoading: false, isError: false };
 });
@@ -143,6 +150,22 @@ describe('AdminReviewsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: t.tabs.flagged }));
 
     expect(queueCalls.at(-1)).toEqual(['flagged', 1]);
+  });
+
+  it.each([
+    ['tab=flagged', 'flagged'],
+    ['', 'pending'],
+    ['tab=pending', 'pending'],
+    ['tab=unknown', 'pending'],
+  ])('opens the queue the link names (?%s opens %s)', (search, tab) => {
+    mockSearch = search;
+    queue = { data: { rows: [], total: 0, totalPages: 1 }, isLoading: false, isError: false };
+
+    renderPage();
+
+    expect(queueCalls[0]).toEqual([tab, 1]);
+    const title = tab === 'flagged' ? t.empty.flaggedTitle : t.empty.pendingTitle;
+    expect(screen.getByText(title)).toBeInTheDocument();
   });
 
   it('lists each review with its sentence, author and shop', () => {

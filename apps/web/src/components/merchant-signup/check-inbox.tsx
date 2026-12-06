@@ -7,6 +7,8 @@ import { Button } from '@foodwaste/ui';
 
 import { Link } from '@/i18n/routing';
 import { authService } from '@/services/auth.service';
+import { FailureReference } from '@/components/failure-reference';
+import { useFailureCopy } from '@/lib/use-failure-copy';
 
 const RESEND_COOLDOWN_SECONDS = 60;
 
@@ -15,9 +17,14 @@ export function CheckInbox({ email }: { email: string }) {
   const t = useTranslations('merchantSignup');
   const [isResending, setIsResending] = useState(false);
   const [cooldown, setCooldown] = useState(0);
-  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
-    null,
-  );
+  const failureCopy = useFailureCopy();
+  // A failed resend keeps this page's own words (the address is not confirmed
+  // or denied either way) and shows only the server's reference.
+  const [feedback, setFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+    reference: string | null;
+  } | null>(null);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -33,14 +40,18 @@ export function CheckInbox({ email }: { email: string }) {
     setFeedback(null);
     try {
       await authService.resendVerification(email);
-      setFeedback({ type: 'success', text: t('resendSuccess') });
+      setFeedback({ type: 'success', text: t('resendSuccess'), reference: null });
       setCooldown(RESEND_COOLDOWN_SECONDS);
-    } catch {
-      setFeedback({ type: 'error', text: t('errorGeneric') });
+    } catch (error) {
+      setFeedback({
+        type: 'error',
+        text: t('errorGeneric'),
+        reference: failureCopy(error, '').reference,
+      });
     } finally {
       setIsResending(false);
     }
-  }, [cooldown, email, isResending, t]);
+  }, [cooldown, email, isResending, failureCopy, t]);
 
   return (
     <div className='flex flex-col items-center text-center space-y-xl'>
@@ -81,7 +92,10 @@ export function CheckInbox({ email }: { email: string }) {
           ) : (
             <CircleAlert className='h-4 w-4 shrink-0' />
           )}
-          <span>{feedback.text}</span>
+          <div>
+            <span>{feedback.text}</span>
+            <FailureReference reference={feedback.reference} />
+          </div>
         </div>
       )}
       <Link href='/login' className='text-sm font-medium text-primary hover:text-primary/80'>

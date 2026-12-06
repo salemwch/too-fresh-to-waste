@@ -24,13 +24,17 @@ import {
   AdminEstablishmentReactivationScheduledEvent,
   EstablishmentTrialExtendedEvent,
   EstablishmentMarkedAsPaidEvent,
+  STORE_PLAN_EVENTS,
 } from '../../common/events/admin-establishment.events';
 import {
+  IAdminEstablishmentDetail,
   IEstablishment,
   IEstablishmentOverview,
   IEstablishmentStats,
   IEstablishmentListResponse,
+  ITodayPublishingStop,
 } from '../../common/interfaces/establishment.interface';
+import { DefaultBagListingService } from '../../availability/default-bag-listing.service';
 import { EstablishmentMapper } from '../../common/mappers/establishment.mapper';
 import { CacheService } from '../../common/services/cache.service';
 import { StorePageRevalidationService } from '../../common/services/store-page-revalidation.service';
@@ -44,6 +48,7 @@ import {
   EstablishmentDocument,
   EstablishmentStatus,
   EstablishmentType,
+  type PublishingStop,
 } from '../../establishments/schemas/establishment.schema';
 import { ISendNotificationRequest } from '../../notifications/interfaces/notification.interfaces';
 import { NotificationService } from '../../notifications/services/notification.service';
@@ -67,7 +72,7 @@ import {
   noticeLocale,
 } from '../../notifications/i18n/notification-copy';
 import type { AppLocale } from '../../common/i18n/request-locale';
-import { websiteLink } from '../../common/utils/website-link';
+import { configuredWebsiteLink } from '../../common/utils/website-link';
 import { Offer, OfferDocument, OfferStatus } from '../../offers/schemas/offer.schema';
 import { FULFILLED_STATUSES } from '../../orders/constants/fulfilled-statuses.constant';
 import { Order, OrderDocument, OrderStatus } from '../../orders/schemas/order.schema';
@@ -78,7 +83,9 @@ import {
   EstablishmentStatsDto,
   ExtendTrialDto,
   MarkAsPaidDto,
+  type PublishingStopLiftDto,
 } from '../dto/establishment-management.dto';
+import { publishingDayOf } from '../../offers/utils/publish-gate.util';
 import {
   nextSubscriptionExpiry,
   toSubscriptionCycle,
@@ -106,6 +113,58 @@ interface EstablishmentAggregationResult {
 type EstablishmentAggregateLookupResult = NonNullable<
   Parameters<typeof EstablishmentMapper.toInterface>[0]
 >;
+
+/** The detail read: the establishment, its publishing stop, and who and what that stop names. */
+type EstablishmentDetailLookupResult = EstablishmentAggregateLookupResult & {
+  publishingStop?: PublishingStop;
+  publishingStopBy?: Array<{ email?: string }>;
+  publishingStopOffer?: Array<{ title?: string }>;
+};
+
+/**
+ * Who stopped the shop and the offer whose cancel stopped it, looked up only
+ * when a stop is stored (an absent `publishingStop` matches no `_id`).
+ */
+const PUBLISHING_STOP_LOOKUP_STAGES: PipelineStage[] = [
+  {
+    $lookup: {
+      from: 'users',
+      localField: 'publishingStop.by',
+      foreignField: '_id',
+      pipeline: [{ $project: { _id: 0, email: 1 } }],
+      as: 'publishingStopBy',
+    },
+  },
+  {
+    $lookup: {
+      from: 'offers',
+      localField: 'publishingStop.offerId',
+      foreignField: '_id',
+      pipeline: [{ $project: { _id: 0, title: 1 } }],
+      as: 'publishingStopOffer',
+    },
+  },
+];
+
+/**
+ * Today's stop of the shop's publications, or null: none stored, or one from
+ * an earlier day, which ended by itself (`assertPublishingNotStopped`).
+ */
+function todayPublishingStopOf(
+  read: EstablishmentDetailLookupResult,
+  now: Date,
+): ITodayPublishingStop | null {
+  const stop = read.publishingStop;
+  if (stop?.date !== publishingDayOf(now)) {
+    return null;
+  }
+  return {
+    at: stop.at,
+    cancelledOfferId: stop.offerId.toString(),
+    cancelledOfferTitle: read.publishingStopOffer?.[0]?.title ?? null,
+    stoppedByEmail: read.publishingStopBy?.[0]?.email ?? null,
+  };
+}
 
 interface TopRatedEstablishment {
   _id: string;
@@ -147,7 +206,8 @@ interface OfferStatsAggregation {
   _id: null;
   totalOffers: number;
   activeOffers: number;
-  avgRating: number;
+  soldOutOffers: number;
+  expiredOffers: number;
 }
 
 interface MonthlyRevenueAggregation {
@@ -389,6 +449,7 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
     private readonly cacheService: CacheService,
     private readonly storeStop: StoreStopService,
     private readonly storePages: StorePageRevalidationService,
+    private readonly defaultBag: DefaultBagListingService,
     @Optional() private readonly notificationService?: NotificationService,
   ) {}
 
@@ -432,7 +493,7 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
     try {
       const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
 
-      const [totalEstablishments, establishmentStats, recentSubmissions] = await Promise.all([
+      const [totalEstablishments, establishmentStats] = await Promise.all([
         this.establishmentModel.countDocuments(),
 
         this.establishmentModel.aggregate<EstablishmentAggregationResult>([
@@ -452,15 +513,6 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
             },
           },
         ]),
-
-        this.establishmentModel.aggregate([
-          { $match: { createdAt: { $gte: thirtyDaysAgo } } },
-          { $sort: { createdAt: -1 as const } },
-          { $limit: 10 },
-          ...this.getOwnerLookupStages(),
-        ]),
-
-        this.getTopRatedEstablishments(),
       ]);
 
       if (!isEstablishmentAggregationResult(establishmentStats)) {
@@ -478,8 +530,6 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
         active: establishmentsByStatus[EstablishmentStatus.ACTIVE] ?? 0,
         suspended: establishmentsByStatus[EstablishmentStatus.SUSPENDED] ?? 0,
         rejected: establishmentsByStatus[EstablishmentStatus.REJECTED] ?? 0,
-        recentApprovals: recentSubmissions?.length ?? 0,
-        avgApprovalTime: 24, // Calculate actual average approval time later
         activeLastThirtyDays: stats.activeLastThirtyDays[0]?.count ?? 0,
       };
 
@@ -597,10 +647,10 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
     }
   }
 
-  async getEstablishmentById(establishmentId: string): Promise<IEstablishment> {
+  async getEstablishmentById(establishmentId: string): Promise<IAdminEstablishmentDetail> {
     try {
       const [establishment] =
-        await this.establishmentModel.aggregate<EstablishmentAggregateLookupResult>([
+        await this.establishmentModel.aggregate<EstablishmentDetailLookupResult>([
           { $match: { _id: new Types.ObjectId(establishmentId) } },
           ...this.getOwnerLookupStages([
             'firstName',
@@ -610,6 +660,7 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
             'lastLoginAt',
           ]),
           ...this.getActivityLookupStages(),
+          ...PUBLISHING_STOP_LOOKUP_STAGES,
           { $limit: 1 },
         ]);
 
@@ -617,7 +668,10 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
         throw new NotFoundException(appError('ESTABLISHMENT_NOT_FOUND'));
       }
 
-      return EstablishmentMapper.toInterface(establishment);
+      return {
+        ...EstablishmentMapper.toInterface(establishment),
+        publishingStop: todayPublishingStopOf(establishment, new Date()),
+      };
     } catch (error) {
       this.logger.error(`Failed to get establishment ${establishmentId}:`, error);
       throw error;
@@ -673,6 +727,9 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
       const updatedEstablishment = await establishment.save();
       if (approveDto.approved && establishment.verifiedAt) {
         await this.claimPublicIdentitySafely(establishment._id, establishment.verifiedAt);
+      }
+      if (establishment.status === EstablishmentStatus.ACTIVE) {
+        await this.defaultBag.ensureDefaultBagListingSafely(establishment._id);
       }
       await this.forgetCachedEstablishment(establishmentId);
 
@@ -792,6 +849,7 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
       const updatedEstablishment = await establishment.save();
       if (updateDto.status === EstablishmentStatus.ACTIVE) {
         await this.claimPublicIdentitySafely(establishment._id, new Date());
+        await this.defaultBag.ensureDefaultBagListingSafely(establishment._id);
       }
       await this.forgetCachedEstablishment(establishmentId);
 
@@ -1007,7 +1065,6 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
         totalOrders: orderStats.totalOrders,
         totalRevenue: orderStats.totalRevenue,
         totalOffers: offerStats.totalOffers,
-        averageRating: offerStats.avgRating,
         completedOrders: orderStats.completedOrders,
         cancelledOrders: orderStats.cancelledOrders,
         completionRate: Math.round(completionRate * 100) / 100, // Round to 2 decimal places
@@ -1017,6 +1074,8 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
         periodStart,
         periodEnd,
         activeOffers: offerStats.activeOffers,
+        soldOutOffers: offerStats.soldOutOffers,
+        expiredOffers: offerStats.expiredOffers,
         averageOrderValue: orderStats.averageOrderValue,
       };
 
@@ -1024,37 +1083,6 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
     } catch (error) {
       this.logger.error(`Failed to get stats for establishment ${establishmentId}:`, error);
       throw error;
-    }
-  }
-
-  /**
-   * Get top-rated establishments using professional aggregation
-   */
-  private async getTopRatedEstablishments(): Promise<TopRatedEstablishment[]> {
-    try {
-      const pipeline: EstablishmentPipeline = [
-        this.pipelineBuilder.buildMatchStage({
-          status: EstablishmentStatus.ACTIVE,
-          averageRating: { $gte: 4.0 },
-        }),
-        this.pipelineBuilder.buildSortStage({
-          averageRating: -1,
-          totalReviews: -1,
-        }),
-        this.pipelineBuilder.buildLimitStage(10),
-        this.pipelineBuilder.buildProjectStage({
-          name: 1,
-          type: 1,
-          averageRating: 1,
-          totalReviews: 1,
-          'address.city': 1,
-        }),
-      ];
-
-      return await this.establishmentModel.aggregate<TopRatedEstablishment>(pipeline);
-    } catch (error) {
-      this.logger.error('Failed to get top-rated establishments:', error);
-      return [];
     }
   }
 
@@ -1132,7 +1160,16 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
               $cond: [{ $eq: ['$status', OfferStatus.ACTIVE] }, 1, 0],
             },
           },
-          avgRating: { $avg: '$averageRating' },
+          soldOutOffers: {
+            $sum: {
+              $cond: [{ $eq: ['$status', OfferStatus.SOLD_OUT] }, 1, 0],
+            },
+          },
+          expiredOffers: {
+            $sum: {
+              $cond: [{ $eq: ['$status', OfferStatus.EXPIRED] }, 1, 0],
+            },
+          },
         }),
       ];
 
@@ -1143,7 +1180,8 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
           _id: null,
           totalOffers: 0,
           activeOffers: 0,
-          avgRating: 0,
+          soldOutOffers: 0,
+          expiredOffers: 0,
         }
       );
     } catch (error) {
@@ -1350,7 +1388,8 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
   // Helper Methods
 
   /**
-   * Builds $lookup + $unwind stages to join owner (user) data.
+   * Builds $lookup + $unwind stages to join owner (user) data into
+   * `ownerAccount`; `ownerId` stays the id.
    * Uses the pipeline form of $lookup for field-level projection,
    * reducing network I/O compared to populate().
    * @param fields - Owner fields to project (default: firstName, lastName, email)
@@ -1393,12 +1432,12 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
         $addFields: {
           lastOrderAt: { $arrayElemAt: ['$_lastOrder.createdAt', 0] },
           lastOfferCreatedAt: { $arrayElemAt: ['$_lastOffer.createdAt', 0] },
-          ownerLastLoginAt: '$ownerId.lastLoginAt',
+          ownerLastLoginAt: '$ownerAccount.lastLoginAt',
           lastActivityAt: {
             $max: [
               { $arrayElemAt: ['$_lastOrder.createdAt', 0] },
               { $arrayElemAt: ['$_lastOffer.createdAt', 0] },
-              '$ownerId.lastLoginAt',
+              '$ownerAccount.lastLoginAt',
             ],
           },
         },
@@ -1424,12 +1463,12 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
             { $match: { $expr: { $eq: ['$_id', '$$ownerObjId'] } } },
             { $project: projection },
           ],
-          as: 'ownerId',
+          as: 'ownerAccount',
         },
       },
       {
         $unwind: {
-          path: '$ownerId',
+          path: '$ownerAccount',
           preserveNullAndEmptyArrays: true,
         },
       },
@@ -1495,8 +1534,8 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
   private merchantDashboardAction(
     locale: AppLocale,
   ): { clickAction: string } | Record<string, never> {
-    const base = this.configService.get<string>('WEB_FRONTEND_URL')?.trim();
-    return base ? { clickAction: websiteLink(base, locale, '/merchant/dashboard') } : {};
+    const clickAction = configuredWebsiteLink(this.configService, locale, '/merchant/dashboard');
+    return clickAction ? { clickAction } : {};
   }
 
   private async sendApprovalNotification(
@@ -1876,6 +1915,7 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
       return false;
     }
     await this.forgetCachedEstablishment(candidate._id.toString());
+    await this.defaultBag.ensureDefaultBagListingSafely(establishment._id);
 
     const schedule = establishment.metadata?.scheduledReactivation;
     const adminId = schedule?.scheduledByAdminId;
@@ -2121,6 +2161,9 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
 
     const updatedEstablishment = await establishment.save();
     await this.forgetCachedEstablishment(establishmentId);
+    if (establishment.status === EstablishmentStatus.ACTIVE) {
+      await this.defaultBag.ensureDefaultBagListingSafely(establishment._id);
+    }
     if (settle) {
       // Still stopped: its stop is settled (the system audit lists what it cancels). Never throws.
       await this.storeStop.settleSafely(establishmentId);
@@ -2151,7 +2194,7 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
 
     try {
       await this.eventBus.emit(
-        'establishment.trial.extended',
+        STORE_PLAN_EVENTS.trialExtended,
         new EstablishmentTrialExtendedEvent(
           establishment._id.toString(),
           adminId,
@@ -2160,6 +2203,8 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
           establishment.ownerId.toString(),
           previousTrialEndsAt,
           trialEndsAt,
+          // The DTO's default is to notify; only an explicit false stays silent.
+          extendDto.sendNotification !== false,
         ),
       );
     } catch (error) {
@@ -2227,6 +2272,9 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
 
     const updatedEstablishment = await establishment.save();
     await this.forgetCachedEstablishment(establishmentId);
+    if (establishment.status === EstablishmentStatus.ACTIVE) {
+      await this.defaultBag.ensureDefaultBagListingSafely(establishment._id);
+    }
     if (settle) {
       await this.storeStop.settleSafely(establishmentId);
     }
@@ -2278,5 +2326,59 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
     return EstablishmentMapper.toInterface(
       updatedEstablishment as unknown as Parameters<typeof EstablishmentMapper.toInterface>[0],
     );
+  }
+
+  /**
+   * Lifts today's stop of the shop's publications
+   * (`Establishment.publishingStop`, put by an administrator's cancel of one
+   * of its offers): the shop may publish again at once. Only today's stop: one
+   * from an earlier day already ended by itself. Recorded in the audit log;
+   * `lifted` false, nothing changed and nothing recorded, when nothing
+   * stopped the shop today.
+   *
+   * @throws NotFoundException ESTABLISHMENT_NOT_FOUND
+   */
+  async liftPublishingStop(
+    establishmentId: string,
+    adminId: string,
+    adminEmail: string,
+    ipAddress: string,
+    userAgent: string,
+  ): Promise<PublishingStopLiftDto> {
+    const id = new Types.ObjectId(establishmentId);
+    const before = await this.establishmentModel
+      .findOneAndUpdate(
+        { _id: id, 'publishingStop.date': publishingDayOf(new Date()) },
+        { $unset: { publishingStop: '' } },
+      )
+      .select('publishingStop')
+      .lean<Pick<Establishment, 'publishingStop'>>()
+      .exec();
+    if (before === null) {
+      const exists = await this.establishmentModel.exists({ _id: id }).exec();
+      if (exists === null) {
+        throw new NotFoundException(appError('ESTABLISHMENT_NOT_FOUND'));
+      }
+      return { lifted: false };
+    }
+
+    const stop = before.publishingStop;
+    await this.auditService.logEstablishmentAction({
+      adminId,
+      adminEmail,
+      action: AdminAction.ESTABLISHMENT_PUBLISHING_STOP_LIFTED,
+      establishmentId,
+      previousValue: {
+        date: stop?.date,
+        stoppedAt: stop?.at,
+        stoppedBy: stop?.by.toString(),
+        cancelledOfferId: stop?.offerId.toString(),
+      },
+      newValue: { publishingStop: null },
+      ipAddress,
+      userAgent,
+    });
+    this.logger.log(`Publishing stop of establishment ${establishmentId} lifted by ${adminEmail}`);
+    return { lifted: true };
   }
 }

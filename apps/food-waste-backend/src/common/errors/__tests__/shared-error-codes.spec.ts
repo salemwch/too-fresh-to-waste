@@ -9,12 +9,14 @@
  * Two layers: the `readonly ErrorCode[]` annotation fails `check:ts` when a
  * shared code is not a catalog key, and the assertions below fail the run.
  * Which codes a route actually throws is each list's own spec (for the
- * review create path, `reviews/__tests__/review-create-error-codes.spec.ts`).
+ * review create path, `reviews/__tests__/review-create-error-codes.spec.ts`;
+ * for the publish gate, `offers/__tests__/publish-gate-codes.spec.ts`).
  */
 
 import {
   ACCOUNT_DELETION_ERROR_CODES,
   BULK_OFFER_REFUSAL_CODES,
+  DAY_FAILURE_CODES,
   DELIVERY_CODE_ERROR_CODES,
   DRIVER_REPORT_ERROR_CODES,
   ESTABLISHMENT_LOCATION_ERROR_CODES,
@@ -26,8 +28,10 @@ import {
   ORDER_ISSUE_API_ERROR_CODES,
   ORDER_ISSUE_ERROR_CODES,
   ORDER_NOT_CANCELLABLE_CODES,
+  PUBLISH_GATE_ERROR_CODES,
   REVIEW_CREATE_ERROR_CODES,
   SESSION_SIGN_OUT_ERROR_CODES,
+  SHOP_TRADING_BLOCK_CODES,
 } from '@foodwaste/shared';
 
 import { AR } from '../catalog/ar';
@@ -50,6 +54,9 @@ const SHARED_LISTS: ReadonlyArray<[string, readonly ErrorCode[]]> = [
   ['ESTABLISHMENT_LOCATION_ERROR_CODES', ESTABLISHMENT_LOCATION_ERROR_CODES],
   ['SESSION_SIGN_OUT_ERROR_CODES', SESSION_SIGN_OUT_ERROR_CODES],
   ['ACCOUNT_DELETION_ERROR_CODES', ACCOUNT_DELETION_ERROR_CODES],
+  ['PUBLISH_GATE_ERROR_CODES', PUBLISH_GATE_ERROR_CODES],
+  ['SHOP_TRADING_BLOCK_CODES', SHOP_TRADING_BLOCK_CODES],
+  ['DAY_FAILURE_CODES', DAY_FAILURE_CODES],
 ];
 
 const SHARED_CODES = [...new Set(SHARED_LISTS.flatMap(([, codes]) => codes))];

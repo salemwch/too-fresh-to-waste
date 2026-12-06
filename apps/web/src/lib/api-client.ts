@@ -1,6 +1,7 @@
 import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import { classifySessionFailure, readApiError, type ApiError } from '@foodwaste/shared';
 import { API_BASE_URL } from './api-base-url';
+import { parseBlobErrorBody } from './blob-error-body';
 import { useAuthStore } from './auth';
 import { announceSession } from './session-channel';
 import { currentPageLocale } from './page-locale';
@@ -70,7 +71,7 @@ export async function performRefreshOnce(): Promise<string> {
 
   try {
     if (process.env.NODE_ENV === 'development') {
-      console.info('[API] performRefreshOnce — starting token refresh');
+      console.info('[API] performRefreshOnce - starting token refresh');
     }
 
     await doRefreshRequest();
@@ -99,19 +100,19 @@ export async function performRefreshOnce(): Promise<string> {
     // session check calls /auth/me) was bounced to sign-in (2026-10-15).
     if (failure === 'session-over') {
       if (process.env.NODE_ENV === 'development') {
-        console.error('[API] performRefreshOnce — refresh cannot succeed, ending session', {
+        console.error('[API] performRefreshOnce - refresh cannot succeed, ending session', {
           status,
         });
       }
       useAuthStore.getState().endSession('expired');
     } else if (failure === 'suspended') {
       if (process.env.NODE_ENV === 'development') {
-        console.error('[API] performRefreshOnce — account suspended', { status, errorBody });
+        console.error('[API] performRefreshOnce - account suspended', { status, errorBody });
       }
       useAuthStore.getState().endSession('suspended');
     } else {
       if (process.env.NODE_ENV === 'development') {
-        console.warn('[API] performRefreshOnce — network/server error, keeping session', {
+        console.warn('[API] performRefreshOnce - network/server error, keeping session', {
           status,
         });
       }
@@ -125,7 +126,7 @@ export async function performRefreshOnce(): Promise<string> {
 
 async function doRefreshRequest(retryCount = 1): Promise<void> {
   try {
-    // Empty body — the backend reads the refresh token from the HttpOnly cookie.
+    // Empty body - the backend reads the refresh token from the HttpOnly cookie.
     // Bare axios (not apiClient, to avoid its 401 interceptor), so the page
     // locale is set here: the backend stores it as the account email language,
     // and the browser default would overwrite the language the user chose.
@@ -140,12 +141,12 @@ async function doRefreshRequest(retryCount = 1): Promise<void> {
     announceSession({ type: 'refreshed' });
 
     if (process.env.NODE_ENV === 'development') {
-      console.info('[API] performRefreshOnce — token refresh succeeded');
+      console.info('[API] performRefreshOnce - token refresh succeeded');
     }
   } catch (err) {
     const status = (err as { response?: { status?: number } })?.response?.status;
 
-    // 429 — rate limited. Wait and retry once so a transient spike doesn't kill the session.
+    // 429 - rate limited. Wait and retry once so a transient spike doesn't kill the session.
     if (status === 429 && retryCount > 0) {
       const retryAfter =
         Number(
@@ -161,14 +162,20 @@ async function doRefreshRequest(retryCount = 1): Promise<void> {
   }
 }
 
-// No request interceptor needed — browser auto-sends HttpOnly cookies.
+// No request interceptor needed - browser auto-sends HttpOnly cookies.
 // The backend JWT strategy extracts the access_token cookie as fallback
 // after checking the Authorization header (mobile path).
 
-// Response interceptor — handle 401 with token refresh
+// Response interceptor - handle 401 with token refresh
 apiClient.interceptors.response.use(
   response => response,
   async (error: AxiosError<ApiError>) => {
+    // A download's refusal arrives as a Blob: read it back to the API's JSON
+    // first, so the page shows the server's reason and reference.
+    if (error.response) {
+      error.response.data = (await parseBlobErrorBody(error.response.data)) as ApiError;
+    }
+
     const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean };
 
     // Only attempt refresh on 401, not on login/refresh endpoints
@@ -182,13 +189,13 @@ apiClient.interceptors.response.use(
 
       if (process.env.NODE_ENV === 'development') {
         console.warn(
-          `[API] 401 on ${originalRequest.method?.toUpperCase()} ${originalRequest.url} — attempting token refresh`,
+          `[API] 401 on ${originalRequest.method?.toUpperCase()} ${originalRequest.url} - attempting token refresh`,
         );
       }
 
       try {
         await performRefreshOnce();
-        // Retry — browser auto-sends the fresh HttpOnly cookie
+        // Retry - browser auto-sends the fresh HttpOnly cookie
         return apiClient(originalRequest);
       } catch (refreshError) {
         return Promise.reject(refreshError);

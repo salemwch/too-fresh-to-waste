@@ -10,7 +10,7 @@ import {
   NotificationTrigger,
   NotificationType,
 } from '../../notifications/types/notification.types';
-import { OrderDocument } from '../../orders/schemas/order.schema';
+import { Order, OrderDocument } from '../../orders/schemas/order.schema';
 import { DriverProfile, DriverProfileDocument } from '../schemas/driver-profile.schema';
 
 /**
@@ -22,6 +22,15 @@ import { DriverProfile, DriverProfileDocument } from '../schemas/driver-profile.
  * Every method is fire-and-forget: a failed push must never roll back or block
  * the order transition that triggered it.
  */
+/** What the new-order push reads of the order (a lean read, see `NEW_DELIVERY_ORDER_FIELDS`). */
+export type NewDeliveryOrder = Pick<
+  Order,
+  'orderNumber' | 'establishmentAddress' | 'driverEarnings'
+> & { _id: Types.ObjectId };
+
+/** The fields `NewDeliveryOrder` holds, for `.select()`. */
+export const NEW_DELIVERY_ORDER_FIELDS = 'orderNumber establishmentAddress driverEarnings';
+
 @Injectable()
 export class DriverNotificationsService {
   private readonly logger = new Logger(DriverNotificationsService.name);
@@ -41,7 +50,7 @@ export class DriverNotificationsService {
    * 2dsphere index and are therefore skipped — they will still see the order
    * when they open the app and their list query runs.
    */
-  async notifyNearbyDriversOfNewOrder(order: OrderDocument): Promise<void> {
+  async notifyNearbyDriversOfNewOrder(order: NewDeliveryOrder): Promise<void> {
     const coords = order.establishmentAddress?.coordinates?.coordinates;
     if (!coords) {
       return;
@@ -70,7 +79,7 @@ export class DriverNotificationsService {
         return;
       }
 
-      const earnings = order.driverEarnings?.toFixed(3) ?? '—';
+      const earnings = order.driverEarnings?.toFixed(3) ?? '-';
       const city = order.establishmentAddress?.city ?? 'a nearby store';
 
       await this.notificationService.sendBulkNotification(
@@ -125,7 +134,7 @@ export class DriverNotificationsService {
       order,
       NotificationTrigger.ORDER_DELIVERED,
       'Order delivered',
-      'Your order has been delivered. Enjoy — and thanks for saving food!',
+      'Your order has been delivered. Enjoy, and thanks for saving food!',
     );
   }
 

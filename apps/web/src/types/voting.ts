@@ -92,30 +92,14 @@ export function isAutoNextSeason(cycle: Pick<VotingCycleRow, 'autoNextSeason'>):
 }
 
 /**
- * `autoNextSeason` is optional on both requests: left out, a new season is on
- * and an edit leaves the switch as it is. Declared here as well as taken from
- * the generated DTOs so the request stays optional whatever the generator
- * makes of the field's default (see `discountPercent` below).
+ * The season requests, as generated. `discountPercent` and `autoNextSeason`
+ * are optional on both: left out, the server applies its default (10, on) and
+ * an edit leaves them as they are. Types are generated with
+ * `--default-non-nullable=false`, so a field with a default stays optional.
  */
-interface AutoNextSeasonField {
-  autoNextSeason?: boolean;
-}
+export type CreateCyclePayload = ApiSchemas['CreateCycleDto'];
 
-type CreateCycleDto = ApiSchemas['CreateCycleDto'];
-
-/**
- * `discountPercent` is optional on the API (the spec leaves it out of
- * `required`) and the form omits it unless the admin changed it, so the server
- * defaults it to 10. openapi-typescript types a property that has a `default`
- * as required (its `defaultNonNullable` option), which is right for a response
- * and wrong for this request, hence the override.
- */
-export type CreateCyclePayload = Omit<CreateCycleDto, 'discountPercent' | 'autoNextSeason'> &
-  Partial<Pick<CreateCycleDto, 'discountPercent'>> &
-  AutoNextSeasonField;
-
-export type UpdateCyclePayload = Omit<ApiSchemas['UpdateCycleDto'], 'autoNextSeason'> &
-  AutoNextSeasonField;
+export type UpdateCyclePayload = ApiSchemas['UpdateCycleDto'];
 
 export interface CycleStatsData {
   results: Array<{

@@ -17,6 +17,7 @@
  * delivery fee.
  */
 
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { getConnectionToken, getModelToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import { Types } from 'mongoose';
@@ -112,6 +113,7 @@ describe('Settlement splits food, not total', () => {
         { provide: getModelToken(PlatformTransaction.name), useValue: createMockModel() },
         { provide: getModelToken(Establishment.name), useValue: establishmentModel },
         { provide: getModelToken(RefundRequest.name), useValue: createMockModel() },
+        { provide: EventEmitter2, useValue: { emit: jest.fn() } },
       ],
     }).compile();
 

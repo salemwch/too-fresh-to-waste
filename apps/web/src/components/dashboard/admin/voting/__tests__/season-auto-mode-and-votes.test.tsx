@@ -352,23 +352,33 @@ describe('Auto mode switch', () => {
       fireEvent.click(autoMode);
 
       await waitFor(() =>
-        expect(toast.error).toHaveBeenCalledWith(MESSAGES[locale].adminVoting.autoMode.saveError),
+        expect(toast.error).toHaveBeenCalledWith(
+          MESSAGES[locale].adminVoting.autoMode.saveError,
+          undefined,
+        ),
       );
       expect(autoMode).toHaveAttribute('aria-checked', 'true');
       expect(autoMode).toBeEnabled();
     },
   );
 
-  it("shows the server's own message when it refused", async () => {
+  it("shows the server's own message and its reference when it refused", async () => {
     const message = 'Ce cycle est introuvable.';
     service.updateCycle.mockRejectedValue({
-      response: { status: 404, data: { code: 'VOTING_CYCLE_NOT_FOUND', message } },
+      response: {
+        status: 404,
+        data: { code: 'VOTING_CYCLE_NOT_FOUND', message, errorId: 'ERR-9' },
+      },
     });
     renderDashboard(cycle({ autoNextSeason: false }));
 
     fireEvent.click(switchIn());
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(message));
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(message, {
+        description: MESSAGES.en.common.errorReference.replace('{id}', 'ERR-9'),
+      }),
+    );
     expect(service.updateCycle).toHaveBeenCalledWith('c1', { autoNextSeason: true });
     expect(switchIn()).toHaveAttribute('aria-checked', 'false');
   });

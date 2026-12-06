@@ -47,7 +47,7 @@ const persistConfig = {
   migrate: async (state: unknown) => {
     if (state !== null && typeof state === 'object' && 'favorites' in state) {
       const { favorites: _dropped, ...rest } = state as Record<string, unknown>;
-      Logger.info('[Redux Persist] Migrated to v1 — dropped the favorites mirror');
+      Logger.info('[Redux Persist] Migrated to v1 - dropped the favorites mirror');
       return rest as never;
     }
     return state as never;

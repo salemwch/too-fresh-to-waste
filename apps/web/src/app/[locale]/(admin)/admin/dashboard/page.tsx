@@ -19,7 +19,12 @@ import {
 import { AdminErrorState } from '@/components/dashboard/admin/admin-error-state';
 import { AdminKpiRow, type KpiItem } from '@/components/dashboard/admin/admin-kpi-row';
 import { AdminTrendChart, type TrendPoint } from '@/components/dashboard/admin/admin-trend-chart';
-import { AdminWorkQueue, type WorkQueueItem } from '@/components/dashboard/admin/admin-work-queue';
+import {
+  AdminWorkQueue,
+  queueCount,
+  queueHint,
+  type WorkQueueItem,
+} from '@/components/dashboard/admin/admin-work-queue';
 import { ActivityFeed } from '@/components/dashboard/admin/activity-feed';
 import { WasteImpactBanner } from '@/components/dashboard/admin/waste-impact-banner';
 import {
@@ -33,29 +38,20 @@ import {
   useRecentActivity,
   useTicketStats,
 } from '@/hooks/use-admin';
-import { EstablishmentStatus } from '@foodwaste/shared';
+import { EstablishmentStatus, UserRole } from '@foodwaste/shared';
 
 import { adminNavGroups, isNavPathAllowedForRole } from '@/config/navigation.config';
 import { useCommissionSummary } from '@/hooks/use-commission';
 import { DISPUTE_RATE_ALERT } from '@/lib/admin-thresholds';
 import { useAuthStore } from '@/lib/auth';
-import { formatMoney } from '@/lib/format';
+import { formatMoney, MISSING_VALUE } from '@/lib/format';
+import { useFailureCopy } from '@/lib/use-failure-copy';
 import type { AnalyticsPeriod, EstablishmentSearchParams } from '@/types/admin';
+
+import { ModeratorDashboard } from './moderator-dashboard';
 
 /** The impact card links here only for a role the sidebar would show it to. */
 const ANALYTICS_PATH = '/admin/analytics';
-
-/** A queue's count: the number, `undefined` while it loads, `null` once its request failed. */
-function queueCount<T>(
-  data: T | undefined,
-  isError: boolean,
-  pick: (data: T) => number,
-): number | null | undefined {
-  if (data !== undefined) {
-    return pick(data);
-  }
-  return isError ? null : undefined;
-}
 
 /**
  * Admin dashboard - a triage screen, not a summary.
@@ -103,8 +99,19 @@ const ACTIVE_ESTABLISHMENTS: EstablishmentSearchParams = {
   limit: 1,
 };
 
+/**
+ * A moderator gets their own queues (`ModeratorDashboard`): every other source
+ * on the admin overview is an admin-only route, so a moderator saw refusals
+ * where its tiles were. The (admin) layout lets in only these two roles.
+ */
 export default function AdminDashboardPage() {
+  const role = useAuthStore(s => s.user?.role);
+  return role === UserRole.MODERATOR ? <ModeratorDashboard /> : <AdminOverview />;
+}
+
+function AdminOverview() {
   const t = useTranslations('adminDashboard');
+  const failureCopy = useFailureCopy();
   const locale = useLocale();
   const [period, setPeriod] = useState<AnalyticsPeriod>('week');
 
@@ -161,12 +168,16 @@ export default function AdminDashboardPage() {
      * it rendered "All systems go" at precisely the moment health was unknown.
      */
     if (health.isError) {
+      // The health request itself failed: its reason and reference, so the
+      // admin can quote the log line.
+      const failure = failureCopy(health.error, t('alerts.healthUnknownDetail'));
       list.push({
         id: 'health-unknown',
         severity: 'critical',
         icon: ALERT_ICONS.health,
         title: t('alerts.healthUnknownTitle'),
-        detail: t('alerts.healthUnknownDetail'),
+        detail: failure.message,
+        reference: failure.reference,
         href: '/admin/health',
         actionLabel: t('alerts.healthAction'),
       });
@@ -210,15 +221,24 @@ export default function AdminDashboardPage() {
     }
 
     return list;
-  }, [commission.data, health.isError, health.data, anomalies.data, orderStats.data, t, locale]);
+  }, [
+    commission.data,
+    health.isError,
+    health.error,
+    health.data,
+    anomalies.data,
+    orderStats.data,
+    failureCopy,
+    t,
+    locale,
+  ]);
 
   // ── Queues ────────────────────────────────────────────────────────────────
 
   const queueItems = useMemo<WorkQueueItem[]>(() => {
-    const nothing = t('queue.nothing');
-    const unavailable = t('queue.unavailable');
+    const words = { nothing: t('queue.nothing'), unavailable: t('queue.unavailable') };
     const hint = (count: number | null | undefined, label: string) =>
-      count === 0 ? nothing : count === null ? unavailable : label;
+      queueHint(count, label, words);
 
     const approvalCount = queueCount(approvals.data, approvals.isError, result => result.total);
     const reportCount = queueCount(moderation.data, moderation.isError, stats => stats.pending);
@@ -295,6 +315,11 @@ export default function AdminDashboardPage() {
     moderation.isLoadingError &&
     orderStats.isLoadingError &&
     tickets.isLoadingError;
+  // Every queue failed: the first one's reason and reference stand for all.
+  const queueFailure = queueFailed ? failureCopy(approvals.error, t('errors.queueBody')) : null;
+  const metricsFailure = analytics.isLoadingError
+    ? failureCopy(analytics.error, t('errors.metricsBody'))
+    : null;
 
   // ── Metrics: three, ranked, not five equal ────────────────────────────────
 
@@ -306,7 +331,7 @@ export default function AdminDashboardPage() {
     return [
       {
         label: t('metrics.gmv'),
-        value: a ? formatMoney(locale, a.revenue.totalRevenue) : '-',
+        value: a ? formatMoney(locale, a.revenue.totalRevenue) : MISSING_VALUE,
         icon: TrendingUp,
         iconBg: 'bg-primary-500/10',
         iconColor: 'text-primary-500',
@@ -315,7 +340,7 @@ export default function AdminDashboardPage() {
       },
       {
         label: t('metrics.orders'),
-        value: a ? new Intl.NumberFormat(locale).format(a.orders.totalOrders) : '-',
+        value: a ? new Intl.NumberFormat(locale).format(a.orders.totalOrders) : MISSING_VALUE,
         icon: ShoppingBag,
         iconBg: 'bg-secondary/15',
         iconColor: 'text-secondary',
@@ -324,7 +349,7 @@ export default function AdminDashboardPage() {
       {
         // Previously computed by the backend and never rendered anywhere.
         label: t('metrics.commission'),
-        value: a ? formatMoney(locale, a.revenue.platformCommission) : '-',
+        value: a ? formatMoney(locale, a.revenue.platformCommission) : MISSING_VALUE,
         icon: Receipt,
         iconBg: 'bg-success/10',
         iconColor: 'text-success',
@@ -335,7 +360,7 @@ export default function AdminDashboardPage() {
         label: t('metrics.merchants'),
         value: activeMerchants.data
           ? new Intl.NumberFormat(locale).format(activeMerchants.data.total)
-          : '-',
+          : MISSING_VALUE,
         icon: Building2,
         iconBg: 'bg-muted',
         iconColor: 'text-muted-foreground',
@@ -410,10 +435,11 @@ export default function AdminDashboardPage() {
           {t('queue.title')}
         </h2>
 
-        {queueFailed ? (
+        {queueFailure ? (
           <AdminErrorState
             title={t('errors.queueTitle')}
-            description={t('errors.queueBody')}
+            description={queueFailure.message}
+            reference={queueFailure.reference}
             retryLabel={t('errors.retry')}
             onRetry={retryQueue}
           />
@@ -424,11 +450,12 @@ export default function AdminDashboardPage() {
 
       {/* 3. How the platform is doing. */}
       {/* A failed refresh keeps the figures, marked stale; only a failed first load is an error. */}
-      {analytics.isLoadingError ? (
+      {metricsFailure ? (
         <AdminErrorState
           variant='block'
           title={t('errors.metricsTitle')}
-          description={t('errors.metricsBody')}
+          description={metricsFailure.message}
+          reference={metricsFailure.reference}
           retryLabel={t('errors.retry')}
           onRetry={retryMetrics}
         />

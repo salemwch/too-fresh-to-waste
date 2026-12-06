@@ -3,7 +3,6 @@
 import { useState, useEffect, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { readApiError } from '@foodwaste/shared';
 import { usePathname, useRouter } from '@/i18n/routing';
 import { Building2, LoaderCircle, CircleCheck, CircleAlert, RotateCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -12,8 +11,10 @@ import { Input } from '@/components/ui/input';
 import { AuthFormError } from '@/components/auth/auth-form-error';
 import { PasswordVisibilityToggle } from '@/components/auth/password-visibility-toggle';
 import { useFocusRequest } from '@/components/auth/use-focus-request';
+import { FailureReference } from '@/components/failure-reference';
 import { UnsavedChangesGuard } from '@/components/unsaved-changes-guard';
 import { isRetryableFailure } from '@/lib/http-failure';
+import { useFailureCopy, type FailureCopy } from '@/lib/use-failure-copy';
 import { meetsPasswordPolicy, PASSWORD_MIN_LENGTH } from '@/lib/password-policy';
 import {
   organizationService,
@@ -27,11 +28,6 @@ const SUBMIT_ERROR_ID = 'accept-invitation-error';
 const PASSWORD_HINT_ID = 'password-requirements';
 const PASSWORD_ERROR_ID = 'password-error';
 
-/** The backend's message is written for users and already in the page's language. */
-function serverMessage(err: unknown): string | undefined {
-  return readApiError((err as { response?: { data?: unknown } } | null)?.response?.data).message;
-}
-
 // ── Inner component (uses useSearchParams — must live inside Suspense) ────────
 function AcceptInvitationInner() {
   const searchParams = useSearchParams();
@@ -40,6 +36,7 @@ function AcceptInvitationInner() {
   const pathname = usePathname();
   const t = useTranslations('auth');
   const tCommon = useTranslations('common');
+  const failureCopy = useFailureCopy();
   const focusRequest = useFocusRequest();
 
   /*
@@ -52,10 +49,16 @@ function AcceptInvitationInner() {
   /** Bumped by "Retry" to check the invitation again. */
   const [attempt, setAttempt] = useState(0);
   const [invitation, setInvitation] = useState<InvitationVerifyResponse | null>(null);
-  /** Why the invitation itself cannot be used: replaces the form. */
-  const [error, setError] = useState(token ? '' : t('acceptInvitation.missingToken'));
+  /**
+   * Why the invitation itself cannot be used (replaces the form), or, when it
+   * could not be checked, only the reference of that failure.
+   */
+  const [error, setError] = useState<FailureCopy>(() => ({
+    message: token ? '' : t('acceptInvitation.missingToken'),
+    reference: null,
+  }));
   /** Why this submit failed: shown in the form, which keeps every value typed. */
-  const [submitError, setSubmitError] = useState('');
+  const [submitError, setSubmitError] = useState<FailureCopy | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const [firstName, setFirstName] = useState('');
@@ -76,17 +79,13 @@ function AcceptInvitationInner() {
         setState('form');
       })
       .catch((err: unknown) => {
+        setError(failureCopy(err, t('acceptInvitation.invalid')));
         // Offline, the server failing or the throttle: nothing is known about
         // the invitation, so calling it invalid would send the user to ask
-        // for a new one they do not need.
-        if (isRetryableFailure(err)) {
-          setState('unavailable');
-          return;
-        }
-        setError(serverMessage(err) ?? t('acceptInvitation.invalid'));
-        setState('error');
+        // for a new one they do not need. That page keeps its own words.
+        setState(isRetryableFailure(err) ? 'unavailable' : 'error');
       });
-  }, [token, t, attempt]);
+  }, [token, t, failureCopy, attempt]);
 
   const retry = () => {
     setState('loading');
@@ -105,7 +104,7 @@ function AcceptInvitationInner() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!token) return;
-    setSubmitError('');
+    setSubmitError(null);
 
     // The server's rule: it rejected 8-11 characters while this form allowed them.
     if (!meetsPasswordPolicy(password)) {
@@ -132,7 +131,7 @@ function AcceptInvitationInner() {
       router.replace(pathname);
     } catch (err: unknown) {
       // Kept in the form, with every value the user typed (DESIGN.md §15.1).
-      setSubmitError(serverMessage(err) ?? t('acceptInvitation.failed'));
+      setSubmitError(failureCopy(err, t('acceptInvitation.failed')));
       focusRequest(SUBMIT_ERROR_ID);
     } finally {
       setSubmitting(false);
@@ -156,6 +155,7 @@ function AcceptInvitationInner() {
           <CircleAlert className='size-12 text-muted-foreground' aria-hidden='true' />
           <h1 className='text-lg font-semibold'>{t('acceptInvitation.unavailableTitle')}</h1>
           <p className='text-sm text-muted-foreground'>{t('acceptInvitation.unavailable')}</p>
+          <FailureReference reference={error.reference} />
           <Button onClick={retry}>
             <RotateCw className='size-4 me-sm' aria-hidden='true' />
             {tCommon('retry')}
@@ -172,7 +172,8 @@ function AcceptInvitationInner() {
         <CardContent className='flex flex-col items-center py-6xl gap-md text-center'>
           <CircleAlert className='size-12 text-destructive' aria-hidden='true' />
           <h1 className='text-lg font-semibold'>{t('acceptInvitation.errorTitle')}</h1>
-          <p className='text-sm text-muted-foreground'>{error}</p>
+          <p className='text-sm text-muted-foreground'>{error.message}</p>
+          <FailureReference reference={error.reference} />
           <Button variant='outline' onClick={() => router.push('/login')}>
             {t('acceptInvitation.goToLogin')}
           </Button>
@@ -307,7 +308,13 @@ function AcceptInvitationInner() {
             />
           </div>
 
-          {submitError && <AuthFormError id={SUBMIT_ERROR_ID} message={submitError} />}
+          {submitError && (
+            <AuthFormError
+              id={SUBMIT_ERROR_ID}
+              message={submitError.message}
+              reference={submitError.reference}
+            />
+          )}
 
           <Button type='submit' className='w-full' disabled={submitting}>
             {submitting && <LoaderCircle className='size-4 me-sm animate-spin' />}
