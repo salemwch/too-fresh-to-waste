@@ -617,6 +617,8 @@
     "a11yOfferCardSummary": "{{title}} chez {{establishment}}, prix {{price}} {{currency}}",
     "a11yOfferCardDiscount": ", {{percent}} % de réduction",
     "a11yOfferCardDistance": ", à {{distance}}",
+    "priceReduced": "Prix réduit",
+    "a11yOfferCardPriceReduced": ", prix réduit",
     "a11yOfferCardPickupToday": ", retrait aujourd'hui {{time}}",
     "a11yOfferCardPickupTomorrow": ", retrait demain {{time}}",
     "a11yOfferCardPickupOn": ", retrait le {{date}} {{time}}",

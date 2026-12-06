@@ -233,3 +233,30 @@ describe('mapOfferSummaryToListItem', () => {
     });
   });
 });
+
+/**
+ * "Price reduced" (dynamic pricing): the server says it on every proximity hit
+ * and map offer; the mappers hand it to the card, which shows the label only
+ * for `true`. A hit cached before the field existed carries nothing, and the
+ * card then shows nothing.
+ */
+describe.each([
+  ['nearbyOfferToListItem', (over: Record<string, unknown>) => nearbyOfferToListItem(hit(over))],
+  [
+    'mapOfferSummaryToListItem',
+    (over: Record<string, unknown>) =>
+      mapOfferSummaryToListItem(offer(over), { name: 'Pâtisserie' } as never, 1),
+  ],
+] as const)('%s - priceReduced', (_name, map) => {
+  it('carries true', () => {
+    expect(map({ priceReduced: true })).toHaveProperty('priceReduced', true);
+  });
+
+  it('carries false', () => {
+    expect(map({ priceReduced: false })).toHaveProperty('priceReduced', false);
+  });
+
+  it('adds no field when the server sent none', () => {
+    expect(map({})).not.toHaveProperty('priceReduced');
+  });
+});

@@ -5,9 +5,18 @@
  */
 import { TUNIS_TIME_ZONE } from '@/utils/tunisCalendar';
 
-import type { OfferListItem } from '@foodwaste/shared';
+import type { ApiSchemas, OfferListItem } from '@foodwaste/shared';
 import type { ComponentRef, Ref } from 'react';
 import type { ImageStyle, View, ViewStyle } from 'react-native';
+
+/**
+ * What the card shows: a list item plus the server's "Price reduced" flag,
+ * typed from the generated `OfferCardDto`. Optional here: a page cached
+ * before the field existed has none, and the card then shows nothing.
+ */
+export type OfferCardItem = OfferListItem & {
+  priceReduced?: ApiSchemas['OfferCardDto']['priceReduced'] | undefined;
+};
 
 /**
  * Mascot strip variant - maps to the four HomeScreen offer sections
@@ -22,7 +31,7 @@ export interface OfferCardProps {
   /**
    * Offer data from backend API
    */
-  offer: OfferListItem;
+  offer: OfferCardItem;
 
   // ==================== Display Options ====================
   /**

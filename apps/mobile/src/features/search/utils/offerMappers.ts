@@ -14,13 +14,13 @@ import { Currency, toEstablishmentType } from '@foodwaste/shared';
 
 import { CtaState, OfferStatus, OfferType } from '@/features/offers/types/offer.types';
 
+import type { OfferCardItem } from '@/design-system/components/organisms/OfferCard/OfferCard.types';
 import type {
   MapEstablishment,
   MapOfferSummary,
   NearbyOffer,
   ProximitySearchResult,
 } from '@/features/offers/hooks';
-import type { OfferListItem } from '@/features/offers/types/offer.types';
 import type { DistanceInfo } from '@foodwaste/shared';
 
 const METERS_PER_KILOMETER = 1000;
@@ -61,6 +61,12 @@ interface OfferCore {
   availableFrom: string;
   availableUntil: string;
   availableQuantity: number;
+  /**
+   * "Price reduced" (dynamic pricing), sent by the server on every proximity
+   * hit and map offer. The shared `NearbyOffer` / `MapOfferSummary` types do
+   * not declare it yet, so it is read here, where the card is built.
+   */
+  priceReduced?: boolean | undefined;
 }
 
 /**
@@ -76,7 +82,7 @@ export interface CardShop {
 }
 
 /** Shared body of both mappers below. */
-const toListItem = (offer: OfferCore, shop: CardShop, distanceMeters: number): OfferListItem => ({
+const toListItem = (offer: OfferCore, shop: CardShop, distanceMeters: number): OfferCardItem => ({
   id: offer._id,
   title: offer.title,
   type: OfferType.SURPRISE_BAG,
@@ -100,12 +106,14 @@ const toListItem = (offer: OfferCore, shop: CardShop, distanceMeters: number): O
   distance: distanceMeters,
   ctaState: deriveCtaState(offer.availableFrom, offer.availableQuantity),
   status: OfferStatus.ACTIVE,
+  // Conditional spread: a hit cached before the field existed carries none.
+  ...(offer.priceReduced !== undefined ? { priceReduced: offer.priceReduced } : {}),
 });
 
 /** Proximity search hit (carries its own establishment fields) → list item. */
 export const nearbyOfferToListItem = (
   result: ProximitySearchResult<NearbyOffer>,
-): OfferListItem => {
+): OfferCardItem => {
   const { item, distance } = result;
   return toListItem(
     item,
@@ -127,7 +135,7 @@ export const mapOfferSummaryToListItem = (
   offer: MapOfferSummary,
   establishment: Pick<MapEstablishment, 'name' | 'profileImage' | 'image' | 'type'>,
   distanceMeters: number,
-): OfferListItem =>
+): OfferCardItem =>
   toListItem(
     offer,
     {

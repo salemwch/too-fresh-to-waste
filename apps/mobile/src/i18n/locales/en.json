@@ -603,6 +603,8 @@
     "a11yOfferCardSummary": "{{title}} from {{establishment}}, Price {{price}} {{currency}}",
     "a11yOfferCardDiscount": ", {{percent}}% off",
     "a11yOfferCardDistance": ", {{distance}} away",
+    "priceReduced": "Price reduced",
+    "a11yOfferCardPriceReduced": ", price reduced",
     "a11yOfferCardPickupToday": ", pickup today {{time}}",
     "a11yOfferCardPickupTomorrow": ", pickup tomorrow {{time}}",
     "a11yOfferCardPickupOn": ", pickup {{date}} {{time}}",

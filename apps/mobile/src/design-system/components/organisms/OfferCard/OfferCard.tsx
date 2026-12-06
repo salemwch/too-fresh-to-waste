@@ -450,6 +450,8 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
         percent: offer.pricing.discountPercentage,
       });
     }
+    // The "Price reduced" badge, which the card's one label stands for.
+    if (offer.priceReduced === true) label += t('offers.a11yOfferCardPriceReduced');
     if (distanceText !== null && distanceText.length > 0) {
       label += t('offers.a11yOfferCardDistance', { distance: distanceText });
     }
@@ -506,7 +508,7 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
         />
       )}
 
-      {/* Top left badge - items left only */}
+      {/* Top start badges - items left, then "Price reduced" */}
       <View style={styles.topLeftBadges}>
         {showItemsLeft && itemsLeft > 0 && (
           <View style={styles.itemsLeftBadge}>
@@ -514,6 +516,16 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
               {itemsLeft > 5
                 ? t('offers.itemsLeftPlus')
                 : t('offers.itemsLeft', { count: itemsLeft })}
+            </Text>
+          </View>
+        )}
+        {/* Dynamic pricing has lowered the price below the day's start (the
+            server's `priceReduced`). A label, never a third price: the price
+            row keeps its two. Only `true` shows it; absent is an older page. */}
+        {offer.priceReduced === true && (
+          <View style={styles.priceReducedBadge} testID={`${testID}-price-reduced`}>
+            <Text variant='label.medium' numberOfLines={1} style={styles.priceReducedText}>
+              {t('offers.priceReduced')}
             </Text>
           </View>
         )}
@@ -838,8 +850,17 @@ OfferCardComponent.displayName = 'OfferCard';
 export const OfferCard = memo(OfferCardComponent);
 
 // ==================== Styles ====================
-const createStyles = (theme: ReturnType<typeof useTheme>, imageAspectRatio: number) =>
-  StyleSheet.create({
+const createStyles = (theme: ReturnType<typeof useTheme>, imageAspectRatio: number) => {
+  /** The box of the photo's start badges (items left, "Price reduced"). */
+  const startBadgeBox = {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: theme.spacing.base.xs,
+    paddingVertical: 4,
+    borderRadius: theme.spacing.radius.sm,
+  } as const;
+
+  return StyleSheet.create({
     card: {
       // Fills the height its parent gives it. A carousel row is as tall as its
       // tallest card, so every card in the row ends up one height, wherever the
@@ -879,18 +900,24 @@ const createStyles = (theme: ReturnType<typeof useTheme>, imageAspectRatio: numb
       position: 'absolute',
       top: theme.spacing.base.sm,
       insetInlineStart: theme.spacing.base.sm,
+      // Each badge as wide as its own text, not stretched to the widest.
+      alignItems: 'flex-start',
       gap: theme.spacing.base.xs,
     },
     itemsLeftBadge: {
-      flexDirection: 'row',
-      alignItems: 'center',
+      ...startBadgeBox,
       backgroundColor: COLORS.ITEMS_LEFT_BG,
-      paddingHorizontal: theme.spacing.base.xs,
-      paddingVertical: 4,
-      borderRadius: theme.spacing.radius.sm,
     },
     itemsLeftText: {
       color: COLORS.ITEMS_LEFT_TEXT,
+    },
+    // The rating badge's colours: the brand fill the card's price is set in.
+    priceReducedBadge: {
+      ...startBadgeBox,
+      backgroundColor: theme.colors.primary,
+    },
+    priceReducedText: {
+      color: theme.colors.onPrimary,
     },
     ratingBadge: {
       position: 'absolute',
@@ -1066,3 +1093,4 @@ const createStyles = (theme: ReturnType<typeof useTheme>, imageAspectRatio: numb
       gap: theme.spacing.base.xs,
     },
   });
+};

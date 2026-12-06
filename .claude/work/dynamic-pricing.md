@@ -106,16 +106,18 @@ price.
       guard mutation-checked by hand.)
 - [x] **Stats** read paid prices. Accept: a bag sold at 6.000 then dropped to
       4.000 averages what orders paid. (`pricing-paid-price.integration`.)
-- [ ] **Clients.** Merchant toggle and preview (web, Design F, no sideways
+- [x] **Clients.** Merchant toggle and preview (web, Design F, no sideways
       scroll); "Price reduced" on offer cards (web, mobile; mobile ships with
-      the next AAB), checked in fr and ar.
+      the next AAB), checked in fr and ar. (Web fits 1280x650 in en / fr / ar,
+      on and off, measured; no sideways scroll at 390-1280.)
 - [x] **Card field.** `priceReduced` on every offer card the API sends (lists,
       search, map, favourites); `price-reduced-projection.spec.ts` fails on a
       card pipeline that projects `pricing` without the start price.
-- [ ] **Consent on a shop save.** The notice goes to shop fans, but the consent
-      sheet is offered on the first offer save only: a person who only saves
-      shops is never asked, so never told. Accept: saving a shop offers the
-      sheet under the same rules as an offer save (mobile).
+- [ ] **Consent on a shop save.** BLOCKED on open question 7: no app can save a
+      shop yet. Once one can, a successful save calls
+      `favoriteBackPrompt.request(returnFocus)`, as an offer save does
+      (`FavoriteBackConsentHost` applies the same once / not-now / granted
+      rules).
 
 ## Decisions
 
@@ -221,6 +223,17 @@ price.
 - **Orders are attributed to the latest engine push of either type**, not only
   favourite-back (owner ruling R2 extended to the new message, not changed).
 
+### 2026-12-07 (clients)
+
+- **Web shows "Price reduced" on the merchant's own offer card**: the web app
+  has no consumer offer card (only the admin and merchant lists). Mobile shows
+  it on every consumer card, on the photo under "items left", so card heights
+  stay equal. Rejected: beside the price (overflows a narrow card).
+- **The web form refuses on Save while the switch is on** with the rule's own
+  words (the preview shows the same); the server refusal stays the last word.
+- **Deepest discount picked with the same 40-90 chips** as the bag discount; a
+  stored value no chip gives stays as stored. Rejected: a 51-value select.
+
 ## Open questions
 
 1. ~~Default deepest discount~~ - decided 2026-12-06 (70 %).
@@ -230,3 +243,11 @@ price.
 4. ~~A starting price that varies by history~~ - decided 2026-12-06 (v2).
 5. ~~Pricing stats~~ - decided 2026-12-06 (read what each order paid).
 6. ~~Card label~~ - decided 2026-12-06 ("Price reduced" while below start).
+7. **BLOCKING (owner): no app can save a shop.** The "Price reduced" notice goes
+   to people who saved the shop (`FavoriteType.ESTABLISHMENT`), but mobile
+   writes only offer favourites (`useFavoriteToggle`) and web has no favourites.
+   So today the notice reaches nobody; the card label and the price drops work.
+   Needs: whether mobile gets a "save this shop" control, and where (shop sheet
+   on the map, the shop line on the offer screen), as a DESIGN.md §20 decision.
+   Rejected for now: sending it to people who saved an earlier day's offer of
+   the bag (each day is a new offer; not what was agreed).
