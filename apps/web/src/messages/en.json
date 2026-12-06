@@ -3325,6 +3325,8 @@
       "actionFailed": "That did not go through. Try again.",
       "form": {
         "titleNew": "New Surprise Bag",
+        "defaultName": "Delicious Surprise Bag",
+        "defaultDescription": "We would love to tell you exactly what is inside - but honestly, we do not know yet! What is left at the end of the day is never the same twice, and that is the best part. Whatever lands in your Delicious Surprise Bag, it was made fresh today and it is far too good to waste.",
         "titleEdit": "Edit Surprise Bag",
         "titleFinish": "Finish your Surprise Bag",
         "intro": "Set it up once. Each day, its week says how many bags go on sale.",

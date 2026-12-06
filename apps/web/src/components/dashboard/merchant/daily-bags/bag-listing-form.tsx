@@ -94,7 +94,9 @@ export function BagListingForm({
   const failureCopy = useFailureCopy();
   const id = useId();
   const [form, setForm] = useState<BagForm>(() =>
-    listing === null && suggested ? formOfSuggestion(suggested) : formOf(listing),
+    listing === null && suggested
+      ? formOfSuggestion(suggested)
+      : formOf(listing, { name: t('defaultName'), description: t('defaultDescription') }),
   );
   // A saved week with different numbers opens on them, never hidden behind one.
   const [weekMode, setWeekMode] = useState<WeekMode>(() =>

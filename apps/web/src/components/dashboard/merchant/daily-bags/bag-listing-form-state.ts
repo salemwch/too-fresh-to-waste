@@ -67,7 +67,15 @@ const NEW_DAY: FormDay = Object.freeze({ enabled: true, quantity: '5' });
 const priceText = (value: number | undefined): string => (value === undefined ? '' : String(value));
 
 /** The form for `listing`, or for a new bag. The automatic switch is off unless the bag has it on. */
-export function formOf(listing: BagListing | null): BagForm {
+/** The name and text a new bag starts with (owner, 2026-12-06), in the form's language. */
+export interface NewBagCopy {
+  name: string;
+  description: string;
+}
+
+const NO_COPY: NewBagCopy = { name: '', description: '' };
+
+export function formOf(listing: BagListing | null, newBag: NewBagCopy = NO_COPY): BagForm {
   const weekly = Object.fromEntries(
     WEEKDAYS.map(day => {
       const stored = listing?.weekly?.[day];
@@ -80,8 +88,8 @@ export function formOf(listing: BagListing | null): BagForm {
   const original = listing?.pricing?.originalPrice;
   const discounted = listing?.pricing?.discountedPrice;
   return {
-    name: listing?.name ?? '',
-    description: listing?.description ?? '',
+    name: listing ? (listing.name ?? '') : newBag.name,
+    description: listing ? (listing.description ?? '') : newBag.description,
     originalPrice: priceText(original),
     discountedPrice: priceText(discounted),
     discountPercent: chipOf(original ?? null, discounted ?? null),
