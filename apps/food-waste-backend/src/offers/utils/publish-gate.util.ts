@@ -19,6 +19,13 @@ export interface PublishGateInput {
   ordersPause?: { at: Date } | null | undefined;
   /** An administrator's stop of its publications (`Establishment.publishingStop`), if any. */
   publishingStop?: { date: string } | null | undefined;
+  /** The hold of a shop whose owner's account is not ACTIVE (`Establishment.ownerHold`), if any. */
+  ownerHold?: OwnerHoldInput['ownerHold'];
+}
+
+/** The owner hold, as the gate reads it (`Establishment.ownerHold`, `OwnerHoldService`). */
+export interface OwnerHoldInput {
+  ownerHold?: { at: Date } | null | undefined;
 }
 
 /**
@@ -81,21 +88,22 @@ export function assertApprovedAndTrading(
   establishment: PublishGateInput,
   now: Date = new Date(),
 ): void {
-  const code = tradingRefusal(establishment, now);
-  if (code === null) {
-    return;
+  if (establishment.status !== EstablishmentStatus.ACTIVE) {
+    throw new ForbiddenException(
+      appError(BLOCKED_PUBLISH_CODES[establishment.status], undefined, {
+        status: establishment.status,
+      }),
+    );
   }
-  throw new ForbiddenException(
-    establishment.status === EstablishmentStatus.ACTIVE
-      ? appError(code)
-      : appError(code, undefined, { status: establishment.status }),
-  );
+  assertStoreTrading(establishment, now);
+  assertNoOwnerHold(establishment);
 }
 
 /**
  * Why the platform keeps a shop from trading at `now`, or null when it lets
  * it: the code `assertApprovedAndTrading` refuses with (not approved, then
- * its store stopped: `storeTradingRefusal`). Also the `block` of the shop's
+ * its store stopped: `storeTradingRefusal`, then held for its owner's
+ * account: `assertNoOwnerHold`). Also the `block` of the shop's
  * orders state (`shopOrdersState`), so the dashboard and the gate answer alike.
  */
 export function tradingRefusal(
@@ -105,7 +113,13 @@ export function tradingRefusal(
   if (establishment.status !== EstablishmentStatus.ACTIVE) {
     return BLOCKED_PUBLISH_CODES[establishment.status];
   }
-  return storeTradingRefusal(establishment, now);
+  // A stop is named first, as the more specific reason; then the owner
+  // hold, which to the shop's staff is a suspension only the platform lifts.
+  const stop = storeTradingRefusal(establishment, now);
+  if (stop !== null) {
+    return stop;
+  }
+  return establishment.ownerHold ? 'ESTABLISHMENT_SUSPENDED' : null;
 }
 
 /**
@@ -165,6 +179,9 @@ export function publishingStoppedOn(
  * check) and an administrator's, who bypasses ownership and approval but not
  * a stopped store. Read from the clock (`storeStopCode`): a trial or paid
  * period that ended stops publishing at its end, not when the scan next runs.
+ * The owner hold is not a stop: a held shop still prepares drafts
+ * (`OffersService.validateEstablishmentOwnerOnly`); what puts an offer on
+ * sale asks `assertNoOwnerHold` too.
  *
  * @throws ForbiddenException ESTABLISHMENT_SUSPENDED for an admin suspension,
  *         TRIAL_EXPIRED for an ended trial or paid period
@@ -190,4 +207,40 @@ function storeTradingRefusal(
     return null;
   }
   return code === 'STORE_SUSPENDED' ? 'ESTABLISHMENT_SUSPENDED' : 'TRIAL_EXPIRED';
+}
+
+/** Marks an ESTABLISHMENT_SUSPENDED refusal as the owner hold's (`isOwnerHoldRefusal`). */
+const OWNER_HOLD_DETAILS = Object.freeze({ ownerHold: true });
+
+/**
+ * The refusal of a sale in a shop held for its owner's account: to its staff
+ * the shop is suspended (ESTABLISHMENT_SUSPENDED, a code every client words),
+ * marked as the hold's in its `details`, so a Surprise Bag day records the
+ * hold's own reason (`DAILY_BAG_OWNER_INACTIVE`, `DailyBagsService`).
+ */
+export function ownerHoldRefusal(): ForbiddenException {
+  return new ForbiddenException(appError('ESTABLISHMENT_SUSPENDED', undefined, OWNER_HOLD_DETAILS));
+}
+
+/** Whether `error` is the owner hold's refusal (`ownerHoldRefusal`). */
+export function isOwnerHoldRefusal(error: unknown): boolean {
+  if (!(error instanceof ForbiddenException)) {
+    return false;
+  }
+  const body = error.getResponse() as { details?: { ownerHold?: unknown } } | string;
+  return typeof body === 'object' && body.details?.ownerHold === true;
+}
+
+/**
+ * Refused while the shop is held for its owner's account
+ * (`Establishment.ownerHold`): every path that puts an offer on sale, after
+ * the store's own stops, and the sale claim when the hold landed after the
+ * gate read the shop (`OffersService.claimShopForSale`).
+ *
+ * @throws ForbiddenException ESTABLISHMENT_SUSPENDED (`ownerHoldRefusal`)
+ */
+export function assertNoOwnerHold(store: OwnerHoldInput): void {
+  if (store.ownerHold) {
+    throw ownerHoldRefusal();
+  }
 }

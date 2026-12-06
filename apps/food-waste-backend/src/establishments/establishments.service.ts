@@ -520,47 +520,52 @@ export class EstablishmentsService {
   /**
    * Claims the shop for a write that puts one of its offers on sale, inside
    * that write's transaction (`session`): raises `saleRevision` on a shop
-   * that is not paused and, for a `publication`, whose publishing is not
-   * stopped for `day` (`Establishment.publishingStop`). The shop's pause
-   * (`ShopPauseService.pause`) and an administrator's cancel write the same
-   * document in their own transactions, so of the two one conflicts and
-   * retries, and judges the other. False when the shop is paused, stopped
-   * (for a publication) or gone.
+   * that is not paused, not held for its owner's account
+   * (`Establishment.ownerHold`) and, for a `publication`, whose publishing is
+   * not stopped for `day` (`Establishment.publishingStop`). The shop's pause
+   * (`ShopPauseService.pause`), the owner hold (`OwnerHoldService`) and an
+   * administrator's cancel write the same document in their own
+   * transactions, so of the two one conflicts and retries, and judges the
+   * other. The claimed shop's owner, for the claim to read the owner's
+   * account in the same transaction (`OffersService.claimShopForSale`); null
+   * when the shop is paused, held, stopped (for a publication) or gone.
    */
   async claimForSale(
     id: Types.ObjectId,
     session: ClientSession,
     publication: boolean,
     day: string,
-  ): Promise<boolean> {
-    const written = await this.establishmentModel
-      .updateOne(
+  ): Promise<{ ownerId: Types.ObjectId } | null> {
+    const claimed = await this.establishmentModel
+      .findOneAndUpdate(
         {
           _id: id,
           ordersPause: null,
+          ownerHold: null,
           ...(publication ? { 'publishingStop.date': { $ne: day } } : {}),
         },
         { $inc: { saleRevision: 1 } },
-        { session },
+        { session, projection: { ownerId: 1 } },
       )
+      .lean<{ ownerId: Types.ObjectId }>()
       .exec();
-    return written.matchedCount === 1;
+    return claimed;
   }
 
   /**
-   * What decides whether the shop may put an offer on sale now: its pause
-   * and its publishing stop, read in `session` (a claim that failed reads
-   * why). Null when the shop is gone.
+   * What decides whether the shop may put an offer on sale now: its pause,
+   * its owner hold and its publishing stop, read in `session` (a claim that
+   * failed reads why). Null when the shop is gone.
    */
   async saleStateOf(
     id: Types.ObjectId,
     session: ClientSession,
-  ): Promise<Pick<Establishment, 'ordersPause' | 'publishingStop'> | null> {
+  ): Promise<Pick<Establishment, 'ordersPause' | 'ownerHold' | 'publishingStop'> | null> {
     const state = await this.establishmentModel
       .findById(id)
-      .select('ordersPause publishingStop')
+      .select('ordersPause ownerHold publishingStop')
       .session(session)
-      .lean<Pick<Establishment, 'ordersPause' | 'publishingStop'>>()
+      .lean<Pick<Establishment, 'ordersPause' | 'ownerHold' | 'publishingStop'>>()
       .exec();
     return state;
   }

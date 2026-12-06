@@ -14677,10 +14677,10 @@ export interface components {
     };
     OfferPauseDto: {
       /**
-       * @description `offer`: that offer was paused; `shop`: the whole shop was paused
+       * @description `offer`: that offer was paused; `shop`: the whole shop was paused; `owner`: the shop's owner's account is not active
        * @enum {string}
        */
-      scope: 'offer' | 'shop';
+      scope: 'offer' | 'shop' | 'owner';
       /** Format: date-time */
       at: string;
       /** @description Who paused it (user id) */

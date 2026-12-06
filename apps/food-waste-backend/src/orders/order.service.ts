@@ -71,6 +71,11 @@ import {
   resolveEstablishmentScope,
   type EstablishmentScope,
 } from '../establishments/utils/establishment-scope.util';
+import {
+  OWNER_STANDING_FIELDS,
+  ownerLetsShopTrade,
+  type OwnerStanding,
+} from '../establishments/utils/owner-hold.util';
 import { storeStopCode } from '../establishments/utils/store-trading.util';
 import { Offer, OfferDocument, OfferStatus } from '../offers/schemas/offer.schema';
 import { syncSoldOutStatus } from '../offers/utils/offer-stock-status.util';
@@ -353,6 +358,28 @@ export class OrdersService {
   }
 
   /**
+   * The shop an order is for, and its owner's account (status and closure),
+   * in the order's transaction: the owner is read once the shop names it. No
+   * shop, no owner read; an owner not found is null (`ownerLetsShopTrade`
+   * refuses it).
+   */
+  private async findShopWithOwner(
+    establishmentId: string,
+    session: ClientSession,
+  ): Promise<{ establishment: EstablishmentDocument | null; owner: OwnerStanding | null }> {
+    const establishment = await this.establishmentModel.findById(establishmentId).session(session);
+    if (!establishment) {
+      return { establishment, owner: null };
+    }
+    const owner = await this.userModel
+      .findById(establishment.ownerId)
+      .select(OWNER_STANDING_FIELDS)
+      .session(session)
+      .lean<OwnerStanding>();
+    return { establishment, owner };
+  }
+
+  /**
    * The order an earlier request with this key created, shaped like
    * `create()`'s result (customer and establishment populated), or null.
    * Throws IDEMPOTENCY_KEY_REUSED when that request asked for something else.
@@ -445,10 +472,12 @@ export class OrdersService {
         // The offer query depends only on createOrderDto (offerIds, establishment,
         // pickupDate) — never on the customer/establishment docs — so it is safe to
         // issue concurrently. Collapses two sequential Atlas round-trips into one.
+        // The shop's owner is read right after the shop (its id is on it),
+        // while the other two reads run.
         const tFetch = perfStart();
-        const [customer, establishment, offers] = await Promise.all([
+        const [customer, { establishment, owner }, offers] = await Promise.all([
           this.userModel.findById(customerId).session(session),
-          this.establishmentModel.findById(createOrderDto.establishmentId).session(session),
+          this.findShopWithOwner(createOrderDto.establishmentId, session),
           this.findActiveOffersForOrder(createOrderDto, session),
         ]);
         this.perf('fetch customer+establishment+offers', tFetch);
@@ -469,6 +498,18 @@ export class OrdersService {
         // pause committed meanwhile makes the reservation below conflict and
         // the retry reads it.
         if (establishment.ordersPause) {
+          throw new ForbiddenException(appError('STORE_NOT_TRADING'));
+        }
+        // Nor one whose owner's account is not ACTIVE or is closed
+        // (`ownerLetsShopTrade`), read here rather than from the shop's hold,
+        // which follows the account a moment later (`OwnerHoldService`). The
+        // hold pauses the offers this transaction reserves, so a hold landing
+        // meanwhile conflicts with the reservation and the retry reads the
+        // owner again. An order that committed before an administrator's (or
+        // the owner's own) status write is a booked order like any other: it
+        // is kept and served, by design (owner, 2026-12-05), as the hold
+        // keeps every order already placed.
+        if (!ownerLetsShopTrade(owner)) {
           throw new ForbiddenException(appError('STORE_NOT_TRADING'));
         }
 

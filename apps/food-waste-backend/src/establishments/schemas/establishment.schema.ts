@@ -131,6 +131,13 @@ export interface OrdersPause {
   by: Types.ObjectId;
 }
 
+/** The hold of a shop whose owner's account is not ACTIVE: see `Establishment.ownerHold`. */
+export interface OwnerHold {
+  at: Date;
+  /** The owner's account status the hold was written for (`UserStatus`), for support. */
+  status: string;
+}
+
 @Schema({ timestamps: true })
 export class Establishment {
   @Prop({ required: true, trim: true, minlength: 2, maxlength: 100 })
@@ -501,6 +508,26 @@ export class Establishment {
     },
   })
   ordersPause?: OrdersPause;
+
+  /**
+   * The shop's owner's account is not ACTIVE (PENDING, SUSPENDED, BLOCKED or
+   * closed), so the shop takes no new order (`OwnerHoldService`). Its offers
+   * on sale were paused with it (`Offer.pause.scope` 'owner'), nothing goes
+   * on sale (the publish gate answers ESTABLISHMENT_SUSPENDED, and the sale
+   * claim refuses it) and the shop's own Resume is refused; orders already
+   * placed run their course. Order creation reads the owner itself, so a
+   * hold not written yet refuses no less. Lifted only when the owner is
+   * ACTIVE again. Absent while the owner is ACTIVE; private to the shop (not
+   * a `PUBLIC_FIELDS` entry).
+   */
+  @Prop({
+    type: {
+      _id: false,
+      at: { type: Date, required: true },
+      status: { type: String, required: true },
+    },
+  })
+  ownerHold?: OwnerHold;
 
   /**
    * An administrator cancelled one of the shop's offers: the shop publishes

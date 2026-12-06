@@ -254,11 +254,18 @@ export function saleRefusal(action: DayOfferAction, offer: DayOfferRefs | null):
  * state (approval, pause, a stop) is judged when it publishes or resumes
  * (`GET /establishments/my-establishment` says it, `ordersState`), and a
  * publication's refusal then is recorded on the day (`failed`).
+ *
+ * One exception: while the shop is held for its owner's account (`held`,
+ * `Establishment.ownerHold`) nothing it does puts its bags on sale, so the
+ * actions that would (`ON_SALE_ACTIONS`: Publish, or Retry on a failed day,
+ * and resuming the offer) are not offered; they come back once the hold
+ * lifts.
  */
 export function dayActions(
   plan: DayPlan,
   listing: BagListingSetup,
   offer: DayOfferRefs | null,
+  held = false,
 ): DailyBagAction[] {
   return [
     ...DAY_ACTIONS.filter(
@@ -266,5 +273,11 @@ export function dayActions(
         dayRefusal(action, plan, listing) === null && dayOfferRefusal(action, offer) === null,
     ),
     ...DAY_OFFER_ACTIONS.filter(action => saleRefusal(action, offer) === null),
-  ];
+  ].filter(action => !held || !ON_SALE_ACTIONS.has(action));
 }
+
+/** The actions that put today's bags on sale, none offered while the shop is held for its owner. */
+const ON_SALE_ACTIONS: ReadonlySet<DailyBagAction> = new Set<DailyBagAction>([
+  'publish',
+  'resumeSale',
+]);

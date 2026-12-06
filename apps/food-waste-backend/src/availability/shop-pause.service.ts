@@ -21,9 +21,12 @@ export interface ShopPauseState {
   offersChanged: number;
 }
 
-/** The store fields `resume` judges: whether the platform lets it trade, and its pause. */
+/**
+ * The store fields `resume` judges: whether the platform lets it trade (its
+ * owner hold included: a held shop's Resume is refused), and its pause.
+ */
 const RESUME_FIELDS =
-  'status subscriptionStatus trialEndsAt subscriptionExpiresAt tradingStop ordersPause';
+  'status subscriptionStatus trialEndsAt subscriptionExpiresAt tradingStop ownerHold ordersPause';
 
 /**
  * A shop pausing its orders and taking them again, the shop's own decision
@@ -93,6 +96,11 @@ export class ShopPauseService {
   async resume(id: string, actor: EstablishmentViewer): Promise<ShopPauseState> {
     await this.establishmentsService.assertShopStaffOf(id, actor);
     const _id = new Types.ObjectId(id);
+    // Its owner hold as the owner's account says now: a hold left behind by
+    // an owner ACTIVE again is lifted, one not written yet is written
+    // (`OffersService.settleShopOwnerHold`), before the transaction below
+    // judges the store.
+    await this.offersService.settleShopOwnerHold(_id);
 
     const offersChanged = await this.inTransaction(async session => {
       const at = new Date();

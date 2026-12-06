@@ -181,6 +181,8 @@ describe('editing, ending and reactivating an offer leaves its orders as they we
       email: 'owner@example.test',
       firstName: 'Karim',
       role: 'merchant',
+      // ACTIVE: order creation refuses a shop whose owner is not.
+      status: 'active',
     });
     await establishmentModel.collection.insertOne({
       _id: shop,

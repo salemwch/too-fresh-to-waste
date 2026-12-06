@@ -28,10 +28,10 @@ export function activeShopStaffFilter(
  * The people told of a new order (`MerchantOrderAlertService`): the shop's
  * owner unless their account is closed, and its location managers while
  * active. Wider than `activeShopStaffFilter` for the owner on purpose: a shop
- * keeps taking orders while its owner has not verified their email yet or
- * is suspended or blocked (nothing on the order path reads the owner's
- * status), so an order placed then still reaches the person whose shop it
- * is. A manager speaks for the shop only while active.
+ * takes no new order while its owner is not ACTIVE (`OrdersService.create`,
+ * `ownerLetsShopTrade`), but an order placed just before the owner left
+ * ACTIVE, and every later step of the orders it keeps, still reaches the
+ * person whose shop it is. A manager speaks for the shop only while active.
  */
 export function newOrderStaffFilter(shop: {
   _id: Types.ObjectId;

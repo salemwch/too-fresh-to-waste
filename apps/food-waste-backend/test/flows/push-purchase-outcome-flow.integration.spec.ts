@@ -292,6 +292,8 @@ describe('push outcomes of an order: attributed, successful, taken back (real Mo
       _id: oid(s.ownerId),
       firstName: 'Karim',
       email: `owner-${s.ownerId}@test.tn`,
+      // ACTIVE: order creation refuses a shop whose owner is not.
+      status: 'active',
     });
     return s;
   };

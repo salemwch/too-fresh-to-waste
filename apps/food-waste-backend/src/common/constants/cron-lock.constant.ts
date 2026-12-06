@@ -104,6 +104,8 @@ export const CronLockName = {
   FAVORITE_BACK_COMEBACKS: 'notifications.favorite-back-comebacks',
   // Surprise Bags: alerts before the sale time, automatic publication at it
   DAILY_BAGS_SWEEP: 'availability.daily-bags-sweep',
+  // A shop held while its owner's account is not ACTIVE: the catch-up
+  OWNER_HOLD_SWEEP: 'availability.owner-hold-sweep',
 } as const;
 
 export type CronLockNameValue = (typeof CronLockName)[keyof typeof CronLockName];

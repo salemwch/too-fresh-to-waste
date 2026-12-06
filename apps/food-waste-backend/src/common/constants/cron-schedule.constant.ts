@@ -80,6 +80,12 @@ export const CronSchedule = {
   ORDER_EXPIRY: '50 7-59/10 * * * *',
   /** Every 10 minutes from minute 6, at :15 (store stops: trial / paid period ends, unsettled stops). */
   STORE_STOP_SWEEP: '15 6-59/10 * * * *',
+  /**
+   * Every 10 minutes from minute 9, at :20 (10 s from that minute's :10 and
+   * :30). Owner holds: each shop brought in line with its owner's account
+   * when the event that should have done it was lost.
+   */
+  OWNER_HOLD_SWEEP: '20 9-59/10 * * * *',
   /** Hourly at :17:40. */
   INVENTORY_HOURLY: '40 17 * * * *',
   /** Hourly at :37:40. */

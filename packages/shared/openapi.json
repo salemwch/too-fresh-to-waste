@@ -33792,8 +33792,8 @@
         "properties": {
           "scope": {
             "type": "string",
-            "enum": ["offer", "shop"],
-            "description": "`offer`: that offer was paused; `shop`: the whole shop was paused"
+            "enum": ["offer", "shop", "owner"],
+            "description": "`offer`: that offer was paused; `shop`: the whole shop was paused; `owner`: the shop's owner's account is not active"
           },
           "at": {
             "type": "string",

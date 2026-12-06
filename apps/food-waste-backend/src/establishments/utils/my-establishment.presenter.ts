@@ -50,6 +50,7 @@ export const MY_ESTABLISHMENT_FIELDS = [
   'subscriptionTier',
   'subscriptionExpiresAt',
   'tradingStop',
+  'ownerHold',
   'ordersPause',
   'publishingStop',
   'publicSlug',

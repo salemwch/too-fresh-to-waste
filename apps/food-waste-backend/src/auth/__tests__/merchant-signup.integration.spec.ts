@@ -2204,7 +2204,7 @@ describe('Merchant sign-up (Google and email) on a replica set and Redis', () =>
       expect(referralEvents()).toEqual([]);
     });
 
-    it('a take-over with no referral code sends no event', async () => {
+    it('a take-over with no referral code sends no referral event, only its status write once committed', async () => {
       const pending = await aPendingMerchant(EstablishmentStatus.PENDING);
       const { nonce, cookie } = await aNonce();
 
@@ -2218,7 +2218,11 @@ describe('Merchant sign-up (Google and email) on a replica set and Redis', () =>
       );
 
       expect(reply.status).toBe(200);
-      expect(emit).not.toHaveBeenCalled();
+      // The account is ACTIVE now: the owner hold hears it
+      // (`user.status_written`), after the take-over committed.
+      expect(emit.mock.calls).toEqual([
+        ['user.status_written', { userId: pending.id.toHexString() }],
+      ]);
     });
 
     it('a new merchant (no take-over) with a code goes through user.registered only', async () => {

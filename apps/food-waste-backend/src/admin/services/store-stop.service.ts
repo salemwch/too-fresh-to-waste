@@ -87,7 +87,12 @@ interface NoticeToTell {
   storeName: string;
 }
 
-/** The store fields `storeStopCode` reads, with the stop itself. */
+/**
+ * The store fields `storeStopCode` reads, with the stop itself. The owner
+ * hold (`ownerHold`) is left out on purpose: it is not a stop. A stop cancels
+ * and refunds the store's open orders; the hold keeps every booked order
+ * (owner, 2026-12-05) and only takes the offers off sale.
+ */
 const TRADING_FIELDS = 'status subscriptionStatus trialEndsAt subscriptionExpiresAt tradingStop';
 type TradingFields = Pick<
   Establishment,

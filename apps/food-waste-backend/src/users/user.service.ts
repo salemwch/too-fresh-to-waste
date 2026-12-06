@@ -28,6 +28,10 @@ import {
   USER_LOCATION_HISTORY_MAX,
 } from '../common/constants/document-limits.constant';
 import { AdminUserDeletedEvent, AdminUserRestoredEvent } from '../common/events/admin-user.events';
+import {
+  USER_STATUS_WRITTEN_EVENT,
+  UserStatusWrittenEvent,
+} from '../common/events/user-status.events';
 import { USER_EXCLUDED_FIELDS } from '../common/utils/query-optimization.util';
 import { EventBusService } from '../common/services/event-bus/event-bus.service';
 import { PhoneNumberService } from '../common/services/phone-number.service';
@@ -666,6 +670,9 @@ export class UsersService implements IUsersService {
       )
       .lean<{ status: UserStatus }>()
       .exec();
+    if (updated) {
+      await this.announceStatusWritten(userId);
+    }
     return updated?.status ?? null;
   }
 
@@ -1528,6 +1535,7 @@ export class UsersService implements IUsersService {
       return;
     }
     await this.emitAccountDeleted(id, reason, adminContext, false);
+    await this.announceStatusWritten(id);
 
     this.logger.log(`User soft deleted: ${id}, reason: ${reason}`);
   }
@@ -1563,6 +1571,7 @@ export class UsersService implements IUsersService {
     await this.userModel.updateOne({ _id: id }, anonymizedAccountUpdate(new Date()), {
       timestamps: false,
     });
+    await this.announceStatusWritten(id);
     await this.notifyErasure(id, reason, adminContext);
 
     this.logger.log(`User erased (anonymised, row kept): ${id}, reason: ${reason}`);
@@ -1597,6 +1606,9 @@ export class UsersService implements IUsersService {
           { timestamps: false },
         );
         anonymized += result.modifiedCount;
+        if (result.modifiedCount === 1) {
+          await this.announceStatusWritten(String(_id));
+        }
       } catch (error) {
         this.logger.error(
           `Closed account ${String(_id)} not anonymised, retried next run: ${
@@ -1682,6 +1694,16 @@ export class UsersService implements IUsersService {
     );
   }
 
+  /**
+   * Tells every listener the account's status was written
+   * (`user.status_written`): each reads the account itself. Public for a
+   * write committed in a caller's transaction (`takeOverPendingMerchant`),
+   * announced once it commits.
+   */
+  async announceStatusWritten(id: string): Promise<void> {
+    await this.eventBus.emit(USER_STATUS_WRITTEN_EVENT, new UserStatusWrittenEvent(id));
+  }
+
   private async emitAccountDeleted(
     id: string,
     reason: string,
@@ -1749,6 +1771,7 @@ export class UsersService implements IUsersService {
       );
     }
     this.logger.log(`User restored: ${id}`);
+    await this.announceStatusWritten(id);
 
     await this.eventBus.emit(
       'admin.user.restored',
@@ -2499,6 +2522,7 @@ export class UsersService implements IUsersService {
     if (!updated) {
       throw new NotFoundException(appError('USER_NOT_FOUND'));
     }
+    await this.announceStatusWritten(userId);
     return updated;
   }
 
@@ -2508,7 +2532,9 @@ export class UsersService implements IUsersService {
    * the Google owner's; the caller passes a referral code only when the row
    * has none). Inside the sign-up transaction. Null when the row is no longer
    * a PENDING, unverified merchant (verified or changed meanwhile): the
-   * caller refuses and aborts.
+   * caller refuses and aborts. The account is ACTIVE only once the caller's
+   * transaction commits, so the caller announces it then
+   * (`announceStatusWritten`), never this write.
    */
   async takeOverPendingMerchant(
     userId: string,

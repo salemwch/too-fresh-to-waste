@@ -30,6 +30,7 @@ import { Test } from '@nestjs/testing';
 import mongoose, { type Connection, type Model, Types } from 'mongoose';
 
 import { asUser, headerAuthGuard } from '../../../test/helpers/location-manager-points';
+import { insertActiveShopOwner } from '../../../test/helpers/active-shop-owner';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { AnalyticsService } from '../../analytics/services/analytics.service';
 import { itemImpactOf } from '../../analytics/utils/item-impact.util';
@@ -146,7 +147,7 @@ describe('an order line keeps the offer image and weight it was placed with (rea
     await connection.collection('establishments').insertOne({
       _id: id,
       name: 'Patisserie Test',
-      ownerId: new Types.ObjectId(),
+      ownerId: await insertActiveShopOwner(connection),
       phoneNumber: '+21671000000',
       type: 'bakery',
       address: {
@@ -285,13 +286,19 @@ describe('an order line keeps the offer image and weight it was placed with (rea
         _id: order._id,
       } as never)) as unknown as { customerId: Types.ObjectId; merchantId: Types.ObjectId };
       // The detail joins the merchant's user row; an order whose merchant has none reads as no one's.
-      await connection.collection('users').insertOne({
-        _id: stored.merchantId,
-        email: `m-${stored.merchantId.toHexString()}@example.test`,
-        firstName: 'Sami',
-        lastName: 'Merchant',
-        role: 'merchant',
-      });
+      // The shop's owner row is on file already (`insertActiveShopOwner`): named here.
+      await connection.collection('users').updateOne(
+        { _id: stored.merchantId },
+        {
+          $set: {
+            email: `m-${stored.merchantId.toHexString()}@example.test`,
+            firstName: 'Sami',
+            lastName: 'Merchant',
+            role: 'merchant',
+          },
+        },
+        { upsert: true },
+      );
       return {
         id: String(order._id),
         customer: asUser(stored.customerId, UserRole.CONSUMER),

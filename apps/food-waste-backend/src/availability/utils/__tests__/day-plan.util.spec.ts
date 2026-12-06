@@ -460,6 +460,32 @@ describe('dayOfferRefusal and dayActions', () => {
     expect(dayActions({ state, ...OPEN }, LISTING, refs)).toEqual(actions);
   });
 
+  it.each<[string, DayState, DayOfferRefs | null, DailyBagAction[], DailyBagAction[]]>([
+    ['failed (Retry)', 'failed', null, ['publish', 'quantity', 'pause'], ['quantity', 'pause']],
+    ['planned', 'planned', null, ['publish', 'quantity', 'pause'], ['quantity', 'pause']],
+    [
+      'cancelled',
+      'cancelled',
+      offer({ status: OfferStatus.CANCELLED }),
+      ['publish', 'quantity'],
+      ['quantity'],
+    ],
+    [
+      'on sale, the offer paused by the hold',
+      'published',
+      offer({ status: OfferStatus.PAUSED }),
+      ['quantity', 'resumeSale'],
+      ['quantity'],
+    ],
+    ['on sale', 'published', offer(), ['quantity', 'pauseSale'], ['quantity', 'pauseSale']],
+  ])(
+    '%s, in a shop held for its owner: nothing that puts the bags on sale, back once released',
+    (_label, state, refs, released, held) => {
+      expect(dayActions({ state, ...OPEN }, LISTING, refs, true)).toEqual(held);
+      expect(dayActions({ state, ...OPEN }, LISTING, refs, false)).toEqual(released);
+    },
+  );
+
   it('with no live offer, there is no sale to pause or resume', () => {
     for (const action of DAY_OFFER_ACTIONS) {
       expect(saleRefusal(action, null)).toBe('OFFER_NOT_FOUND');

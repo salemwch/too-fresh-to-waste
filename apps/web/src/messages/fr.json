@@ -3233,7 +3233,7 @@
         "TRIAL_EXPIRED": "Votre abonnement a expiré. Renouvelez-le, puis réessayez.",
         "SHOP_PAUSED": "Votre commerce est en pause. Reprenez les commandes, puis réessayez.",
         "SHOP_PUBLISHING_STOPPED": "Un administrateur a annulé une de vos offres aujourd'hui. Rien d'autre ne peut être mis en vente avant demain.",
-        "DAILY_BAG_OWNER_INACTIVE": "Les paniers d'aujourd'hui n'ont pas été mis en vente automatiquement : le compte du propriétaire du commerce n'est pas actif. Touchez Réessayer pour les mettre en vente vous-même, ou contactez le support.",
+        "DAILY_BAG_OWNER_INACTIVE": "Les paniers d'aujourd'hui n'ont pas été mis en vente, car le compte du propriétaire du commerce n'est pas actif : son adresse e-mail n'est pas encore confirmée, ou le compte est suspendu. Dès qu'il est de nouveau actif, touchez Réessayer.",
         "DAILY_BAG_WINDOW_OVER": "Le retrait d'aujourd'hui s'est terminé avant que les paniers puissent être mis en vente.",
         "DAILY_BAG_PUBLISH_FAILED": "Les paniers d'aujourd'hui n'ont pas pu être mis en vente automatiquement. Touchez Réessayer pour recommencer.",
         "other": "Vos paniers n'ont pas pu être mis en vente. Réessayez, ou vérifiez votre commerce et votre panier."

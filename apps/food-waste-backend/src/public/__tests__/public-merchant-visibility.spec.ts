@@ -75,6 +75,12 @@ const CASES: Array<[string, PublicPageInput, PublicPageState]> = [
     { ...trading, status: EstablishmentStatus.SUSPENDED },
     'hidden',
   ],
+  [
+    "a store held for its owner's account",
+    { ...trading, ownerHold: { at: EARLIER, status: 'SUSPENDED' } },
+    'lapsed',
+  ],
+  ['a store whose hold was cleared to null', { ...trading, ownerHold: null }, 'trading'],
   ['a pending store', { ...trading, status: EstablishmentStatus.PENDING }, 'hidden'],
   ['a rejected store', { ...trading, status: EstablishmentStatus.REJECTED }, 'hidden'],
   ['an inactive store', { ...trading, status: EstablishmentStatus.INACTIVE }, 'hidden'],

@@ -22,6 +22,7 @@ import { getModelToken } from '@nestjs/mongoose';
 import { Test, type TestingModule } from '@nestjs/testing';
 import mongoose, { type ClientSession, type Connection, type Model, Types } from 'mongoose';
 
+import { insertActiveShopOwner } from '../../../test/helpers/active-shop-owner';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { ORDER_PREPARABLE_EVENT, OrderPreparableEvent } from '../../common/events/order.events';
 import { EventBusService } from '../../common/services/event-bus/event-bus.service';
@@ -215,7 +216,7 @@ describe('a new delivery order reaches nearby drivers once it can be prepared (r
     await connection.collection('establishments').insertOne({
       _id: id,
       name: 'Patisserie Test',
-      ownerId: new Types.ObjectId(),
+      ownerId: await insertActiveShopOwner(connection),
       phoneNumber: '+21671000000',
       type: 'bakery',
       address: {
