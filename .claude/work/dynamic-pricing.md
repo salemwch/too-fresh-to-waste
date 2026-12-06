@@ -1,0 +1,163 @@
+---
+status: in-progress
+scope: cross-app
+gate:
+  pnpm --filter @foodwaste/backend check:all (backend PR); pnpm --filter
+  @foodwaste/web type-check + check:design, pnpm --filter @foodwaste/mobile test
+  (clients PR)
+---
+
+# Dynamic pricing
+
+> Owner idea of 2026-11-30, moved out of the former
+> `daily-bags-and-dynamic-pricing.md` when the owner scoped the daily work to
+> `merchant-daily-availability.md`. Applies to the bag listings that work
+> introduced. Authorized 2026-12-06 (see Decisions).
+
+## Intent
+
+Optionally, the price of a Surprise Bag that is not selling steps down towards
+closing, inside a range the merchant chose. Customers see only the current
+price.
+
+## Verified facts (read 2026-11-30)
+
+| #   | Fact                                                                                     | Source                                                                          |
+| --- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| V6  | An order copies the offer's current price when it is placed.                             | `orders/order.service.ts:2616-2627`                                             |
+| V7  | `update` re-runs the pricing check and invalidates every discovery list.                 | `offers.service.ts:2149-2151`, `:2218-2226`, `invalidateDiscoveryCaches` `:548` |
+| V8  | `OfferGateway.notifyPriceDrop` exists but nothing calls it; English-only, with an emoji. | `websocket/gateways/offer.gateway.ts:180-206`                                   |
+| V9  | The notification engine's catalogue holds one message type, `favoriteBackMessage`.       | `notifications/engine/messages/message-catalogue.ts:11`                         |
+| V11 | Merchant pricing stats read offer prices.                                                | `getMerchantPricingStats`, `offers.service.ts:4411` (body not read)             |
+
+### Re-checked 2026-12-06 against `596449cf`
+
+| #   | Fact now                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Source                                                                                       |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| V6  | Holds, moved. An order copies `offer.pricing.discountedPrice` into `unitPrice` / `totalPrice` when it is placed; no client-quoted price is sent.                                                                                                                                                                                                                                                                                                                                                                  | `orders/order.service.ts:2562-2577`                                                          |
+| V7  | Holds, moved. `update` re-runs `validatedOfferPricing` (`:2693`) and purges every discovery list after a non-status edit (`:2770-2774`); `invalidateDiscoveryCaches` is `:832`. A merchant may PATCH a listing offer's price while nobody holds a reservation (`assertMayUpdate`, `OFFER_HAS_RESERVATIONS`).                                                                                                                                                                                                      | `offers/offers.service.ts`                                                                   |
+| V8  | Holds, wider than written. `notifyPriceDrop` is `:180-206`, and no class injects `OfferGateway` at all: it is only provided and exported (`websocket.module.ts:48,50`). No client listens for `offer:price_drop`. There is no "offer update pushed" path to reuse.                                                                                                                                                                                                                                                | `websocket/gateways/offer.gateway.ts`                                                        |
+| V9  | Holds, with a catch. The catalogue holds only `favoriteBackMessage` (`message-catalogue.ts:11`), and the engine **does not read the catalogue**: `plan`, `check` and `dispatch` call the favourite-back loader, recipient check, composer and deep link directly (`notification-engine.service.ts:61-75, 231-234, 437-532, 617`). A second type needs the engine to choose by `row.type`. The send key is (type, user, offer, Tunis day) (`sendKeyOf`), so one person gets a type at most once per offer per day. | `notifications/engine/`                                                                      |
+| V11 | Holds, moved. `getMerchantPricingStats` is `offers.service.ts:5794`; it averages `pricing.discountedPrice` over offers (`:5819`, `:5846`, comment "price is fixed at creation"). The zone comparison `aggregateZoneStats` does too (`:6014`).                                                                                                                                                                                                                                                                     | `offers/offers.service.ts`                                                                   |
+| V12 | A day's offer is built from the listing's price at publish (`listingDayOffer`), with `availableFrom` = publish time and `availableUntil` = pickup end.                                                                                                                                                                                                                                                                                                                                                            | `availability/daily-bags.service.ts:660-678`, `offers.service.ts:1190-1230`                  |
+| V13 | "Bags added later" = `setListingOfferTotal` raising the day offer's `totalQuantity`; the price lives on the offer, so added bags already sell at the current price.                                                                                                                                                                                                                                                                                                                                               | `offers.service.ts:1250-1290`                                                                |
+| V14 | Other readers of `pricing.discountedPrice` an offer that moves would mislead: admin `getStats` revenue (`soldQuantity x discountedPrice`, `admin/services/offer-management.service.ts:327`). Suggestions and shortcuts read hand-made offers only (`listingId: null`: `bag-suggestions.service.ts:94`, `offer-shortcuts.util.ts:185`), so are not affected. Sort, price filters, cards and orders should read the current price, and do.                                                                          | as cited                                                                                     |
+| V15 | The favourite-back consent covers "a heads-up when saved **offers** are back" (mobile `favoriteBack.sheet.title`); a shop favourite is `FavoriteType.ESTABLISHMENT`.                                                                                                                                                                                                                                                                                                                                              | `notifications/consent/favorite-back-consent.ts`, `favorites/schemas/favorite.schema.ts:4-8` |
+| V16 | The cron slots `35 * * * * *` (daily bags) and `10 4-59/5 * * * *` (engine sweep) are taken.                                                                                                                                                                                                                                                                                                                                                                                                                      | `common/constants/cron-schedule.constant.ts:65,78`                                           |
+
+## Design
+
+- **The merchant sets** a starting discount (40 % or more) and a deepest
+  discount (90 % at most; suggested 70 %), per bag listing, off by default.
+- **Five price levels**, evenly spaced, each through the existing pricing check.
+- **Steps down** at each fifth of the sales window **only if bookings are behind
+  pace** (booked < total x elapsed share). Never rises within a day.
+- **One pure function** in `packages/shared` computes the level; the server
+  sweep and the merchant preview both use it.
+- **Applying a level:** pricing check, a write guarded on the current level,
+  discovery caches invalidated (V7), offer update pushed, one "price dropped"
+  notice to users who favourited the store through the notification engine (V9).
+  V8 removed.
+- **Orders keep their price** (V6). Bags added later take the current level.
+
+## Plan (2026-12-06)
+
+1. **Shared** `packages/shared/src/pricing/dynamic-pricing.ts`:
+   `dynamicPriceLevels(original, start, deepestDiscount)` -> 5 prices, each a
+   multiple of 100 millimes, half up, clamped into 40-90 % off, never above the
+   level before;
+   `dynamicPricingStep({ level, checkpoint, from, until, now, total, booked })`
+   -> the next `{ checkpoint, level }` or null. Checkpoints at 1/5 .. 4/5 of
+   [availableFrom, availableUntil]; at most one step per checkpoint, and only if
+   `booked < total x share`.
+2. **Listing** `dynamicPricing { enabled (false), deepestDiscount (70) }`,
+   validated 40-90 and not below the start discount. **Offer**
+   `dynamicPricing { startPrice, levels, level, checkpoint, noticeDate, stoppedAt }`,
+   copied at publish when the listing has it on.
+3. **Sweep** `DynamicPricingSweepTask` (own cron slot + `CronLockName`), reads
+   active listing offers with `dynamicPricing` and not stopped; writes the next
+   level guarded on `{ level, checkpoint, pricing.discountedPrice }`; purges
+   discovery caches once per run that changed a price. A manual price edit on
+   the offer sets `stoppedAt` (the merchant's word wins).
+4. **Engine** chooses by `row.type` (a handler per message: offer check,
+   recipient check, composer, deep link). New type `price_reduced`: route,
+   catalogue, default copy en / fr / ar, engine type switch. The first drop of
+   the day claims `noticeDate` on the offer and plans one send per shop
+   favourite (consumer, ACTIVE, consent, no open order on the offer).
+   `OfferGateway.notifyPriceDrop` removed.
+5. **Stats** `getMerchantPricingStats` and `aggregateZoneStats` read what each
+   order paid; admin `getStats` revenue too (V14).
+6. **Web** merchant toggle + 5-level preview in the Design F window; "Price
+   reduced" label on web and mobile cards from a server field (`priceReduced`),
+   checked in fr and ar.
+7. Gates, then the four lenses once; one PR, owner approves push / merge.
+
+## Tasks & Acceptance
+
+- [ ] **Shared level function.** Accept: unit table over boundaries; every level
+      a multiple of 0.1 TND and 40-90 % off; never rises.
+- [ ] **Backend.** Accept, on real MongoDB, failing first: the price never
+      rises; a bag on pace keeps its price; every level 40-90 % and a multiple
+      of 100 millimes; an order placed before a drop keeps its price; a bag
+      added later takes the current level; two sweeps never step twice; the
+      notice is sent once per offer per day.
+- [ ] **Stats** read paid prices. Accept: a bag sold at 6.000 then dropped to
+      4.000 averages what orders paid.
+- [ ] **Clients.** Merchant toggle and preview (web, Design F, no sideways
+      scroll); "Price reduced" on offer cards (web, mobile; mobile ships with
+      the next AAB), checked in fr and ar.
+
+## Decisions
+
+### 2026-11-30 (owner)
+
+- **Drops by time and only when bags are not selling.** Rejected: time only
+  (customers learn to wait for the lowest price).
+- **Customers see only the current price** and a drop notice. Rejected: showing
+  the schedule.
+- **The 40-90 % rule applies to every level.**
+- **Reference:** the market leader's Dynamic Pricing appendix, pasted by the
+  owner (their help centre refuses automated reads): optional toggle; 40-75 %
+  off the bag value; five levels; starting price from how many bags usually
+  sell; continuous adjustment; bags added later take the current level; fee is a
+  fixed percentage of the consumer price. Ours: the merchant sets the range; v1
+  has no history-based starting price.
+- **Deferred** until `merchant-daily-availability.md` is done (owner
+  requirements doc, same day).
+
+### 2026-12-06 (owner)
+
+- **Authorized.** `merchant-daily-availability.md` is `done`; this work starts
+  now. Replaces "Deferred" and "Not authorized" above.
+- **Discount range.** The deepest discount suggested by default is 70 %. The
+  merchant can choose anywhere from 40 % to 90 %. The feature is off by default
+  for each bag listing. (Closes open question 1.)
+- **Rounding.** Every price level rounds to the nearest 100 millimes, half up
+  (2.440 -> 2.400, 2.450 -> 2.500, 1.460 -> 1.500). After rounding, a level must
+  still be between 40 % and 90 % off; it is clamped if not. Replaces open
+  question 2 (10 millimes).
+- **"Price dropped" notice** to users who favourited the store: at most once per
+  offer per day, through the notification engine, in en / fr / ar. The unused
+  `OfferGateway.notifyPriceDrop` (V8) is removed. (Closes open question 3.)
+- **Scope of v1:** backend, web and mobile.
+- **A price that depends on sales history** (open question 4): v2, not now.
+- **The offer card never shows a third price.** It keeps the two it has today
+  (the original price struck through, and the current price); only the current
+  price changes.
+- **Card label: "Price reduced"** (owner's wording, not "Price dropped"), shown
+  only while the current price is below the day's starting price. Never a
+  permanent "Dynamic price" label. Rejected: no label (a drop nobody sees sells
+  nothing). (Closes open question 6.)
+- **Pricing stats read what each order paid** (V11), in this PR, weighted by
+  quantity. Rejected: the day's starting price (shows the asking price, not what
+  customers paid); leaving it (dynamic offers would pull suggested prices down).
+  (Closes open question 5.)
+
+## Open questions
+
+1. ~~Default deepest discount~~ - decided 2026-12-06 (70 %).
+2. ~~Price step for levels~~ - decided 2026-12-06 (100 millimes, half up).
+3. ~~Drop notices~~ - decided 2026-12-06 (once per offer per day).
+4. ~~A starting price that varies by history~~ - decided 2026-12-06 (v2).
+5. ~~Pricing stats~~ - decided 2026-12-06 (read what each order paid).
+6. ~~Card label~~ - decided 2026-12-06 ("Price reduced" while below start).
