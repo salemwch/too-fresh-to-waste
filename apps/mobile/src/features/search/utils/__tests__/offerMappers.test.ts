@@ -7,6 +7,8 @@
  * while the logic was triplicated.
  */
 
+import { EstablishmentType, offerVisual } from '@foodwaste/shared';
+
 import { CtaState, OfferStatus, OfferType } from '@/features/offers/types/offer.types';
 
 import {
@@ -140,11 +142,53 @@ describe('nearbyOfferToListItem', () => {
   });
 });
 
+describe('nearbyOfferToListItem - the shop photo and type (DESIGN.md §13.18)', () => {
+  it('carries the shop photo, never the owner logo, as the card second choice', () => {
+    const result = nearbyOfferToListItem(
+      hit({ images: [], establishmentImage: 'https://cdn/front.jpg', establishmentType: 'bakery' }),
+    );
+    expect(result.establishment).toMatchObject({
+      image: 'https://cdn/front.jpg',
+      type: EstablishmentType.BAKERY,
+      profileImage: 'https://cdn/logo.png',
+    });
+    expect(offerVisual(result, result.establishment)).toEqual({
+      kind: 'photo',
+      url: 'https://cdn/front.jpg',
+    });
+  });
+
+  it('leaves both out when an older API sends neither, so the cover reads `other`', () => {
+    const result = nearbyOfferToListItem(hit({ images: [] }));
+    expect(result.establishment).not.toHaveProperty('image');
+    expect(result.establishment).not.toHaveProperty('type');
+    expect(offerVisual(result, result.establishment)).toEqual({
+      kind: 'cover',
+      type: EstablishmentType.OTHER,
+      name: 'Boulangerie',
+    });
+  });
+
+  it('names a type this build does not know `other`', () => {
+    expect(
+      nearbyOfferToListItem(hit({ establishmentType: 'space_station' })).establishment.type,
+    ).toBe(EstablishmentType.OTHER);
+  });
+});
+
 describe('mapOfferSummaryToListItem', () => {
+  const shop = (over: Record<string, unknown> = {}) =>
+    ({
+      name: 'Pâtisserie',
+      profileImage: 'https://cdn/other.png',
+      type: 'pastry_shop',
+      ...over,
+    }) as never;
+
   // Establishment details live on the parent here, so they are passed in rather
   // than read off the offer.
   it('uses the establishment passed in, not any on the offer', () => {
-    const result = mapOfferSummaryToListItem(offer(), 'Pâtisserie', 'https://cdn/other.png', 900);
+    const result = mapOfferSummaryToListItem(offer(), shop(), 900);
 
     expect(result.establishment.name).toBe('Pâtisserie');
     expect(result.establishment.profileImage).toBe('https://cdn/other.png');
@@ -152,14 +196,40 @@ describe('mapOfferSummaryToListItem', () => {
   });
 
   it('omits profileImage when the establishment has none', () => {
-    const result = mapOfferSummaryToListItem(offer(), 'Pâtisserie', null, 900);
+    const result = mapOfferSummaryToListItem(offer(), shop({ profileImage: null }), 900);
 
     expect(result.establishment).not.toHaveProperty('profileImage');
   });
 
   it('applies the same CTA rules', () => {
-    expect(mapOfferSummaryToListItem(offer({ availableQuantity: 0 }), 'X', null, 1).ctaState).toBe(
+    expect(mapOfferSummaryToListItem(offer({ availableQuantity: 0 }), shop(), 1).ctaState).toBe(
       CtaState.SOLD_OUT,
     );
+  });
+
+  it("carries the shop's own photo and type for the card's fallbacks (DESIGN.md §13.18)", () => {
+    const result = mapOfferSummaryToListItem(
+      offer({ images: [] }),
+      shop({ image: 'https://cdn/front.jpg' }),
+      1,
+    );
+    expect(result.establishment).toMatchObject({
+      image: 'https://cdn/front.jpg',
+      type: EstablishmentType.PASTRY_SHOP,
+    });
+    expect(offerVisual(result, result.establishment)).toEqual({
+      kind: 'photo',
+      url: 'https://cdn/front.jpg',
+    });
+  });
+
+  it('draws the cover when neither the offer nor the shop has a photo', () => {
+    const result = mapOfferSummaryToListItem(offer({ images: [] }), shop(), 1);
+    expect(result.establishment).not.toHaveProperty('image');
+    expect(offerVisual(result, result.establishment)).toEqual({
+      kind: 'cover',
+      type: EstablishmentType.PASTRY_SHOP,
+      name: 'Pâtisserie',
+    });
   });
 });

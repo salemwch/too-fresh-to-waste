@@ -11,6 +11,7 @@ import { ClientSession, FilterQuery, Model, Types, PipelineStage, FlattenMaps } 
 import { FAVORITE_REMOVED_EVENT, FavoriteAddedEvent, FavoriteRemovedEvent } from '../common/events';
 import { EventBusService } from '../common/services/event-bus/event-bus.service';
 import { QueryOptimizer } from '../common/utils/query-optimization.util';
+import { firstShopPhoto } from '../common/utils/shop-photo.util';
 import { TimezoneUtil } from '../common/utils/timezone.util';
 import {
   EstablishmentDocument,
@@ -695,7 +696,16 @@ export class FavoritesService {
                   let: { estId: '$establishmentId' },
                   pipeline: [
                     { $match: { $expr: { $eq: ['$_id', '$$estId'] } } },
-                    { $project: { _id: 1, name: 1, type: 1, averageRating: 1, totalReviews: 1 } },
+                    {
+                      $project: {
+                        _id: 1,
+                        name: 1,
+                        type: 1,
+                        averageRating: 1,
+                        totalReviews: 1,
+                        image: firstShopPhoto('$images'),
+                      },
+                    },
                   ],
                   as: 'establishmentId',
                 },

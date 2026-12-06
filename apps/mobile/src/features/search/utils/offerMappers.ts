@@ -10,11 +10,16 @@
  * place. Pure functions, no React, no I/O.
  */
 
-import { Currency } from '@foodwaste/shared';
+import { Currency, toEstablishmentType } from '@foodwaste/shared';
 
 import { CtaState, OfferStatus, OfferType } from '@/features/offers/types/offer.types';
 
-import type { MapOfferSummary, NearbyOffer, ProximitySearchResult } from '@/features/offers/hooks';
+import type {
+  MapEstablishment,
+  MapOfferSummary,
+  NearbyOffer,
+  ProximitySearchResult,
+} from '@/features/offers/hooks';
 import type { OfferListItem } from '@/features/offers/types/offer.types';
 import type { DistanceInfo } from '@foodwaste/shared';
 
@@ -58,13 +63,20 @@ interface OfferCore {
   availableQuantity: number;
 }
 
-/** Shared body of both mappers below — everything independent of establishment. */
-const toListItem = (
-  offer: OfferCore,
-  establishmentName: string,
-  establishmentImage: string | null | undefined,
-  distanceMeters: number,
-): OfferListItem => ({
+/**
+ * The shop fields a card reads: its name, the owner's logo, and the shop's own
+ * photo and type, which the card falls back to when the offer has no photo
+ * (`offerVisual`, DESIGN.md §13.18).
+ */
+export interface CardShop {
+  name: string;
+  logo: string | null | undefined;
+  image?: string | undefined;
+  type?: string | undefined;
+}
+
+/** Shared body of both mappers below. */
+const toListItem = (offer: OfferCore, shop: CardShop, distanceMeters: number): OfferListItem => ({
   id: offer._id,
   title: offer.title,
   type: OfferType.SURPRISE_BAG,
@@ -79,9 +91,11 @@ const toListItem = (
   availableFrom: offer.availableFrom,
   availableUntil: offer.availableUntil,
   establishment: {
-    name: establishmentName,
+    name: shop.name,
     // Conditional spread: exactOptionalPropertyTypes rejects `profileImage: undefined`.
-    ...(establishmentImage != null ? { profileImage: establishmentImage } : {}),
+    ...(shop.logo != null ? { profileImage: shop.logo } : {}),
+    ...(shop.image !== undefined ? { image: shop.image } : {}),
+    ...(shop.type !== undefined ? { type: toEstablishmentType(shop.type) } : {}),
   },
   distance: distanceMeters,
   ctaState: deriveCtaState(offer.availableFrom, offer.availableQuantity),
@@ -95,8 +109,12 @@ export const nearbyOfferToListItem = (
   const { item, distance } = result;
   return toListItem(
     item,
-    item.establishmentName,
-    item.establishmentLogo,
+    {
+      name: item.establishmentName,
+      logo: item.establishmentLogo,
+      image: item.establishmentImage,
+      type: item.establishmentType,
+    },
     distanceToMeters(distance),
   );
 };
@@ -107,7 +125,16 @@ export const nearbyOfferToListItem = (
  */
 export const mapOfferSummaryToListItem = (
   offer: MapOfferSummary,
-  establishmentName: string,
-  establishmentImage: string | null | undefined,
+  establishment: Pick<MapEstablishment, 'name' | 'profileImage' | 'image' | 'type'>,
   distanceMeters: number,
-): OfferListItem => toListItem(offer, establishmentName, establishmentImage, distanceMeters);
+): OfferListItem =>
+  toListItem(
+    offer,
+    {
+      name: establishment.name,
+      logo: establishment.profileImage,
+      image: establishment.image,
+      type: establishment.type,
+    },
+    distanceMeters,
+  );

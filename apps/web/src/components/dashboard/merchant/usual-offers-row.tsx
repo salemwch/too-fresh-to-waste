@@ -1,17 +1,19 @@
 'use client';
 
-import { useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Package, RefreshCw, Repeat, RotateCcw } from 'lucide-react';
+import { RefreshCw, Repeat, RotateCcw } from 'lucide-react';
 import { cn } from '@foodwaste/ui';
 
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useShowAfterDelay } from '@/hooks/use-show-after-delay';
 import { FailureReference } from '@/components/failure-reference';
+import { OfferThumbnail } from '@/components/photo/OfferThumbnail';
 import { useFailureCopy } from '@/lib/use-failure-copy';
 import { useFormat } from '@/lib/use-format';
 import type { OfferShortcut, OfferShortcuts } from '@/types/dashboard';
+
+import type { OfferShopOf } from './offer-shop';
 
 interface UsualOffersRowProps {
   data: OfferShortcuts | undefined;
@@ -21,6 +23,8 @@ interface UsualOffersRowProps {
   onRetry: () => void;
   /** The owner has several shops: each card names its own. */
   multiShop: boolean;
+  /** Each card's shop, for its image box when the offer has no photo (`useOfferShopOf`). */
+  shopOf: OfferShopOf;
   /** Why nothing here can be put on sale now (shop not approved, suspended), or null. */
   blockedReason: string | null;
   onReactivate: (offer: OfferShortcut) => void;
@@ -43,6 +47,7 @@ export function UsualOffersRow({
   isFetching,
   onRetry,
   multiShop,
+  shopOf,
   blockedReason,
   onReactivate,
   onRepeatYesterday,
@@ -104,6 +109,7 @@ export function UsualOffersRow({
             key={offer.id}
             offer={offer}
             multiShop={multiShop}
+            shopOf={shopOf}
             blocked={blockedReason !== null}
             onReactivate={onReactivate}
           />
@@ -156,32 +162,21 @@ export function UsualOffersRow({
 interface UsualOfferCardProps {
   offer: OfferShortcut;
   multiShop: boolean;
+  shopOf: OfferShopOf;
   blocked: boolean;
   onReactivate: (offer: OfferShortcut) => void;
 }
 
-function UsualOfferCard({ offer, multiShop, blocked, onReactivate }: UsualOfferCardProps) {
+function UsualOfferCard({ offer, multiShop, shopOf, blocked, onReactivate }: UsualOfferCardProps) {
   const tm = useTranslations('dashboard.merchantOffers');
   const fmt = useFormat();
-  const [imageFailed, setImageFailed] = useState(false);
   const { originalPrice, discountedPrice, currency } = offer.pricing;
 
   return (
     <li className='flex flex-col gap-sm rounded-lg border border-border bg-white p-md shadow-sm'>
       <div className='flex items-start gap-sm'>
-        <div className='h-12 w-12 shrink-0 overflow-hidden rounded-md bg-slate-100 flex items-center justify-center'>
-          {offer.image && !imageFailed ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={offer.image}
-              alt=''
-              className='h-full w-full object-cover'
-              onError={() => setImageFailed(true)}
-            />
-          ) : (
-            <Package className='h-5 w-5 text-slate-400' aria-hidden='true' />
-          )}
-        </div>
+        {/* The offer's photo, else its shop's, else the cover (§13.18); the title beside it names it. */}
+        <OfferThumbnail photo={offer.image} shop={shopOf(offer.establishment)} size='sm' alt='' />
         <div className='min-w-0 flex-1'>
           <p className='truncate text-sm font-semibold text-slate-900'>{offer.title}</p>
           {multiShop && (

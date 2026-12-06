@@ -10,7 +10,7 @@
  * - Type-safe with backend schema integration
  */
 
-import { CtaState, formatOfferPrice } from '@foodwaste/shared';
+import { CtaState, formatOfferPrice, offerVisual } from '@foodwaste/shared';
 import IoniconsIcon from '@react-native-vector-icons/ionicons';
 import React, { memo, useMemo, useCallback, useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -38,6 +38,7 @@ import { Card } from '../../atoms/Card';
 import { ShimmerBlock } from '../../atoms/ShimmerBlock/ShimmerBlock';
 import { Text } from '../../atoms/Text';
 import { useShimmerAnimation } from '../../atoms/ShimmerBlock/useShimmerAnimation';
+import { OfferCover } from '../../molecules/OfferCover';
 
 import { formatPickupTime, formatDistance, formatStartTime } from './OfferCard.types';
 
@@ -45,9 +46,10 @@ import type { TypographyVariant } from '../../../types';
 import type { MascotVariant, OfferCardProps } from './OfferCard.types';
 
 /**
- * Placeholder image for missing offer images
+ * No photo has failed yet. Frozen and module-level, so resetting to it on a
+ * recycled cell is a no-op React bails out of, not a new array per render.
  */
-const PLACEHOLDER_IMAGE = 'https://via.placeholder.com/400x300/E5E7EB/9CA3AF?text=No+Image';
+const NO_FAILED_URLS: readonly string[] = Object.freeze([]);
 
 /**
  * Color constants for OfferCard component
@@ -300,14 +302,26 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
   const [isImageLoaded, setIsImageLoaded] = useState(false);
   const [useRawUrl, setUseRawUrl] = useState(false);
   const [logoLoadFailed, setLogoLoadFailed] = useState(false);
-  const shimmerAnim = useShimmerAnimation('gradient', !isImageLoaded);
+  // Photos that failed to load in this cell: `offerVisual` skips each, so a
+  // broken offer photo falls to the shop's and a broken shop photo to the
+  // cover (DESIGN.md §13.18).
+  const [failedUrls, setFailedUrls] = useState<readonly string[]>(NO_FAILED_URLS);
+
+  // Photo, shop photo or cover: decided once, in @foodwaste/shared.
+  const visual = useMemo(
+    () => offerVisual(offer, offer.establishment, failedUrls),
+    [offer, failedUrls],
+  );
+  const showsPhoto = visual.kind === 'photo';
+  const shimmerAnim = useShimmerAnimation('gradient', showsPhoto && !isImageLoaded);
 
   // Reset shimmer when FlashList recycles this cell for a different offer
   useEffect(() => {
     setIsImageLoaded(false);
     setUseRawUrl(false);
     setLogoLoadFailed(false);
-  }, [offer.image]);
+    setFailedUrls(NO_FAILED_URLS);
+  }, [offer.image, offer.establishment?.image]);
 
   // ✅ PERFORMANCE: Debug logs removed (use React DevTools Profiler instead)
 
@@ -358,14 +372,30 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
     [isNotStarted, offer.availableFrom],
   );
 
-  // Image source with fallback: optimized URL → raw URL → placeholder
+  // The photo's source: the optimized URL, then the raw one. Null for the cover.
+  const photoUrl = visual.kind === 'photo' ? visual.url : null;
   const imageSource = useMemo(() => {
-    const rawUri = offer.image ?? PLACEHOLDER_IMAGE;
+    if (photoUrl === null) return null;
     const uri = useRawUrl
-      ? rawUri
-      : (getOptimizedImageUrl(rawUri, IMAGE_PRESETS.listCard) ?? rawUri);
+      ? photoUrl
+      : (getOptimizedImageUrl(photoUrl, IMAGE_PRESETS.listCard) ?? photoUrl);
     return { uri, priority: FastImage.priority.normal, cache: FastImage.cacheControl.immutable };
-  }, [offer.image, useRawUrl]);
+  }, [photoUrl, useRawUrl]);
+
+  const handleImageError = useCallback(() => {
+    if (photoUrl === null || imageSource === null) return;
+    // Retry the raw URL only when it differs: with transforms off the
+    // "optimized" URL is the raw one, and retrying would request the same
+    // broken image twice.
+    if (!useRawUrl && imageSource.uri !== photoUrl) {
+      setUseRawUrl(true);
+      return;
+    }
+    // Nothing else to try for this URL: the next choice (shop photo or cover).
+    setUseRawUrl(false);
+    setIsImageLoaded(false);
+    setFailedUrls(prev => [...prev, photoUrl]);
+  }, [imageSource, photoUrl, useRawUrl]);
 
   // Get establishment rating for display
   const hasRating = useMemo(
@@ -450,24 +480,23 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
         mascotVariant != null ? styles.imageContainerWithStrip : undefined,
       ]}
     >
-      <FastImage
-        source={imageSource}
-        style={styles.image}
-        resizeMode={FastImage.resizeMode.cover}
-        accessibilityIgnoresInvertColors
-        onLoad={() => setIsImageLoaded(true)}
-        onError={() => {
-          // Fall back only when there is a different URL to fall back to. With
-          // transforms off the "optimized" URL is the raw one, and retrying it
-          // would request the same broken image twice.
-          if (!useRawUrl && offer.image && imageSource.uri !== offer.image) {
-            setUseRawUrl(true);
-          } else {
-            setIsImageLoaded(true);
-          }
-        }}
-      />
-      {!isImageLoaded && (
+      {imageSource !== null ? (
+        <FastImage
+          source={imageSource}
+          style={styles.image}
+          resizeMode={FastImage.resizeMode.cover}
+          accessibilityIgnoresInvertColors
+          onLoad={() => setIsImageLoaded(true)}
+          onError={handleImageError}
+        />
+      ) : (
+        visual.kind === 'cover' && (
+          // The card is one labelled button already, so the cover is hidden
+          // from the reader like the photo it stands for.
+          <OfferCover type={visual.type} name={visual.name} decorative testID={`${testID}-cover`} />
+        )
+      )}
+      {showsPhoto && !isImageLoaded && (
         <ShimmerBlock
           animValue={shimmerAnim}
           width='100%'

@@ -23,6 +23,7 @@ import { cn } from '@foodwaste/ui';
 import { Button } from '@/components/ui/button';
 import { OfferStatus } from '@foodwaste/shared';
 import { OfferCard } from './offer-card';
+import { useOfferShopOf } from './offer-shop';
 import { MERCHANT_OFFER_STATUS, MERCHANT_OFFER_STATUS_TABS } from './offer-status';
 import { OneOffOfferPanel } from './one-off-offer-panel';
 import {
@@ -235,7 +236,7 @@ export function MerchantOffersView() {
   const [repeatOpen, setRepeatOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<MerchantOffer | null>(null);
 
-  // ── Status counts (lightweight — limit=1, reads meta.total) ────────────────
+  // ── Status counts (lightweight - limit=1, reads meta.total) ────────────────
   const statusCounts = useOfferStatusCounts();
   // All is every status, paused and suspended offers among them.
   const totalCount = MERCHANT_OFFER_STATUS_TABS.reduce((sum, s) => sum + statusCounts[s], 0);
@@ -277,6 +278,7 @@ export function MerchantOffersView() {
     void refetchShortcuts();
   }, [refetchShortcuts]);
   const multiShop = (useMyEstablishments().data?.length ?? 0) > 1;
+  const shopOf = useOfferShopOf();
   const reactivateShortcut = useCallback((offer: OfferShortcut) => setReactivateTarget(offer), []);
   const openRepeat = useCallback(() => setRepeatOpen(true), []);
   const closeRepeat = useCallback(() => setRepeatOpen(false), []);
@@ -464,6 +466,7 @@ export function MerchantOffersView() {
           isFetching={shortcutsQuery.isFetching}
           onRetry={retryShortcuts}
           multiShop={multiShop}
+          shopOf={shopOf}
           blockedReason={shortcutsBlockedReason}
           onReactivate={reactivateShortcut}
           onRepeatYesterday={openRepeat}
@@ -642,6 +645,7 @@ export function MerchantOffersView() {
               <OfferCard
                 key={offer.id}
                 offer={offer}
+                shop={shopOf(offer.establishment)}
                 isEstablishmentApproved={isEstablishmentApproved}
                 isPending={anyPending || showsPreviousList}
                 onPublish={() =>

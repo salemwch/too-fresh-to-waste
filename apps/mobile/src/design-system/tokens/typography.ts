@@ -32,6 +32,8 @@ export const BUNDLED_FACES = {
     bold: 'NotoSansArabic-Bold',
   },
   heading: 'Comfortaa-Bold',
+  /** Caveat: the automatic offer cover's type label only (DESIGN.md §13.18). */
+  hand: 'Caveat-SemiBold',
 } as const;
 
 const WEIGHT_VALUE = {
@@ -64,6 +66,13 @@ export const face = (weight: FaceWeight): TextStyle =>
 const headingFace = (): TextStyle =>
   usesBundledFaces() ? { fontFamily: BUNDLED_FACES.heading } : { fontWeight: WEIGHT_VALUE.bold };
 
+/**
+ * Caveat SemiBold: the automatic offer cover's type label only (§13.18). Not a
+ * third display face: never a title, label or anything a task depends on.
+ */
+const handFace = (): TextStyle =>
+  usesBundledFaces() ? { fontFamily: BUNDLED_FACES.hand } : { fontWeight: WEIGHT_VALUE.semibold };
+
 /** Every bundled Latin face, mapped to the Arabic face that replaces it. */
 const ARABIC_FACE_OF: Readonly<Record<string, string>> = {
   [BUNDLED_FACES.latin.regular]: BUNDLED_FACES.arabic.regular,
@@ -71,6 +80,8 @@ const ARABIC_FACE_OF: Readonly<Record<string, string>> = {
   [BUNDLED_FACES.latin.semibold]: BUNDLED_FACES.arabic.semibold,
   [BUNDLED_FACES.latin.bold]: BUNDLED_FACES.arabic.bold,
   [BUNDLED_FACES.heading]: BUNDLED_FACES.arabic.bold,
+  // Caveat has no Arabic letters; the cover sets Arabic in the body face anyway.
+  [BUNDLED_FACES.hand]: BUNDLED_FACES.arabic.semibold,
 };
 
 /**
@@ -332,6 +343,30 @@ const typographyStyles = {
       ...headingFace(),
       fontSize: fontSize.xl, // 20
       lineHeight: 28, // 20 × 1.4
+      letterSpacing: letterSpacing.normal,
+    },
+    /**
+     * The shop name on the automatic offer cover (§13.18): the one Comfortaa
+     * below 20px, because it is part of a picture, not text read at length.
+     */
+    coverName: {
+      ...headingFace(),
+      fontSize: fontSize.md, // 16
+      lineHeight: 20, // 16 × 1.25, two lines fit the smallest card's cover
+      letterSpacing: letterSpacing.normal,
+    },
+    /** The shop type on the automatic offer cover, in handwriting (§13.18). Latin only. */
+    coverTypeHand: {
+      ...handFace(),
+      fontSize: fontSize.lg, // 18
+      lineHeight: 22, // 18 × 1.22
+      letterSpacing: letterSpacing.normal,
+    },
+    /** The shop type on the automatic offer cover in Arabic: the body face, never Caveat. */
+    coverTypeBody: {
+      ...face('semibold'),
+      fontSize: fontSize.sm, // 12
+      lineHeight: 18, // 12 × 1.5
       letterSpacing: letterSpacing.normal,
     },
     /** A card's name line: store, offer, order. */

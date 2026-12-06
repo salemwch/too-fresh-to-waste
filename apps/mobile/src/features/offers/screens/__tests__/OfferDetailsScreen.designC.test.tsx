@@ -11,7 +11,7 @@ import { StackActions } from '@react-navigation/native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import i18n from 'i18next';
 import React from 'react';
-import { StyleSheet } from 'react-native';
+import { Image, StyleSheet } from 'react-native';
 
 import { ThemeProvider } from '../../../../design-system/providers';
 import en from '../../../../i18n/locales/en.json';
@@ -655,5 +655,85 @@ describe('OfferDetailsScreen styles', () => {
         expect([name, key, key in (StyleSheet.flatten(style) ?? {})]).toEqual([name, key, false]);
       }
     }
+  });
+});
+
+/*
+ * The hero (DESIGN.md §13.18): the offer's photo, else the shop's photo, else
+ * the automatic cover drawn from the shop's type and name - never an empty
+ * request for a picture.
+ */
+describe('OfferDetailsScreen - the hero image', () => {
+  const SHOP_PHOTO = 'https://example.test/shop-front.jpg';
+  const OFFER_PHOTO = 'https://example.test/bag.jpg';
+  const HIDDEN = { includeHiddenElements: true } as const;
+  const heroUris = (): unknown[] =>
+    screen
+      .UNSAFE_queryAllByType('FastImageView' as unknown as React.ComponentType)
+      .concat(screen.UNSAFE_queryAllByType(Image))
+      .map(el => (el.props['source'] as { uri?: unknown } | undefined)?.uri)
+      .filter(uri => uri === OFFER_PHOTO || uri === SHOP_PHOTO || uri === '');
+
+  it('shows the offer photo first, even when the shop has one', () => {
+    mockOfferState.data = liveOffer({
+      images: [OFFER_PHOTO],
+      establishmentId: { ...SHOP, images: [SHOP_PHOTO] },
+    });
+    renderScreen();
+    expect(heroUris()).toEqual([OFFER_PHOTO]);
+    expect(screen.queryByTestId('offer-details-cover', HIDDEN)).toBeNull();
+  });
+
+  it('shows the shop photo when the offer has none', () => {
+    mockOfferState.data = liveOffer({
+      images: [],
+      establishmentId: { ...SHOP, images: [SHOP_PHOTO] },
+    });
+    renderScreen();
+    expect(heroUris()).toEqual([SHOP_PHOTO]);
+  });
+
+  it('draws the cover with the shop name and type, never an empty URL, when neither has one', () => {
+    mockOfferState.data = liveOffer({ images: [], establishmentId: { ...SHOP, images: [] } });
+    renderScreen();
+    expect(heroUris()).toEqual([]);
+    expect(screen.getByTestId('offer-details-cover-name', HIDDEN)).toHaveTextContent(SHOP.name);
+    const type = screen.getByTestId('offer-details-cover-type', HIDDEN);
+    expect(type).toHaveTextContent(en.establishmentTypes.bakery);
+    expect(StyleSheet.flatten(type.props['style']).fontFamily).toBe(BUNDLED_FACES.hand);
+  });
+
+  it('falls from a broken offer photo to the shop photo, then to the cover', () => {
+    mockOfferState.data = liveOffer({
+      images: [OFFER_PHOTO],
+      establishmentId: { ...SHOP, images: [SHOP_PHOTO] },
+    });
+    renderScreen();
+    const fire = () =>
+      fireEvent(
+        screen
+          .UNSAFE_getAllByType(Image)
+          .find(el =>
+            [OFFER_PHOTO, SHOP_PHOTO].includes((el.props['source'] as { uri: string }).uri),
+          )!,
+        'error',
+      );
+    fire();
+    expect(heroUris()).toEqual([SHOP_PHOTO]);
+    fire();
+    expect(heroUris()).toEqual([]);
+    expect(screen.getByTestId('offer-details-cover', HIDDEN)).toBeTruthy();
+  });
+
+  it('sets the cover type in the Arabic body face, not Caveat, in Arabic', () => {
+    mockDirection.rtl = true;
+    mockOfferState.data = liveOffer({ images: [], establishmentId: { ...SHOP, images: [] } });
+    renderScreen();
+    const type = screen.getByTestId('offer-details-cover-type', HIDDEN);
+    const style = StyleSheet.flatten(type.props['style']);
+    expect(style.fontFamily).toBe(BUNDLED_FACES.arabic.semibold);
+    // The body role's size, not the handwriting's (Caveat would swap to the
+    // same Arabic face, at 18).
+    expect(style.fontSize).toBe(typographyTokens.styles.role.coverTypeBody.fontSize);
   });
 });

@@ -417,13 +417,13 @@ Loaded via `next/font/google` in `app/[locale]/layout.tsx`, self-hosted at build
 time. Two rounded geometric sans faces, so headings and body sit in one family
 of shapes rather than pairing a serif against a sans.
 
-| Class                            | Stack (`<html>` custom property)                      | Use                                 |
-| -------------------------------- | ----------------------------------------------------- | ----------------------------------- |
-| `font-sans`                      | `--font-sans-stack`: Quicksand + Noto Sans Arabic     | Body, UI, default                   |
-| `font-heading`                   | `--font-heading-stack`: Comfortaa + Noto Sans Arabic  | H1-H3, brand moments                |
-| `font-mono`                      | `monospace`                                           | Pickup codes, order IDs             |
-| `font-annotation`                | `--font-annotation-stack`: Caveat + Aref Ruqaa + Noto | Hand-drawn annotation only (§13.13) |
-| `font-display` / `font-playfair` | **aliases of `font-heading`**                         | Legacy. Not for new code            |
+| Class                            | Stack (`<html>` custom property)                      | Use                                                                 |
+| -------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------- |
+| `font-sans`                      | `--font-sans-stack`: Quicksand + Noto Sans Arabic     | Body, UI, default                                                   |
+| `font-heading`                   | `--font-heading-stack`: Comfortaa + Noto Sans Arabic  | H1-H3, brand moments                                                |
+| `font-mono`                      | `monospace`                                           | Pickup codes, order IDs                                             |
+| `font-annotation`                | `--font-annotation-stack`: Caveat + Aref Ruqaa + Noto | Hand-drawn annotation (§13.13), automatic cover type label (§13.18) |
+| `font-display` / `font-playfair` | **aliases of `font-heading`**                         | Legacy. Not for new code                                            |
 
 The stacks are built once, in `lib/font-stacks.ts`, from the values next/font
 generates, and set on `<html>` for the page's direction:
@@ -470,6 +470,12 @@ only to make a marketing annotation look written by hand (§13.13). Never for
 headings, body, labels, buttons or any text a task depends on. Both load with
 `preload: false`; `unicode-range` keeps Aref Ruqaa off en/fr pages.
 
+**One second role, owner decision 2026-12-06: the shop type on the automatic
+offer cover (§13.18).** Caveat only, Latin only: in Arabic the cover sets the
+type in the body face (Noto Sans Arabic), never Aref Ruqaa. The type label is
+decoration on a picture - the shop name beside it is the cover's accessible
+name, and no task depends on the type - so the rule above still holds.
+
 **Mobile: Inter, Comfortaa and Noto Sans Arabic, bundled (owner decision
 2026-10-28).** One type system for every screen and card, decided once in
 `src/design-system/tokens/typography.ts` and taken by role through the `Text`
@@ -477,11 +483,12 @@ atom (§3.4). Static files, one per weight, in
 `android/app/src/main/assets/fonts`; the file name is the `fontFamily` and the
 face's PostScript name. All from Google Fonts, OFL (licence files beside them).
 
-| Face             | Files (= `fontFamily`)                                    | Use                                                          |
-| ---------------- | --------------------------------------------------------- | ------------------------------------------------------------ |
-| Comfortaa        | `Comfortaa-Bold`                                          | Screen and section titles, 20px and up only (§3.6)           |
-| Inter            | `Inter-Regular`, `-Medium`, `-SemiBold`, `-Bold`          | Everything else: card titles, body, labels, buttons, numbers |
-| Noto Sans Arabic | `NotoSansArabic-Regular`, `-Medium`, `-SemiBold`, `-Bold` | Arabic, in place of either, at the same weight               |
+| Face             | Files (= `fontFamily`)                                    | Use                                                                                                           |
+| ---------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Comfortaa        | `Comfortaa-Bold`                                          | Screen and section titles, 20px and up only (§3.6); the automatic cover's shop name (`coverName`, 16, §13.18) |
+| Inter            | `Inter-Regular`, `-Medium`, `-SemiBold`, `-Bold`          | Everything else: card titles, body, labels, buttons, numbers                                                  |
+| Noto Sans Arabic | `NotoSansArabic-Regular`, `-Medium`, `-SemiBold`, `-Bold` | Arabic, in place of either, at the same weight                                                                |
+| Caveat           | `Caveat-SemiBold`                                         | The automatic cover's type label only (`coverTypeHand`, §13.18); Arabic takes `coverTypeBody`                 |
 
 Load-bearing rules:
 
@@ -504,7 +511,8 @@ Load-bearing rules:
   files leave the app once no screen names them.
 
 Enforced by `tokens/__tests__/typographyFaces.test.ts` (every face has its file,
-no `fontWeight` beside one, Comfortaa at 20px and up, numbers tabular) and
+no `fontWeight` beside one, Comfortaa at 20px and up except the cover's
+`coverName`, Caveat in `coverTypeHand` only, numbers tabular) and
 `typographyBudget.test.ts` (hand-set sizes, weights, families and line heights
 outside the tokens, a ratchet that ends at zero).
 
@@ -554,28 +562,30 @@ file but are **not approved for product UI**.
 
 Use these combinations. Do not assemble new ones.
 
-| Role              | Web classes                                                        | Mobile token                    |
-| ----------------- | ------------------------------------------------------------------ | ------------------------------- |
-| **Display**       | `font-heading text-6xl md:text-7xl font-bold tracking-tight`       | `display.large`                 |
-| **H1**            | `font-heading text-4xl md:text-5xl font-bold tracking-tight`       | `headline.large`                |
-| **H2**            | `font-heading text-3xl md:text-4xl font-semibold tracking-tight`   | `headline.medium`               |
-| **H3**            | `font-heading text-2xl font-semibold`                              | `headline.small`                |
-| **H4**            | `font-sans text-xl font-semibold`                                  | `title.large`                   |
-| **H5**            | `font-sans text-lg font-medium`                                    | `title.medium`                  |
-| **H6**            | `font-sans text-md font-medium`                                    | `title.small`                   |
-| **Body**          | `text-base font-normal text-foreground`                            | `body.medium`                   |
-| **Body long**     | `text-md font-normal leading-relaxed`                              | `body.large`                    |
-| **Body small**    | `text-sm font-normal`                                              | `body.small`                    |
-| **Lead**          | `text-lg text-muted-foreground leading-relaxed`                    | -                               |
-| **Label**         | `text-sm font-medium tracking-wide`                                | `label.medium`                  |
-| **Caption**       | `text-sm text-muted-foreground`                                    | `body.small`                    |
-| **Overline**      | `text-sm font-semibold uppercase tracking-wider`                   | -                               |
-| **Button**        | `text-base font-medium tracking-wide`                              | `label.large`                   |
-| **Badge**         | `text-xs font-semibold uppercase tracking-wider`                   | `badge`                         |
-| **Screen title**  | -                                                                  | `screenTitle` (Comfortaa 24)    |
-| **Section title** | -                                                                  | `sectionTitle` (Comfortaa 20)   |
-| **Card title**    | -                                                                  | `cardTitle` (Inter SemiBold 16) |
-| **Annotation**    | `font-annotation text-xl sm:text-2xl md:text-3xl text-brand-green` | -                               |
+| Role              | Web classes                                                                          | Mobile token                                                               |
+| ----------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
+| **Display**       | `font-heading text-6xl md:text-7xl font-bold tracking-tight`                         | `display.large`                                                            |
+| **H1**            | `font-heading text-4xl md:text-5xl font-bold tracking-tight`                         | `headline.large`                                                           |
+| **H2**            | `font-heading text-3xl md:text-4xl font-semibold tracking-tight`                     | `headline.medium`                                                          |
+| **H3**            | `font-heading text-2xl font-semibold`                                                | `headline.small`                                                           |
+| **H4**            | `font-sans text-xl font-semibold`                                                    | `title.large`                                                              |
+| **H5**            | `font-sans text-lg font-medium`                                                      | `title.medium`                                                             |
+| **H6**            | `font-sans text-md font-medium`                                                      | `title.small`                                                              |
+| **Body**          | `text-base font-normal text-foreground`                                              | `body.medium`                                                              |
+| **Body long**     | `text-md font-normal leading-relaxed`                                                | `body.large`                                                               |
+| **Body small**    | `text-sm font-normal`                                                                | `body.small`                                                               |
+| **Lead**          | `text-lg text-muted-foreground leading-relaxed`                                      | -                                                                          |
+| **Label**         | `text-sm font-medium tracking-wide`                                                  | `label.medium`                                                             |
+| **Caption**       | `text-sm text-muted-foreground`                                                      | `body.small`                                                               |
+| **Overline**      | `text-sm font-semibold uppercase tracking-wider`                                     | -                                                                          |
+| **Button**        | `text-base font-medium tracking-wide`                                                | `label.large`                                                              |
+| **Badge**         | `text-xs font-semibold uppercase tracking-wider`                                     | `badge`                                                                    |
+| **Screen title**  | -                                                                                    | `screenTitle` (Comfortaa 24)                                               |
+| **Section title** | -                                                                                    | `sectionTitle` (Comfortaa 20)                                              |
+| **Card title**    | -                                                                                    | `cardTitle` (Inter SemiBold 16)                                            |
+| **Annotation**    | `font-annotation text-xl sm:text-2xl md:text-3xl text-brand-green`                   | -                                                                          |
+| **Cover name**    | `font-heading text-md font-bold text-primary-500` (§13.18)                           | `coverName` (Comfortaa 16)                                                 |
+| **Cover type**    | `font-annotation text-lg text-brand-green`; Arabic `font-sans text-sm font-semibold` | `coverTypeHand` (Caveat SemiBold 18); Arabic `coverTypeBody` (SemiBold 12) |
 
 **Annotation on the dark teal ground** uses `text-secondary` (gold, 4.38 on
 `primary-500`) in place of `text-brand-green`, which measures 2.08 there (§2.2).
@@ -1858,6 +1868,60 @@ two named options (use a segmented control or radio group for those). Added
   name. The admin settings toggle is still hand-rolled with `translate-x`; it
   moves to the component in its own change (notification engine spec, open
   questions).
+
+### 13.18 Automatic offer cover
+
+What an offer shows where its photo would be when it has none. Owner decision
+2026-12-06, look "B - Cream and ink", picked from three on a preview page. It is
+drawn by the app at render: **no image file, nothing stored** - the offer's
+`images` stay empty, and nothing writes the cover into data.
+
+- **Fallback order, one rule everywhere:** (1) the offer's own photo
+  (`images[0]`, the card DTO's `image`), (2) else the shop's own photo
+  (`Establishment.images[0]`, the card DTO's `establishment.image`), (3) else
+  the cover. Decided once, by `offerVisual(offer, establishment)` in
+  `packages/shared` (`utils/offer-visual.ts`); web and mobile never decide it
+  themselves. An empty string is no photo. **A photo that fails to load shows
+  the cover**, never an external placeholder and never a grey box
+  (`via.placeholder.com` is gone from the app).
+- **Size:** exactly the photo's box - the offer card's `aspect-[4/3]` media,
+  radius 10 (mobile `OfferCard`), or the thumbnail's own square.
+- **Anatomy (full, a box 120px wide and up):** centred column on the ground,
+  `xs` (4) gap, `sm` (8) padding: `[icon 32] [shop name] [type label]`.
+  - Ground `brand-cream` (`#F9F3F0`; mobile `base.cream[500]`).
+  - Icon: a line drawing of the shop type in `brand-green` (`#017C6E`), stroke
+    1.8, round caps and joins, no fill, viewBox 0 0 24 24. One path set for both
+    clients, `establishmentTypeIcon(type)` in `packages/shared`, one entry per
+    `EstablishmentType` (close types share one: restaurant / buffet / sushi /
+    takeaway / fast food; grocery / supermarket / wholesaler; `other` is a bag).
+    A type added to the enum fails `offer-visual.spec.ts` until it has an icon.
+    Decorative: hidden from screen readers.
+  - Shop name: Comfortaa bold 16 in `primary-500`, at most 2 lines, centred, cut
+    with an ellipsis. `primary-500` on cream is far above 4.5:1. Below
+    Comfortaa's 20px floor (§3.6) on purpose: the name is part of a picture, one
+    short line or two, not UI text to read at length.
+  - Type label: Caveat SemiBold 18 in `brand-green` (4.65:1 on cream, §2.2), one
+    line. **Arabic sets it in the body face** (Noto Sans Arabic SemiBold 12),
+    never Caveat (no Arabic glyphs) nor Aref Ruqaa. The label is the shop type
+    in the reader's language (mobile `establishmentCategories.*`, web
+    `dashboard.adminShared.establishmentTypes.*`).
+- **Compact (a box under 120px wide, e.g. the 48 and 72px dashboard
+  thumbnails):** the ground and the icon only, the icon at half the box. The
+  name and type do not fit legibly there; the row beside the thumbnail already
+  names the offer.
+- **Accessibility:** the cover is one image whose accessible name is the shop
+  name (web `role="img"` + `aria-label`; mobile `accessibilityRole="image"` +
+  `accessibilityLabel`). Where the card around it is already one labelled
+  control (mobile `OfferCard`), the cover is hidden from the reader like the
+  photo it replaces.
+- **RTL:** the column is centred, so nothing mirrors; text aligns centre in both
+  directions. Overlays on the card (badges, logo) keep their `start` / `end`
+  pins over the cover exactly as over a photo.
+- **Dark theme:** the cover keeps its cream ground and ink, as a photo keeps its
+  colours.
+- **Never:** a stock photo, a coloured ground per type (look C, not chosen), a
+  brand-teal ground (look A, not chosen), or the cover saved as the offer's
+  photo.
 
 ---
 
@@ -3832,3 +3896,4 @@ deliberate decision from a drift.
 | 2026-10-31 | §19-E47 opened: `NotificationAccessCard`, the notification permission asked from a tap only (order success modal, driver's jobs), never at sign-in. Existing tokens only: `primaryContainer`, `radius.lg`, `md` padding, `sizing.icon.md`, `lg` outline Button.                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | 2026-11-02 | §19-E50 accepted and §19-E49 superseded: the mobile launch screen shows nothing but the app background (owner decision). No launcher icon on the Android launch frame, no logo or intro in LaunchView; the app opens on its first screen.                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | 2026-11-02 | §19-E51 accepted: the floating tab bar draws an opaque band in `background` over the bottom inset, so the Android navigation buttons no longer sit on scrolling content (owner finding, 3-button navigation).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| 2026-12-06 | §13.18 added, §3.1 and §3.4 amended: the automatic offer cover (owner pick, look B "Cream and ink"). An offer with no photo shows the shop's photo, else a cover drawn by the app from the shop's type and name (cream ground, brand-green line icon, Comfortaa name, Caveat type label; Arabic sets the label in the body face). One decision function and one icon set in `packages/shared`. Caveat gains its second role and is bundled on mobile (`Caveat-SemiBold`, subset); the cover name is the one Comfortaa below 20px. Nothing is stored; `via.placeholder.com` leaves the mobile card.                                                                                                         |

@@ -40,6 +40,8 @@ export * from './constants/impact-methodology.constants';
 export * from './utils/deliveryFee';
 export * from './utils/subscription-pricing';
 export * from './utils/order.utils';
+export * from './utils/offer-visual';
+export * from './utils/establishment-type-icons';
 export * from './utils/order-issue.utils';
 export * from './utils/format.utils';
 export * from './utils/offer-price-cases';

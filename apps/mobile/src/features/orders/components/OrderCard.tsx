@@ -18,12 +18,14 @@
  *   - iOS: Opacity feedback via Pressable style callback
  */
 
+import { offerVisual } from '@foodwaste/shared';
 import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View, StyleSheet, Pressable, Platform, Animated } from 'react-native';
 import FastImage from 'react-native-fast-image';
 
 import { Icon, Text } from '@/design-system/components/atoms';
+import { OfferCover } from '@/design-system/components/molecules/OfferCover';
 import { createThemedStyles, type ThemePalette } from '@/design-system/hooks/createThemedStyles';
 import { colorTokens } from '@/design-system/tokens/colors';
 import { usePressGuard } from '@/hooks/usePressGuard';
@@ -33,12 +35,7 @@ import { Logger } from '@/utils/logger';
 import { pickupDateLabel, relativeDay } from '@/utils/pickupDay';
 import { DAY_MS, tunisDay, tunisMsIntoDay } from '@/utils/tunisCalendar';
 
-import {
-  OrderStatus,
-  getEstablishmentName,
-  getEstablishmentImage,
-  getOfferImage,
-} from '../types/order.types';
+import { OrderStatus, getEstablishmentName, getOfferImage } from '../types/order.types';
 
 import { getStatusBadge } from '../utils/orderStatus';
 
@@ -49,6 +46,8 @@ import { spacingTokens } from '@/design-system/tokens/spacing';
 const { base: sp } = spacingTokens;
 
 const NO_ITEMS: readonly never[] = Object.freeze([]);
+/** No thumbnail has failed to load yet (frozen: no new array per render). */
+const NO_FAILED_URLS: readonly string[] = Object.freeze([]);
 
 // ---------------------------------------------------------------------------
 // Status config - badge colours (labels are translated: getStatusBadge)
@@ -217,15 +216,29 @@ export const OrderCard: React.FC<OrderCardProps> = memo(({ order, onPress }) => 
   const statusLabel = t(getStatusBadge(order.status).labelKey);
   const establishmentName = getEstablishmentName(order);
 
-  // Prefer offer image, fall back to establishment image
+  // The offer's photo (the copy taken at order time first), else the shop's,
+  // else the automatic cover (DESIGN.md §13.18): decided by `offerVisual`.
+  // A photo that fails to load is skipped; failures are kept per URL, so a
+  // recycled cell showing another order is not affected by them.
+  const [failedUrls, setFailedUrls] = useState<readonly string[]>(NO_FAILED_URLS);
   const offerImage = getOfferImage(order);
-  const establishmentImage = getEstablishmentImage(order);
-  const cardImage = offerImage ?? establishmentImage;
+  const visual = useMemo(
+    () =>
+      offerVisual(
+        offerImage === undefined ? null : { image: offerImage },
+        order.establishmentId,
+        failedUrls,
+      ),
+    [offerImage, order.establishmentId, failedUrls],
+  );
+  const thumbnailUrl = visual.kind === 'photo' ? visual.url : null;
+  const handleThumbnailError = useCallback(() => {
+    if (thumbnailUrl !== null) setFailedUrls(prev => [...prev, thumbnailUrl]);
+  }, [thumbnailUrl]);
 
   if (__DEV__) {
     Logger.debug(`[OrderCard] #${order.orderNumber} image debug`, {
-      offerImage,
-      establishmentImage,
+      visual,
       offerId: order.items?.[0]?.offerId,
       establishmentName,
     });
@@ -275,27 +288,32 @@ export const OrderCard: React.FC<OrderCardProps> = memo(({ order, onPress }) => 
 
       {/* ── Top Row: Image + Info ── */}
       <View style={styles.topRow}>
-        {/* Thumbnail — offer image preferred, establishment image fallback */}
-        {cardImage ? (
+        {/* Thumbnail: offer photo, else shop photo, else the compact cover */}
+        {thumbnailUrl !== null ? (
           <FastImage
             source={{
-              uri: cardImage,
+              uri: thumbnailUrl,
               priority: FastImage.priority.normal,
               cache: FastImage.cacheControl.immutable,
             }}
             style={styles.thumbnail}
             resizeMode={FastImage.resizeMode.cover}
             accessibilityIgnoresInvertColors
+            onError={handleThumbnailError}
           />
         ) : (
-          <View style={styles.thumbnailPlaceholder}>
-            <Icon
-              name='fast-food'
-              family='Ionicons'
-              size={28}
-              color={colorTokens.light.onSurfaceVariant}
-            />
-          </View>
+          visual.kind === 'cover' && (
+            // The card is one labelled button, so the cover is decorative.
+            <View style={styles.thumbnail}>
+              <OfferCover
+                type={visual.type}
+                name={visual.name}
+                size='compact'
+                decorative
+                testID='order-card-cover'
+              />
+            </View>
+          )
         )}
 
         {/* Info */}
@@ -427,17 +445,8 @@ const useStyles = createThemedStyles((c: ThemePalette) =>
       width: 64,
       height: 64,
       borderRadius: 12,
+      overflow: 'hidden',
       backgroundColor: c.surfaceVariant,
-    },
-    thumbnailPlaceholder: {
-      width: 64,
-      height: 64,
-      borderRadius: 12,
-      backgroundColor: c.surfaceVariant,
-      justifyContent: 'center',
-      alignItems: 'center',
-      borderWidth: 1,
-      borderColor: c.outlineVariant,
     },
     infoColumn: {
       flex: 1,

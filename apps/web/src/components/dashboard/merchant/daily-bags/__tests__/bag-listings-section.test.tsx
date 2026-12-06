@@ -510,9 +510,29 @@ describe('the Surprise Bags section', () => {
       ).toHaveAttribute('src', PHOTO);
       expect(within(withPhoto).queryByText(copy.photoReminder)).toBeNull();
 
+      // No bag photo, a shop with none: the cover, named by the shop (§13.18).
       const without = await rowOf('Panier du midi');
-      expect(within(without).queryByRole('img')).toBeNull();
+      expect(within(without).getByRole('img', { name: 'Boulangerie A' })).toBe(
+        within(without).getByTestId('offer-cover'),
+      );
+      expect(without.querySelector('img')).toBeNull();
       expect(within(without).getByText(copy.photoReminder)).toBeInTheDocument();
+    });
+
+    it("a bag with no photo shows its shop's photo, with the bag's alt", async () => {
+      const SHOP_PHOTO = 'https://example.supabase.co/storage/v1/object/public/shops/vitrine.webp';
+      mockDashboard.getMyEstablishment.mockResolvedValue(
+        envelope([
+          { _id: 'shop-1', name: 'Boulangerie A', status: 'active', images: [SHOP_PHOTO] },
+        ]),
+      );
+      renderSection([{ ...ACTIVE, id: 'listing-3', name: 'Panier du midi' }]);
+      const bag = await rowOf('Panier du midi');
+      expect(within(bag).getByRole('img', { name: 'Photo of Panier du midi' })).toHaveAttribute(
+        'src',
+        SHOP_PHOTO,
+      );
+      expect(within(bag).getByText(copy.photoReminder)).toBeInTheDocument();
     });
 
     it.each(['fr', 'ar'] as const)('the photo field and reminders read in %s', async locale => {

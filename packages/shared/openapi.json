@@ -11253,6 +11253,34 @@
                           "establishmentName": {
                             "type": "string"
                           },
+                          "establishmentImage": {
+                            "type": "string",
+                            "description": "The shop's own first photo, left out when it has none (never the owner's picture)"
+                          },
+                          "establishmentType": {
+                            "type": "string",
+                            "enum": [
+                              "restaurant",
+                              "bakery",
+                              "pastry_shop",
+                              "cafe",
+                              "fast_food",
+                              "buffet_restaurant",
+                              "sushi_restaurant",
+                              "takeaway",
+                              "grocery_store",
+                              "supermarket",
+                              "fruit_vegetables",
+                              "butcher_shop",
+                              "beverage_shop",
+                              "pet_store",
+                              "flower_plant",
+                              "hotel",
+                              "wholesaler",
+                              "other"
+                            ],
+                            "description": "The shop's type: the automatic cover's icon and label"
+                          },
                           "coordinates": {
                             "type": "object",
                             "properties": {
@@ -24654,6 +24682,34 @@
           "profileImage": {
             "type": "string",
             "description": "Merchant profile image or logo"
+          },
+          "image": {
+            "type": "string",
+            "description": "The shop's own first photo, only when it is a non-empty URL: the card's second choice when the offer has none (never the owner's picture)"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "restaurant",
+              "bakery",
+              "pastry_shop",
+              "cafe",
+              "fast_food",
+              "buffet_restaurant",
+              "sushi_restaurant",
+              "takeaway",
+              "grocery_store",
+              "supermarket",
+              "fruit_vegetables",
+              "butcher_shop",
+              "beverage_shop",
+              "pet_store",
+              "flower_plant",
+              "hotel",
+              "wholesaler",
+              "other"
+            ],
+            "description": "The shop's type: the automatic cover's icon and label when there is no photo"
           }
         },
         "required": ["name"]

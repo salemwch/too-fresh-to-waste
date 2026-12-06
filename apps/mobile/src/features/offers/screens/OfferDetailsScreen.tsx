@@ -1,7 +1,7 @@
-import { formatOfferPrice } from '@foodwaste/shared';
+import { formatOfferPrice, offerVisual } from '@foodwaste/shared';
 import IoniconsIcon from '@react-native-vector-icons/ionicons';
 import { StackActions } from '@react-navigation/native';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View, Pressable, Linking, Alert, Animated } from 'react-native';
 import FastImage from 'react-native-fast-image';
@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text, Button } from '@/design-system/components/atoms';
 import { mirrorIconName } from '@/design-system/components/atoms/Icon/rtlMirror';
+import { OfferCover } from '@/design-system/components/molecules/OfferCover';
 import {
   StatusBarProtection,
   iconStyleForGround,
@@ -65,6 +66,9 @@ interface OfferDetailsScreenProps {
 // Black at 35% fading out: enough for the status bar and the round buttons.
 const HERO_SCRIM = ['rgba(0,0,0,0.35)', 'rgba(0,0,0,0)'];
 
+/** No hero photo has failed yet (frozen: no new array per render). */
+const NO_FAILED_URLS: readonly string[] = Object.freeze([]);
+
 /*
  * Status-bar icons (§19-E48): light over the photo and its dark scrim, dark once
  * the white sheet is under the bar. The screen is light-only (§19-E43), so the
@@ -96,6 +100,17 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
     typeof offer?.merchantId === 'object' && offer.merchantId !== null
       ? offer.merchantId
       : undefined;
+
+  // Photos that failed to load: the hero falls to the next choice.
+  const [failedHeroUrls, setFailedHeroUrls] = useState<readonly string[]>(NO_FAILED_URLS);
+  const heroVisual = useMemo(
+    () => offerVisual(offer, establishment, failedHeroUrls),
+    [offer, establishment, failedHeroUrls],
+  );
+  const heroUrl = heroVisual.kind === 'photo' ? heroVisual.url : null;
+  const handleHeroError = useCallback(() => {
+    if (heroUrl !== null) setFailedHeroUrls(prev => [...prev, heroUrl]);
+  }, [heroUrl]);
 
   // isFavorite comes from the same hook that writes it, so the heart and the
   // optimistic cache patch cannot disagree. The heart's ref is where the
@@ -299,16 +314,30 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
       >
         {/* --- Hero --- */}
         <View style={styles.hero}>
-          <FastImage
-            source={{
-              uri: offer.images?.[0] ?? '',
-              priority: FastImage.priority.high,
-              cache: FastImage.cacheControl.immutable,
-            }}
-            style={styles.heroImage}
-            resizeMode={FastImage.resizeMode.cover}
-            accessibilityIgnoresInvertColors
-          />
+          {/* The offer's photo, else the shop's, else the automatic cover (§13.18). */}
+          {heroVisual.kind === 'photo' ? (
+            <FastImage
+              source={{
+                uri: heroVisual.url,
+                priority: FastImage.priority.high,
+                cache: FastImage.cacheControl.immutable,
+              }}
+              style={styles.heroImage}
+              resizeMode={FastImage.resizeMode.cover}
+              accessibilityIgnoresInvertColors
+              onError={handleHeroError}
+            />
+          ) : (
+            // The store name is on the screen below, so the cover is a picture
+            // the reader skips, as it skips the photo.
+            <OfferCover
+              type={heroVisual.type}
+              name={heroVisual.name}
+              decorative
+              style={styles.heroImage}
+              testID='offer-details-cover'
+            />
+          )}
           <LinearGradient colors={HERO_SCRIM} style={styles.heroScrim} />
           <View style={[styles.topNav, { top: insets.top + spacingTokens.base.sm }]}>
             <Pressable

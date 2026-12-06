@@ -1,8 +1,10 @@
+import { toEstablishmentType } from '@foodwaste/shared';
+
 import { decodeHtmlEntities } from '../../common/utils/decode-html-entities.util';
 import { refIdOf } from '../../common/utils/mongo.utils';
 import { CtaState } from '../DTO/offer-list.dto';
 
-import type { OfferCardDto } from '../DTO/offer-list.dto';
+import type { OfferCardDto, OfferCardEstablishmentDto } from '../DTO/offer-list.dto';
 import type { OfferLean } from '../offers.service';
 import type { OfferDocument } from '../schemas/offer.schema';
 
@@ -21,7 +23,9 @@ interface PopulatedEstablishment {
   name: string;
   averageRating?: number;
   totalReviews?: number;
-  profileImage?: string;
+  /** The shop's own first photo, when usable (`firstShopPhoto`). */
+  image?: unknown;
+  type?: unknown;
   [key: string]: unknown;
 }
 
@@ -161,12 +165,7 @@ export class OfferPresenter {
    * @param offer - Offer entity (document or lean, may or may not have populated establishment and merchant)
    * @returns Establishment data with name, rating, reviews, and profileImage
    */
-  private static getEstablishmentData(offer: OfferEntity): {
-    name: string;
-    averageRating?: number | undefined;
-    totalReviews?: number | undefined;
-    profileImage?: string | undefined;
-  } {
+  private static getEstablishmentData(offer: OfferEntity): OfferCardEstablishmentDto {
     // Prefer the establishment owner's profileImage (the actual merchant who
     // owns the establishment) over offer.merchantId (which may be a location_manager).
     // buildEstablishmentLookup sets _ownerProfileImage via ownerId → users lookup.
@@ -199,31 +198,43 @@ export class OfferPresenter {
     const offerWithEstablishment = offer as unknown as OfferWithEstablishment;
     const aggregatedEstablishment: unknown = offerWithEstablishment.establishment;
     if (isRecord(aggregatedEstablishment)) {
-      const establishment = aggregatedEstablishment as PopulatedEstablishment;
-      return {
-        name: decodeHtmlEntities(establishment.name || 'Establishment'),
-        averageRating: establishment.averageRating,
-        totalReviews: establishment.totalReviews,
-        profileImage,
-      };
+      return this.shopCardFields(aggregatedEstablishment as PopulatedEstablishment, profileImage);
     }
 
     // ✅ TYPE SAFETY: Handle populated establishment (from buildEstablishmentLookup)
     const establishmentId: unknown = offer.establishmentId;
     if (isRecord(establishmentId)) {
-      const establishment = establishmentId as PopulatedEstablishment;
-      return {
-        name: decodeHtmlEntities(establishment.name || 'Establishment'),
-        averageRating: establishment.averageRating,
-        totalReviews: establishment.totalReviews,
-        profileImage,
-      };
+      return this.shopCardFields(establishmentId as PopulatedEstablishment, profileImage);
     }
 
     // Fallback for non-populated documents
     return {
       name: 'Establishment',
       profileImage,
+    };
+  }
+
+  /**
+   * The card's shop, from a joined or populated establishment. Its own
+   * photo (`image`, the first one, already checked by `firstShopPhoto`) and
+   * its type are what a card falls back to when the offer has no photo
+   * (DESIGN.md §13.18); the owner's picture stays in `profileImage`. A type
+   * this build does not know reads as `other`, as the clients read it.
+   */
+  private static shopCardFields(
+    establishment: PopulatedEstablishment,
+    profileImage: string | undefined,
+  ): OfferCardEstablishmentDto {
+    return {
+      name: decodeHtmlEntities(establishment.name || 'Establishment'),
+      averageRating: establishment.averageRating,
+      totalReviews: establishment.totalReviews,
+      profileImage,
+      image: typeof establishment.image === 'string' ? establishment.image : undefined,
+      type:
+        typeof establishment.type === 'string'
+          ? toEstablishmentType(establishment.type)
+          : undefined,
     };
   }
 

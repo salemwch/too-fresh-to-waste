@@ -67,6 +67,8 @@ export interface Offer {
         name: string;
         address?: PopulatedEstablishmentAddress;
         type?: string;
+        /** The shop's photos: the first is the offer's second choice (DESIGN.md §13.18). */
+        images?: string[];
         averageRating?: number;
         totalReviews?: number;
       };
@@ -169,6 +171,10 @@ export interface OfferListItem {
     averageRating?: number; // 0-5 rating from reviews
     totalReviews?: number; // Number of reviews
     profileImage?: string; // Merchant profile image/logo
+    /** The shop's own first photo: the card's second choice (DESIGN.md §13.18). */
+    image?: string;
+    /** The shop type: the automatic cover's icon and label when neither has a photo. */
+    type?: EstablishmentType;
   };
   categories?: string[]; // Present on some list/search endpoints and favorites population paths
   distance?: number; // In meters (for geolocation queries)

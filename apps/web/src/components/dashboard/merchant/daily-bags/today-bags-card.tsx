@@ -6,6 +6,7 @@ import { Minus, Pause, Play, Plus, RefreshCw, RotateCcw, ShoppingBag } from 'luc
 import { cn } from '@foodwaste/ui';
 
 import { FailureReference } from '@/components/failure-reference';
+import { OfferThumbnail } from '@/components/photo/OfferThumbnail';
 import { Button } from '@/components/ui/button';
 import { useOfferPause } from '@/hooks/use-merchant-dashboard';
 import {
@@ -23,8 +24,9 @@ import { useFailureCopy } from '@/lib/use-failure-copy';
 import { tunisNow } from '@/lib/tunis-clock';
 import { useFormat } from '@/lib/use-format';
 import type { DailyBag } from '@/services/availability.service';
+import type { MyEstablishment } from '@/types/dashboard';
 
-import { BagPhoto, BagPhotoReminder } from './bag-photo';
+import { BagPhotoReminder } from './bag-photo';
 import { BagSuggestion } from './bag-suggestion';
 import {
   DAY_FAILURE_COPY,
@@ -162,6 +164,7 @@ export function TodayBagsCard() {
               }
               onDay={onDay}
               onOffer={onOffer}
+              shop={bagShop.shop}
               shopAllowsResume={shopAllowsResume}
             />
           ))}
@@ -173,6 +176,8 @@ export function TodayBagsCard() {
 
 interface TodayBagRowProps {
   bag: DailyBag;
+  /** The bag's shop: its photo, else its cover, stands in for no bag photo (§13.18). */
+  shop: MyEstablishment | null;
   /** The shop's own check lets a paused sale resume (`shopMayResumeSale`). */
   shopAllowsResume: boolean;
   busy: boolean;
@@ -185,6 +190,7 @@ const TodayBagRow = memo(function TodayBagRow({
   busy,
   onDay,
   onOffer,
+  shop,
   shopAllowsResume,
 }: TodayBagRowProps) {
   const t = useTranslations('dashboard.dailyBags');
@@ -202,7 +208,14 @@ const TodayBagRow = memo(function TodayBagRow({
     <li className='rounded-xl border border-slate-200 bg-white p-md space-y-sm'>
       <div className='flex items-start justify-between gap-sm'>
         <div className='flex min-w-0 items-start gap-sm'>
-          <BagPhoto src={bag.image} alt={t('photoAlt', { name: bag.name ?? t('untitled') })} />
+          {/* The bag's photo, else the shop's, else the cover (§13.18) */}
+          <OfferThumbnail
+            photo={bag.image}
+            shop={shop}
+            size='sm'
+            alt={t('photoAlt', { name: bag.name ?? t('untitled') })}
+            className='border border-slate-200'
+          />
           <div className='min-w-0'>
             <p className='text-sm font-semibold text-slate-900 truncate'>
               {bag.name ?? t('untitled')}

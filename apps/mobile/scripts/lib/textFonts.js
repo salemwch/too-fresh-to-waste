@@ -48,6 +48,8 @@ const FACES = {
   'Inter-SemiBold.ttf': 'latin',
   'Inter-Bold.ttf': 'latin',
   'Comfortaa-Bold.ttf': 'latin',
+  // The automatic offer cover's type label only (DESIGN.md §13.18).
+  'Caveat-SemiBold.ttf': 'latin',
   'NotoSansArabic-Regular.ttf': 'arabic',
   'NotoSansArabic-Medium.ttf': 'arabic',
   'NotoSansArabic-SemiBold.ttf': 'arabic',
