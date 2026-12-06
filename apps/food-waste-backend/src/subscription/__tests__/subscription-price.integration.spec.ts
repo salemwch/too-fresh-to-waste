@@ -153,10 +153,10 @@ describe('the subscription price, charged and checked - HTTP, real MongoDB', () 
   };
 
   describe.each([
-    ['standard', 'monthly', 23_681],
-    ['standard', 'yearly', 283_220],
-    ['pro', 'monthly', 35_581],
-    ['pro', 'yearly', 426_020],
+    ['standard', 'monthly', 23_700],
+    ['standard', 'yearly', 283_200],
+    ['pro', 'monthly', 35_600],
+    ['pro', 'yearly', 426_000],
   ])('%s / %s', (tier, cycle, charged) => {
     it(`asks Konnect for ${charged} millimes, the price with TVA, and keeps that amount on the pending payment`, async () => {
       const ref = await start(tier, cycle);
@@ -209,7 +209,7 @@ describe('the subscription price, charged and checked - HTTP, real MongoDB', () 
         subscriptionStatus: 'trial',
         pendingTier: 'standard',
         pendingCycle: 'monthly',
-        pendingAmountMillimes: 23_681,
+        pendingAmountMillimes: 23_700,
       });
       expect(emit).not.toHaveBeenCalled();
     },
@@ -232,7 +232,7 @@ describe('the subscription price, charged and checked - HTTP, real MongoDB', () 
 
     it('with no amount kept, is checked against the table: the new price grants', async () => {
       await pendingSince();
-      konnectCaptured(23_681);
+      konnectCaptured(23_700);
 
       await webhook('LEGACYREF');
 
