@@ -152,6 +152,32 @@ price.
   quantity. Rejected: the day's starting price (shows the asking price, not what
   customers paid); leaving it (dynamic offers would pull suggested prices down).
   (Closes open question 5.)
+- **One consent, widened** (V15): the favourite-back consent is reworded in en /
+  fr / ar to cover saved offers and shops, back or price reduced, under a new
+  text version; the notice goes only to people who granted it. Rejected: a
+  separate consent with its own switch and prompt (one more prompt, much more
+  mobile work; no real users yet agreed to the old wording).
+- **Level 0 is the merchant's own price, exactly.** Levels 1-4 round to 100
+  millimes half up and never sit above the level before. Rejected: rounding
+  level 0 (could raise the merchant's chosen price, 4.250 -> 4.300).
+- **Admin control in v1:** an engine type switch `price_reduced.enabled` and
+  default copy in en / fr / ar. The admin copy editor is v2.
+
+### 2026-12-06, later (owner) - rounding reversed
+
+- **Levels 1-4 round UP to the next 50 millimes** (4.210 -> 4.250, 4.240 ->
+  4.250, 4.260 -> 4.300; a price already on 50 stays). **Replaces** the earlier
+  "nearest 100 millimes, half up" of the same day. Level 0 stays the merchant's
+  own price.
+- All money in integer millimes; prices kept to three decimals in TND. The
+  discount shown is computed from the final rounded price.
+- **Constraints enforced explicitly, never silently.** The bounds are the bag's
+  start discount (level 0, itself 40 % or more) and the merchant's deepest
+  discount (90 % at most). Rounding up cannot pass the deepest discount. If
+  rounding up would put a level above the level before, the level is **held** at
+  the previous price (marked `held`), never rounded down. A setup the rule
+  cannot honour (deepest not deeper than the start, or outside 40-90 %) is
+  refused with a reason, never clamped.
 
 ## Open questions
 
