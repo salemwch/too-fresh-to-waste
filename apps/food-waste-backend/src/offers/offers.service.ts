@@ -2848,13 +2848,17 @@ export class OffersService {
     // never overwrites it. So does a moved pickup window: the fifths it judges
     // belong to the window the levels were set for. A form that sends the
     // prices it was given back unchanged stops nothing.
+    const pricesChange = changesOfferPrice(offer.pricing, updateOfferDto.pricing);
     const stopsDynamicPricing =
       offer.dynamicPricing !== undefined &&
       offer.dynamicPricing.stoppedAt === undefined &&
-      (changesOfferPrice(offer.pricing, updateOfferDto.pricing) ||
-        movesOfferWindow(offer, updateOfferDto));
+      (pricesChange || movesOfferWindow(offer, updateOfferDto));
+    // Prices sent back unchanged are not written: the write does not hold the
+    // price, so an echo would undo a sweep step landing between read and write.
+    const { pricing: sentPricing, ...sentFields } = updateOfferDto;
     const fields = {
-      ...updateOfferDto,
+      ...sentFields,
+      ...(pricesChange && { pricing: sentPricing }),
       // Judged on the status the filter holds, so this is the status moved from.
       ...this.statusWriteFields(offer.status, updateOfferDto.status),
       ...(stopsDynamicPricing && { 'dynamicPricing.stoppedAt': now }),

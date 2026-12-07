@@ -1,4 +1,4 @@
-import { ENDED_ORDER_STATUSES } from '@foodwaste/shared';
+import { PAID_ORDER_STATUSES } from '@foodwaste/shared';
 
 import type { PipelineStage } from 'mongoose';
 
@@ -40,7 +40,7 @@ export function paidPriceStages(): PipelineStage.FacetPipelineStage[] {
           {
             $match: {
               // Paid: fulfilled or still on its way; an ended order paid nothing.
-              status: { $nin: ENDED_ORDER_STATUSES },
+              status: { $in: PAID_ORDER_STATUSES },
               $expr: {
                 $and: [{ $gte: ['$createdAt', '$$from'] }, { $lte: ['$createdAt', '$$until'] }],
               },

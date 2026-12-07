@@ -137,6 +137,9 @@ describe('Pricing figures read what buyers paid (real MongoDB)', () => {
       order(shop, dynamicOffer._id, 1, 4, OrderStatus.CONFIRMED, during(300)),
       // Cancelled: paid nothing, counts for nothing.
       order(shop, dynamicOffer._id, 1, 6, OrderStatus.CANCELLED, during(40)),
+      // No status, or one no order can have: not known to be paid, counts for nothing.
+      { ...order(shop, dynamicOffer._id, 3, 1, OrderStatus.PICKED_UP, during(50)), status: null },
+      { ...order(shop, dynamicOffer._id, 3, 1, OrderStatus.PICKED_UP, during(55)), status: 'lost' },
       // Another day's order of the same shop: outside the offer's window.
       order(
         shop,

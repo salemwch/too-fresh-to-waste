@@ -289,6 +289,21 @@ Lens 3 falsified seven claims; each fixed in the code or in the claim:
   screens.
 - **Push approved** by the owner the same day.
 
+### 2026-12-07 (deletion check)
+
+- **Prices sent back unchanged are not written** (`OffersService.update`). The
+  old rule (any `pricing` in an edit stops the sweep) also meant an edit's price
+  could never undo a step. Once an echo stopped nothing, an edit that read the
+  offer before a step and wrote after it put the old price back under the new
+  level. The write still does not hold the price; it just no longer carries an
+  unchanged one. Rejected: holding `pricing.discountedPrice` in the edit's
+  filter (a merchant's save would then fail on a step they never saw). Left as
+  is: a form that sends a stale price read before a step is a hand-set price and
+  stops the sweep; the web form sends prices only once touched.
+- **Paid price names the statuses it counts** (`PAID_ORDER_STATUSES` in
+  `packages/shared`, every status not ended), instead of "not ended": an order
+  with no status or an unknown one counts as unpaid, as the old allow-list did.
+
 ## Open questions
 
 1. ~~Default deepest discount~~ - decided 2026-12-06 (70 %).
@@ -312,5 +327,6 @@ Lens 3 falsified seven claims; each fixed in the code or in the claim:
    pickup-ending and a cap-full case for the price-reduced planner; a bag
    listing created with dynamic pricing over HTTP; `priceReduced` through the
    real search and map pipelines (today a source scan plus the presenter); the
-   notice day crossing Tunis midnight; which cache namespace a step purges.
-   Lenses 2 and 3 have not run.
+   notice day crossing Tunis midnight; which cache namespace a step purges. The
+   first three were written on 2026-12-07; the last three are still open. Lenses
+   2 and 3 ran on 2026-12-07; their findings are fixed above.

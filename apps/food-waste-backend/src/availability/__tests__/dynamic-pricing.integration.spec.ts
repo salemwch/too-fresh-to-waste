@@ -586,6 +586,43 @@ describe('Dynamic pricing of daily Surprise Bags (real MongoDB)', () => {
       expect((await offerNow(id)).pricing.discountedPrice).toBe(6);
     });
 
+    it('prices sent back unchanged never overwrite a step written while the edit was saving', async () => {
+      const id = await publishAt1830(await bag());
+      await sweepAt('19:00');
+      clockAt('19:10');
+      // The sweep's next step lands after the edit read the offer, before it wrote.
+      const service = offersService as unknown as {
+        writeOfferUpdate: (...args: unknown[]) => Promise<unknown>;
+      };
+      const write = service.writeOfferUpdate.bind(offersService);
+      const spy = jest
+        .spyOn(service, 'writeOfferUpdate')
+        .mockImplementationOnce(async (...args) => {
+          const stepped = await offersService.writeDynamicPricingStep(
+            id,
+            { level: 1, checkpoint: 1, price: 7, stock: await stockOf(id) },
+            { level: 2, checkpoint: 2, price: 6, originalPrice: 20 },
+          );
+          expect(stepped).toBe(true);
+          const written = await write(...args);
+          return written;
+        });
+      await offersService.update(
+        id.toHexString(),
+        {
+          title: 'Panier du soir',
+          pricing: { originalPrice: 20, discountedPrice: 7 },
+        } as UpdateOfferDto,
+        OWNER.userId,
+        OWNER.role,
+      );
+      spy.mockRestore();
+      const offer = await offerNow(id);
+      expect(offer.pricing.discountedPrice).toBe(6);
+      expect(offer.dynamicPricing?.level).toBe(2);
+      expect(offer.dynamicPricing?.stoppedAt).toBeUndefined();
+    });
+
     it('moving the pickup window stops the sweep: its fifths belong to the old window', async () => {
       const id = await publishAt1830(await bag());
       await sweepAt('19:00');
