@@ -48,36 +48,61 @@ is closed with the reason; only the owner can do it, it moves to
 ### Wave 1 - close what is already done, obsolete or owner-only
 
 - [x] `dynamic-pricing.md` status done (merged in #223).
-- [ ] Tick every item the audits found DONE, citing the evidence in a dated
-      line.
-- [ ] Retire every OBSOLETE item and spec with its reason
+- [x] Tick every item the audits found DONE, citing the evidence in a dated
+      line. Done 2026-12-07, each claim re-read in the code first; one not
+      confirmed and left open: `mobile-untranslated-copy` day boundaries (the
+      commission statement month, `merchant-commission.service.ts:179`).
+- [x] Retire every OBSOLETE item and spec with its reason
       (`cloud-run-memorystore-migration` items, GitLab, Konnect, the hand-run
-      backfill, `staging-environment`).
-- [ ] `docs/owner-checklist.md`: every NEEDS OWNER step, grouped by tool; each
-      spec item links to it and is closed.
-- [ ] Delete the stale documents nothing links to
+      backfill, `staging-environment`). Done 2026-12-07.
+- [x] `docs/owner-checklist.md`: every NEEDS OWNER step, grouped by tool; each
+      spec item links to it and is closed. Done 2026-12-07; product decisions
+      stay open in their specs.
+- [x] Delete the stale documents nothing links to
       (`ADMIN-EVENTS-IMPLEMENTATION-SUMMARY.md`,
       `OFFERDETAILS-REDESIGN-SUMMARY.md`, `md-file/EVENT-PUBLISHERS-STATUS.md`),
-      after a grep for their names.
+      after a grep for their names. Done 2026-12-07 for two; the admin events
+      summary is linked by its sibling and kept (Decisions).
 
 ### Wave 2 - small code fixes (S)
 
-- [ ] Delete the middleware files nothing imports (query-performance, security,
-      sanitization), after proving no import and no registration.
-- [ ] `docker-compose.yml`: the Redis password from `${REDIS_PASSWORD}`, not a
-      literal.
-- [ ] Comments that say the opposite of the code: "no locale conditional"
+- [x] Delete the middleware files nothing imports (query-performance, security,
+      sanitization), after proving no import and no registration. Done
+      2026-12-07: no importer at HEAD; Helmet in `main.ts` already sets their
+      headers; `.env.example` and `common/README.md` lose their settings.
+- [x] `docker-compose.yml`: the Redis password from `${REDIS_PASSWORD}`, not a
+      literal. Done 2026-12-07: compose refuses to start without it;
+      `scripts/local-db-env.sh` reads it from the root `.env`
+      (`local-db-scripts.test.mjs`, 4 cases); the owner step is in
+      `docs/owner-checklist.md` (Laptop).
+- [x] Comments that say the opposite of the code: "no locale conditional"
       (`tailwind.config.ts`, `web.md`, `layout.tsx`), `user.controller.ts`
-      current password.
-- [ ] CSP reports: critical violations to Sentry, the storage TODO removed.
-- [ ] Merchant commission statement: default month in Tunis time.
-- [ ] Urgent offers: `hoursUntilExpiry` bounded before it enters the cache key.
+      current password. Done 2026-12-07: the font comments name
+      `lib/font-stacks.ts` (layout.tsx and DESIGN.md §3.1 were already right);
+      the password route says the current password is required, which
+      `UpdatePasswordDto` (`@IsNotEmpty`) and `updatePassword` (argon2 verify)
+      enforce.
+- [x] CSP reports: critical violations to Sentry, the storage TODO removed. Done
+      2026-12-07: script-src / object-src / base-uri go to Sentry, one issue per
+      directive; query strings are dropped from the log and the event (a reset
+      link carries a token). `csp-report.controller.spec.ts`, 13 cases, 3
+      mutants caught.
+- [x] Merchant commission statement: default month in Tunis time. Done
+      2026-12-07: `TimezoneUtil.getStartOfMonth`; real-MongoDB case at 00:30 on
+      1 December in Tunis, red on the old line.
+- [x] Urgent offers: `hoursUntilExpiry` bounded before it enters the cache key.
+      Done 2026-12-07: `offers/utils/urgent-window.util.ts` keeps the window
+      within 1-24 hours and the page within 1-100 (a negative limit failed the
+      aggregation); the route's `meta` echoes the applied window.
+      `urgent-window.util.spec.ts`, `urgent-cache-isolation.spec.ts`.
 - [ ] Web and shared get a `test:unit`, so pre-push runs their tests.
 - [ ] Pin the caret ranges (`bull`, `google-auth-library`,
       `@react-native-google-signin/google-signin`).
 - [ ] The 8 Dependabot alerts (glob, minimatch, fast-xml-parser, terser):
       overrides inside the current major, per `.claude/rules/dependencies.md`.
-- [ ] Document fixes: auth.md, offer.md, reviews.md, post-closure-todo.md.
+- [x] Document fixes: auth.md, offer.md, reviews.md, post-closure-todo.md. Done
+      2026-12-07 in Wave 1 (text only); the wishlists in offer.md and reviews.md
+      wait for the owner.
 
 ### Wave 3 - bugs and missing behaviour (M)
 
@@ -103,6 +128,23 @@ is closed with the reason; only the owner can do it, it moves to
 
 - 2026-12-07: inventory by two read-only audits against the code, not by the
   specs' own claims; their tables are kept beside this spec as evidence.
+- 2026-12-07: `.claude/work/staging-environment.md` deleted. Owner: the staging
+  environment is not built (cost: a paid Render service, its own Key Value and
+  an Atlas staging cluster before launch, with no real users yet). Its plan is
+  in git history if that changes. Its code half-steps (`render.yaml` staging
+  service, Sentry `environment=staging`, a runbook) were never started. One code
+  comment still names the file:
+  `apps/food-waste-backend/src/common/utils/swagger-document.ts:13`.
+- 2026-12-07: deleted as stale after a `git grep` of each name:
+  `apps/mobile/md-file/OFFERDETAILS-REDESIGN-SUMMARY.md` (no reference; its
+  components are gone, the screen was rebuilt in #222) and
+  `apps/food-waste-backend/md-file/EVENT-PUBLISHERS-STATUS.md` (it describes
+  RabbitMQ, which is gone; named only in `.claude/work` history and a
+  `.gitleaks-known-history.txt` fingerprint of an old commit, which does not
+  depend on the file existing). Kept:
+  `apps/food-waste-backend/src/admin/ADMIN-EVENTS-IMPLEMENTATION-SUMMARY.md`,
+  because `ADMIN-EVENTS-PHASE2-COMPLETE.md:304` links to it; the two go together
+  or not at all (owner).
 
 ## Open questions
 

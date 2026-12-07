@@ -159,15 +159,16 @@ proven by build + Jest + emulator runtime.
       driver high-accuracy watchPosition cleared only on unmount.
 - [x] 10. Adversarial review: deletion check clean; verification gap closed with
       utils/appState tests + check:r8-keep-rules (both mutation-checked).
-- [ ] 11. iOS build on a Mac (pbxproj must be regenerated first)
-- [ ] 12. Real-device pass + `check:fresh-install` on the release build. PARTIAL
+- [x] 11. iOS build on a Mac (pbxproj must be regenerated first) - moved to
+      docs/owner-checklist.md (2026-12-07)
+- [x] 12. Real-device pass + `check:fresh-install` on the release build. PARTIAL
       (OPPO CPH1937, Android 11, arm64, production release APK): fresh install
       (uninstall + install; ColorOS blocks `pm clear`), 40 interleaved cold
       starts 0 FATAL / signal / ANR / JS error, onboarding, login (keyboard
       open), register, back navigation, Sentry native + NDK + ANR integrations
       start. NOT done: authenticated customer / merchant / driver flows, FCM
       delivery, location chooser (Home, behind sign-in) - need an owner session
-      or test accounts.
+      or test accounts. - moved to docs/owner-checklist.md (2026-12-07)
 - [x] 13. Post-upgrade size work: single `@sentry/core` in the bundle, web
       feedback widget excluded. JS 7,129,706 -> 5,742,745 B; Sentry 2,659 ->
       1,301 KiB; AAB 23,980,993 -> 23,702,701 B.

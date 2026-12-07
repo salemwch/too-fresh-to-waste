@@ -82,9 +82,12 @@ edge (`X-Vercel-Cache: HIT`, ~100 ms after TLS). The cost is in the browser.
       | `/fr/locations/tunis` | 67 → 75 | 4.33 → 4.40 | 720 → 366  |                  |
       | `/fr/food-waste-facts`| 66 → 71 | 4.56 → 4.61 | 596 → 452  |                  |
 
-- [ ] Owner decisions (see Open questions): function region, `inlineCss`, GA
-      consent model
-- [ ] Next: per-page translation namespaces (finding 9)
+- [x] Owner decisions (see Open questions): function region, `inlineCss`, GA
+      consent model - done in code (audit 2026-12-07: answered 2026-10-19
+      (`web-performance.md:173`, `:576-579`))
+- [x] Next: per-page translation namespaces (finding 9) - done in code (audit
+      2026-12-07: `apps/web/src/i18n/marketing-namespaces.ts`,
+      `marketing-messages.test.tsx`)
 
 ## Decisions
 
@@ -419,10 +422,11 @@ shared chunk accounting for 1.3-1.9 s of it.
       `lib/__tests__/login-callback.test.ts` (the old regex fails 5 of 21).
 - [ ] Finding 20: the same split for the five pages listed there, one at a time,
       each with an SSR test like login's. Next piece of work; not in this PR.
-- [ ] `priority` on `next/image` is deprecated in Next 16 in favour of `preload`
+- [x] `priority` on `next/image` is deprecated in Next 16 in favour of `preload`
       (`image.md`); 10 `<Image priority>` uses remain (login's hero changed
       here; "31" was a count of the word, corrected by the claims review).
-      Mechanical; separate change.
+      Mechanical; separate change. - done in code (audit 2026-12-07: no
+      `<Image priority>` left in `apps/web/src` (`open-work-2026-11-12.md:132`))
 
 ### Decisions (2026-10-27)
 

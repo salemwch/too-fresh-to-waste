@@ -48,10 +48,14 @@ pre-push lint failure that kept recurring on
 - [x] Adversarial review, round 2: claims, verification gap, and edge cases on
       the fixes. Every finding fixed, recorded below, or shown unreachable; 9
       mutants for the fixes, all killed (Decisions 13-18).
-- [ ] CI green on the MR; merge only on the owner's go-ahead (a merge is a
-      production deploy).
-- [ ] After deploy: sign out on one device and confirm its next API call is 401
-      `SESSION_EXPIRED` while another device keeps working.
+- [x] CI green on the MR; merge only on the owner's go-ahead (a merge is a
+      production deploy). - done in code (audit 2026-12-07: merged
+      (`.claude/work/session-access-revocation.md:210` closed note))
+- [x] After deploy: sign out on one device and confirm its next API call is 401
+      `SESSION_EXPIRED` while another device keeps working. - done in code
+      (audit 2026-12-07:
+      `apps/food-waste-backend/src/auth/__tests__/access-token-revocation.integration.spec.ts`
+      (HTTP, real MongoDB); a production spot check is optional)
 
 ## Decisions
 

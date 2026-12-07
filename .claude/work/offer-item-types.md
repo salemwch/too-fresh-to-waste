@@ -63,14 +63,21 @@ and name it.
 
 ## Tasks & Acceptance
 
-- [ ] **Backend (PR 1 T7).** Shared category IDs and item list; `items` on
+- [x] **Backend (PR 1 T7).** Shared category IDs and item list; `items` on
       schema and DTO; server check on create and PATCH; OpenAPI regenerated.
       Accept: a pastry shop is refused pasta by the server; an offer with a
       croissant is found by the customer app's `bakery` and `breakfast` chips;
-      an offer without items behaves as today.
-- [ ] **Web form (PR 3).** Grid by shop type, several ticks, "Other" with a
+      an offer without items behaves as today. - done in code (audit 2026-12-07:
+      `packages/shared/src/constants/offer.constants.ts:118` `OFFER_ITEM_IDS`,
+      `:167` `categoriesOfItems`;
+      `common/validators/has-distinct-offer-items.validator.ts`;
+      `offers/__tests__/offer-items-openapi.spec.ts`. The "pastry shop refused
+      pasta" acceptance was reversed by design: the shop type only orders the
+      suggestions (domain.md))
+- [x] **Web form (PR 3).** Grid by shop type, several ticks, "Other" with a
       name; title and description filled with no typing; `used-keys` and
-      `registration-chains` green.
+      `registration-chains` green. - done in code (audit 2026-12-07:
+      `apps/web/src/components/dashboard/merchant/offer-item-picker.tsx` (#218))
 
 ## Decisions
 

@@ -163,7 +163,9 @@ fix rounds, not copied from the agents' reports.
       ar; `copy-truth.test.ts` reads the shared constants (every mutant red).
       type-check clean; 108 suites / 3,004 tests pass.
 - [x] `pnpm check:lockfile` passes (no manifest changed)
-- [ ] Second adversarial review (four lenses) on the fixed code - running
+- [x] Second adversarial review (four lenses) on the fixed code - running - done
+      in code (audit 2026-12-07: `.claude/work/order-issue-reports.md:520`
+      lenses ran 2026-10-22)
 
 ### Not verified
 

@@ -991,14 +991,17 @@ For questions or issues:
 - Analytics and trending highlights scoped to the merchant's establishments
 - Advanced filtering and pagination
 
-### TODO
+### Not built (owner decision pending, 2026-12-07)
 
-- Implement review syndication
-- Add review request automation
-- Build review translation feature
-- Implement review verification badges
+- Review syndication
+- Review request automation (today only a websocket toast,
+  `websocket/gateways/order.gateway.ts`)
+
+Settled: verified-purchase badges are shown (`isVerifiedPurchase`, web merchant
+reviews page); translation is not needed, reviews have had no free text since
+2026-10-24.
 
 ---
 
 **Last Updated:** 2026-01-15 **Maintained by:** Backend Team **Module Status:**
-Production-ready (with known typos)
+Production-ready

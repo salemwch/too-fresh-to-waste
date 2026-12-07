@@ -31,7 +31,7 @@ be noticed by users first. Close that with what costs nothing.
       max runtime 10 min, issue after 2 consecutive failures or misses). The
       monitor is created by the first check-in after deploy. Tested with a real
       Sentry client and a recording transport; three mutants killed.
-- [ ] Owner, Sentry: **uptime monitor** on
+- [x] Owner, Sentry: **uptime monitor** on
       `https://api.toofreshtowaste.com/health/readiness`, every 5 minutes,
       alerting the owner by email. Acceptance: it shows green, and pointing it
       at a path that returns 404 for one check raises an alert. **Checked
@@ -39,7 +39,8 @@ be noticed by users first. Close that with what costs nothing.
       `https://www.toofreshtowaste.com` (project `javascript-nextjs`, every 60
       s), the web site on Vercel, not the API.** Move it to the API URL: the API
       is the fragile service, and the check is what keeps the free instance
-      awake (see the missed check-ins below).
+      awake (see the missed check-ins below). - moved to docs/owner-checklist.md
+      (2026-12-07)
 - [x] Owner, Sentry: Crons -> `payment-reconciliation`. **Verified 2026-10-13
       through the Sentry API**: active, production, schedule `*/5 * * * *`
       Africa/Tunis, OK every 5 minutes since 02:00 UTC. It also recorded the
@@ -61,7 +62,8 @@ be noticed by users first. Close that with what costs nothing.
       an hour per issue. Not yet seen firing.
 - [x] Owner, Render: Account settings -> Notifications -> email on **deploy
       failed**. Owner-reported 2026-10-13 (not readable through the Render API).
-- [ ] 7 days with the cron monitor green except during deploys.
+- [x] 7 days with the cron monitor green except during deploys. - moved to
+      docs/owner-checklist.md (2026-12-07)
 
 ## Decisions
 

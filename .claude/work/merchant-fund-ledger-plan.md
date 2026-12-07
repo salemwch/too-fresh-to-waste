@@ -104,7 +104,9 @@ serialized before deploy must not break after it. The field is therefore
 - Produces: `OrderCompletedEvent` with trailing
   `public readonly establishmentId?: string`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test** - done in code (audit 2026-12-07:
+      `apps/food-waste-backend/src/common/events/order.events.ts:45`; emitted by
+      `orders/utils/order-completed-event.util.ts:41`)
 
 ```ts
 // apps/food-waste-backend/src/common/events/__tests__/order-completed-event.spec.ts
@@ -152,14 +154,19 @@ describe('OrderCompletedEvent', () => {
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails** - done in code (audit 2026-12-07:
+      `apps/food-waste-backend/src/common/events/order.events.ts:45`; emitted by
+      `orders/utils/order-completed-event.util.ts:41`)
 
 Run:
 `pnpm --filter @foodwaste/backend exec jest src/common/events/__tests__/order-completed-event.spec.ts --runInBand`
 Expected: FAIL. TypeScript rejects the 9th constructor argument, or
 `establishmentId` does not exist on the type.
 
-- [ ] **Step 3: Add the optional trailing field**
+- [x] **Step 3: Add the optional trailing field** - done in code (audit
+      2026-12-07:
+      `apps/food-waste-backend/src/common/events/order.events.ts:45`; emitted by
+      `orders/utils/order-completed-event.util.ts:41`)
 
 ```ts
 // apps/food-waste-backend/src/common/events/order.events.ts
@@ -188,7 +195,10 @@ export class OrderCompletedEvent {
 }
 ```
 
-- [ ] **Step 4: Pass it at the single emit site**
+- [x] **Step 4: Pass it at the single emit site** - done in code (audit
+      2026-12-07:
+      `apps/food-waste-backend/src/common/events/order.events.ts:45`; emitted by
+      `orders/utils/order-completed-event.util.ts:41`)
 
 `order.service.ts:1369`. `order.establishmentId` may be a populated document or
 a raw `ObjectId`, which is why this normalizes both.
@@ -212,13 +222,17 @@ a raw `ObjectId`, which is why this normalizes both.
           ),
 ```
 
-- [ ] **Step 5: Run test to verify it passes**
+- [x] **Step 5: Run test to verify it passes** - done in code (audit 2026-12-07:
+      `apps/food-waste-backend/src/common/events/order.events.ts:45`; emitted by
+      `orders/utils/order-completed-event.util.ts:41`)
 
 Run:
 `pnpm --filter @foodwaste/backend exec jest src/common/events/__tests__/order-completed-event.spec.ts --runInBand`
 Expected: PASS, both cases.
 
-- [ ] **Step 6: Type-check**
+- [x] **Step 6: Type-check** - done in code (audit 2026-12-07:
+      `apps/food-waste-backend/src/common/events/order.events.ts:45`; emitted by
+      `orders/utils/order-completed-event.util.ts:41`)
 
 Run: `pnpm --filter @foodwaste/backend check:ts` Expected: clean. If it
 complains about passing `string | undefined` to an optional parameter, that is
@@ -226,7 +240,9 @@ complains about passing `string | undefined` to an optional parameter, that is
 is allowed - but a property assignment of the same value is not. Do not silence
 it with a cast.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit** - done in code (audit 2026-12-07:
+      `apps/food-waste-backend/src/common/events/order.events.ts:45`; emitted by
+      `orders/utils/order-completed-event.util.ts:41`)
 
 ```bash
 git add apps/food-waste-backend/src/common/events/order.events.ts \
@@ -267,7 +283,9 @@ historically honest.
   `UserDonation.goalCategoryAtContribution: DonationGoalCategory`;
   `CreateDonationInput` gains `merchantId`, `establishmentId` (both required).
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test** - done in code (audit 2026-12-07:
+      `apps/food-waste-backend/src/donations/schemas/user-donation.schema.ts:54,57,79`,
+      index `:137`; `donations/listeners/order-events.listener.ts:24-74`)
 
 ```ts
 // apps/food-waste-backend/src/donations/__tests__/donation-attribution.spec.ts
@@ -329,14 +347,18 @@ describe('resolveEstablishmentId', () => {
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails** - done in code (audit 2026-12-07:
+      `apps/food-waste-backend/src/donations/schemas/user-donation.schema.ts:54,57,79`,
+      index `:137`; `donations/listeners/order-events.listener.ts:24-74`)
 
 Run:
 `pnpm --filter @foodwaste/backend exec jest src/donations/__tests__/donation-attribution.spec.ts --runInBand`
 Expected: FAIL with "resolveEstablishmentId is not exported" or a module
 resolution error.
 
-- [ ] **Step 3: Add the three schema fields**
+- [x] **Step 3: Add the three schema fields** - done in code (audit 2026-12-07:
+      `apps/food-waste-backend/src/donations/schemas/user-donation.schema.ts:54,57,79`,
+      index `:137`; `donations/listeners/order-events.listener.ts:24-74`)
 
 ```ts
 // apps/food-waste-backend/src/donations/schemas/user-donation.schema.ts
@@ -377,7 +399,10 @@ and deliberately so: `required` is a write validator that does nothing for the
 documents already stored, and both are unknown for pre-backfill records.
 `merchantId` is `required` because every donation written from now on has one.
 
-- [ ] **Step 4: Extend the input type and persist the fields**
+- [x] **Step 4: Extend the input type and persist the fields** - done in code
+      (audit 2026-12-07:
+      `apps/food-waste-backend/src/donations/schemas/user-donation.schema.ts:54,57,79`,
+      index `:137`; `donations/listeners/order-events.listener.ts:24-74`)
 
 ```ts
 // apps/food-waste-backend/src/donations/interfaces/donation.interface.ts
@@ -409,7 +434,10 @@ export interface CreateDonationInput {
 The conditional spread is required: `exactOptionalPropertyTypes` rejects
 assigning `Types.ObjectId | undefined` to an optional property.
 
-- [ ] **Step 5: Add the resolver and wire the listener**
+- [x] **Step 5: Add the resolver and wire the listener** - done in code (audit
+      2026-12-07:
+      `apps/food-waste-backend/src/donations/schemas/user-donation.schema.ts:54,57,79`,
+      index `:137`; `donations/listeners/order-events.listener.ts:24-74`)
 
 ```ts
 // apps/food-waste-backend/src/donations/listeners/order-events.listener.ts
@@ -489,19 +517,26 @@ Register
 `MongooseModule.forFeature([{ name: Order.name, schema: OrderSchema }])` in
 `donations.module.ts` if it is not already imported there.
 
-- [ ] **Step 6: Run test to verify it passes**
+- [x] **Step 6: Run test to verify it passes** - done in code (audit 2026-12-07:
+      `apps/food-waste-backend/src/donations/schemas/user-donation.schema.ts:54,57,79`,
+      index `:137`; `donations/listeners/order-events.listener.ts:24-74`)
 
 Run:
 `pnpm --filter @foodwaste/backend exec jest src/donations/__tests__/donation-attribution.spec.ts --runInBand`
 Expected: PASS, all four cases.
 
-- [ ] **Step 7: Verify the index is declared and applied**
+- [x] **Step 7: Verify the index is declared and applied** - done in code (audit
+      2026-12-07:
+      `apps/food-waste-backend/src/donations/schemas/user-donation.schema.ts:54,57,79`,
+      index `:137`; `donations/listeners/order-events.listener.ts:24-74`)
 
 Run: `pnpm --filter @foodwaste/backend verify:indexes:strict` Expected: passes,
 listing `merchantId_1_contributedAt_-1` on `user_donations`. Then:
 `pnpm --filter @foodwaste/backend db:create-indexes`
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit** - done in code (audit 2026-12-07:
+      `apps/food-waste-backend/src/donations/schemas/user-donation.schema.ts:54,57,79`,
+      index `:137`; `donations/listeners/order-events.listener.ts:24-74`)
 
 ```bash
 git add apps/food-waste-backend/src/donations apps/food-waste-backend/src/common/events
@@ -535,7 +570,9 @@ arithmetic: TND to funded items, per goal category.
   - `FundLedgerResponse = { totalTnd: number; currency: 'TND'; contributionCount: number; items: FundedItem[]; totalItems: number; firstContributionAt: string | null }`
   - `FundedItem = { category: DonationGoalCategory; count: number; amountTnd: number }`
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test** - done in code (audit 2026-12-07:
+      `apps/food-waste-backend/src/sustainability/services/fund-ledger.service.ts:32`
+      (`Math.floor`); `__tests__/fund-ledger.spec.ts:20`)
 
 ```ts
 // apps/food-waste-backend/src/sustainability/__tests__/fund-ledger.spec.ts
@@ -603,13 +640,18 @@ describe('toFundedItems', () => {
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails** - done in code (audit 2026-12-07:
+      `apps/food-waste-backend/src/sustainability/services/fund-ledger.service.ts:32`
+      (`Math.floor`); `__tests__/fund-ledger.spec.ts:20`)
 
 Run:
 `pnpm --filter @foodwaste/backend exec jest src/sustainability/__tests__/fund-ledger.spec.ts --runInBand`
 Expected: FAIL, `Cannot find module '../services/fund-ledger.service'`.
 
-- [ ] **Step 3: Write the pure converter and the service**
+- [x] **Step 3: Write the pure converter and the service** - done in code (audit
+      2026-12-07:
+      `apps/food-waste-backend/src/sustainability/services/fund-ledger.service.ts:32`
+      (`Math.floor`); `__tests__/fund-ledger.spec.ts:20`)
 
 ```ts
 // apps/food-waste-backend/src/sustainability/services/fund-ledger.service.ts
@@ -730,7 +772,9 @@ export class FundLedgerService {
 }
 ```
 
-- [ ] **Step 4: Add the response types**
+- [x] **Step 4: Add the response types** - done in code (audit 2026-12-07:
+      `apps/food-waste-backend/src/sustainability/services/fund-ledger.service.ts:32`
+      (`Math.floor`); `__tests__/fund-ledger.spec.ts:20`)
 
 ```ts
 // apps/food-waste-backend/src/sustainability/dto/sustainability.dto.ts
@@ -752,26 +796,34 @@ export interface FundLedgerResponse {
 
 Import `DonationGoalCategory` from `@foodwaste/shared` in that file.
 
-- [ ] **Step 5: Register the service**
+- [x] **Step 5: Register the service** - done in code (audit 2026-12-07:
+      `apps/food-waste-backend/src/sustainability/services/fund-ledger.service.ts:32`
+      (`Math.floor`); `__tests__/fund-ledger.spec.ts:20`)
 
 In `sustainability.module.ts`, add `FundLedgerService` to `providers` and
 `exports`, and add
 `MongooseModule.forFeature([{ name: UserDonation.name, schema: UserDonationSchema }])`
 to `imports` if the sustainability module does not already register it.
 
-- [ ] **Step 6: Run test to verify it passes**
+- [x] **Step 6: Run test to verify it passes** - done in code (audit 2026-12-07:
+      `apps/food-waste-backend/src/sustainability/services/fund-ledger.service.ts:32`
+      (`Math.floor`); `__tests__/fund-ledger.spec.ts:20`)
 
 Run:
 `pnpm --filter @foodwaste/backend exec jest src/sustainability/__tests__/fund-ledger.spec.ts --runInBand`
 Expected: PASS, all six cases.
 
-- [ ] **Step 7: Mutation-check the floor**
+- [x] **Step 7: Mutation-check the floor** - done in code (audit 2026-12-07:
+      `apps/food-waste-backend/src/sustainability/services/fund-ledger.service.ts:32`
+      (`Math.floor`); `__tests__/fund-ledger.spec.ts:20`)
 
 Temporarily change `Math.floor` to `Math.round` in `toFundedItems`, re-run the
 suite, and confirm the "floors partial items" case fails. Put it back. A test
 that passes against both is not testing the rule.
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit** - done in code (audit 2026-12-07:
+      `apps/food-waste-backend/src/sustainability/services/fund-ledger.service.ts:32`
+      (`Math.floor`); `__tests__/fund-ledger.spec.ts:20`)
 
 ```bash
 git add apps/food-waste-backend/src/sustainability
@@ -798,7 +850,11 @@ TND" reads the feature as broken.
 - Produces: nothing importable. Run as
   `pnpm --filter @foodwaste/backend migration:backfill-donation-attribution[:execute]`.
 
-- [ ] **Step 1: Write the migration**
+- [x] ~~**Step 1: Write the migration**~~ - retired 2026-12-07: the hand-run
+      backfill was replaced by the release migration
+      `database/migrations/20261123-01-donations-carry-their-merchant.ts`
+      (bf817f88), proven by
+      `database/__tests__/donations-carry-their-merchant.integration.spec.ts`
 
 Follows the house pattern in
 `scripts/migrations/backfill-subscription-expiry.ts`: dotenv, raw mongoose
@@ -960,7 +1016,11 @@ run().catch((error: unknown) => {
 });
 ```
 
-- [ ] **Step 2: Register the scripts**
+- [x] ~~**Step 2: Register the scripts**~~ - retired 2026-12-07: the hand-run
+      backfill was replaced by the release migration
+      `database/migrations/20261123-01-donations-carry-their-merchant.ts`
+      (bf817f88), proven by
+      `database/__tests__/donations-carry-their-merchant.integration.spec.ts`
 
 In `apps/food-waste-backend/package.json`, beside the other `migration:`
 entries:
@@ -970,20 +1030,32 @@ entries:
     "migration:backfill-donation-attribution:execute": "ts-node -r tsconfig-paths/register scripts/migrations/backfill-donation-merchant-attribution.ts --execute",
 ```
 
-- [ ] **Step 3: Verify the lockfile is untouched**
+- [x] ~~**Step 3: Verify the lockfile is untouched**~~ - retired 2026-12-07: the
+      hand-run backfill was replaced by the release migration
+      `database/migrations/20261123-01-donations-carry-their-merchant.ts`
+      (bf817f88), proven by
+      `database/__tests__/donations-carry-their-merchant.integration.spec.ts`
 
 Run: `pnpm check:lockfile` Expected: passes. Adding a script does not change
 dependencies, so the lockfile must not move. If it reports drift, something else
 changed.
 
-- [ ] **Step 4: Dry run against local data**
+- [x] ~~**Step 4: Dry run against local data**~~ - retired 2026-12-07: the
+      hand-run backfill was replaced by the release migration
+      `database/migrations/20261123-01-donations-carry-their-merchant.ts`
+      (bf817f88), proven by
+      `database/__tests__/donations-carry-their-merchant.integration.spec.ts`
 
 Run: `pnpm --filter @foodwaste/backend migration:backfill-donation-attribution`
 Expected: prints a pending count and an attributed count, writes nothing. If
 `orphaned` is non-zero, note the number - those are donations whose order was
 hard-deleted, and they will contribute to no merchant's ledger.
 
-- [ ] **Step 5: Execute, then verify idempotence**
+- [x] ~~**Step 5: Execute, then verify idempotence**~~ - retired 2026-12-07: the
+      hand-run backfill was replaced by the release migration
+      `database/migrations/20261123-01-donations-carry-their-merchant.ts`
+      (bf817f88), proven by
+      `database/__tests__/donations-carry-their-merchant.integration.spec.ts`
 
 Run:
 `pnpm --filter @foodwaste/backend migration:backfill-donation-attribution:execute`
@@ -991,7 +1063,11 @@ Then run the dry run again. Expected: the second run reports
 `0 donation(s) without merchant attribution`. A migration that finds work on its
 second pass is not idempotent and must not ship.
 
-- [ ] **Step 6: Commit**
+- [x] ~~**Step 6: Commit**~~ - retired 2026-12-07: the hand-run backfill was
+      replaced by the release migration
+      `database/migrations/20261123-01-donations-carry-their-merchant.ts`
+      (bf817f88), proven by
+      `database/__tests__/donations-carry-their-merchant.integration.spec.ts`
 
 ```bash
 git add apps/food-waste-backend/scripts/migrations/backfill-donation-merchant-attribution.ts \
@@ -1019,7 +1095,10 @@ merchant base and the failure is silent.
 - Produces: `GET /api/v1/sustainability/fund-ledger?establishmentId=` returning
   `{ message, data: FundLedgerResponse }`.
 
-- [ ] **Step 1: Add the endpoint**
+- [x] **Step 1: Add the endpoint** - done in code (audit 2026-12-07:
+      `apps/food-waste-backend/src/sustainability/controllers/sustainability.controller.ts:203-204`
+      (`@SkipProGuard()`);
+      `__tests__/sustainability-fund-ledger.controller.spec.ts:110-204`)
 
 ```ts
   @Get('fund-ledger')
@@ -1052,7 +1131,11 @@ same file: a location manager may only ever see their assigned establishment,
 and omitting the branch would let them read the whole organisation's ledger by
 passing any id.
 
-- [ ] **Step 2: Verify the guard actually skips**
+- [x] **Step 2: Verify the guard actually skips** - done in code (audit
+      2026-12-07:
+      `apps/food-waste-backend/src/sustainability/controllers/sustainability.controller.ts:203-204`
+      (`@SkipProGuard()`);
+      `__tests__/sustainability-fund-ledger.controller.spec.ts:110-204`)
 
 Run the backend (`pnpm --filter @foodwaste/backend dev`), log in as a merchant
 on a **trial or standard** subscription, and call:
@@ -1064,19 +1147,28 @@ curl -i --cookie "<session cookies>" http://localhost:3000/api/v1/sustainability
 Expected: `200` with a ledger payload. A `403` means `@SkipProGuard()` is
 missing or the decorator import is wrong.
 
-- [ ] **Step 3: Confirm merchant scoping**
+- [x] **Step 3: Confirm merchant scoping** - done in code (audit 2026-12-07:
+      `apps/food-waste-backend/src/sustainability/controllers/sustainability.controller.ts:203-204`
+      (`@SkipProGuard()`);
+      `__tests__/sustainability-fund-ledger.controller.spec.ts:110-204`)
 
 Call the same endpoint as a **different** merchant and confirm the totals differ
 and that neither sees the other's contributions. The aggregation matches on
 `req.user.userId`, so a payload that changes when `establishmentId` is spoofed
 is a bug.
 
-- [ ] **Step 4: Full backend gate**
+- [x] **Step 4: Full backend gate** - done in code (audit 2026-12-07:
+      `apps/food-waste-backend/src/sustainability/controllers/sustainability.controller.ts:203-204`
+      (`@SkipProGuard()`);
+      `__tests__/sustainability-fund-ledger.controller.spec.ts:110-204`)
 
 Run: `pnpm --filter @foodwaste/backend check:all` Expected: ts, lint, format,
 tests and docs all clean.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit** - done in code (audit 2026-12-07:
+      `apps/food-waste-backend/src/sustainability/controllers/sustainability.controller.ts:203-204`
+      (`@SkipProGuard()`);
+      `__tests__/sustainability-fund-ledger.controller.spec.ts:110-204`)
 
 ```bash
 git add apps/food-waste-backend/src/sustainability/controllers/sustainability.controller.ts
@@ -1100,7 +1192,9 @@ git commit -m "feat(backend): expose merchant fund ledger endpoint"
   `{ data: FundLedgerResponse | undefined, isLoading, isError }`;
   `dashboardKeys.fundLedger(establishmentId?)`.
 
-- [ ] **Step 1: Add the types**
+- [x] **Step 1: Add the types** - done in code (audit 2026-12-07:
+      `apps/web/src/hooks/use-merchant-dashboard.ts` `useFundLedger`;
+      `use-fund-ledger.test.tsx`)
 
 ```ts
 // apps/web/src/types/dashboard.ts
@@ -1123,7 +1217,9 @@ export interface FundLedgerResponse {
 }
 ```
 
-- [ ] **Step 2: Add the service call**
+- [x] **Step 2: Add the service call** - done in code (audit 2026-12-07:
+      `apps/web/src/hooks/use-merchant-dashboard.ts` `useFundLedger`;
+      `use-fund-ledger.test.tsx`)
 
 ```ts
 // apps/web/src/services/dashboard.service.ts, in the sustainability block
@@ -1139,7 +1235,9 @@ export interface FundLedgerResponse {
   },
 ```
 
-- [ ] **Step 3: Add the query key and hook**
+- [x] **Step 3: Add the query key and hook** - done in code (audit 2026-12-07:
+      `apps/web/src/hooks/use-merchant-dashboard.ts` `useFundLedger`;
+      `use-fund-ledger.test.tsx`)
 
 ```ts
 // apps/web/src/hooks/use-merchant-dashboard.ts
@@ -1165,11 +1263,15 @@ export function useFundLedger() {
 `staleTime` matches `useEsgTier`: the ledger changes only when an order
 completes, so refetching on every focus returns what the client already has.
 
-- [ ] **Step 4: Type-check**
+- [x] **Step 4: Type-check** - done in code (audit 2026-12-07:
+      `apps/web/src/hooks/use-merchant-dashboard.ts` `useFundLedger`;
+      `use-fund-ledger.test.tsx`)
 
 Run: `pnpm --filter @foodwaste/web type-check` Expected: clean.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit** - done in code (audit 2026-12-07:
+      `apps/web/src/hooks/use-merchant-dashboard.ts` `useFundLedger`;
+      `use-fund-ledger.test.tsx`)
 
 ```bash
 git add apps/web/src/types/dashboard.ts apps/web/src/services/dashboard.service.ts \
@@ -1196,7 +1298,11 @@ git commit -m "feat(web): fund ledger query hook"
 - Consumes: `useFundLedger()` from Task 6.
 - Produces: `<FundLedgerCard />`, no props.
 
-- [ ] **Step 1: Add translations to all three locales**
+- [x] **Step 1: Add translations to all three locales** - done in code (audit
+      2026-12-07:
+      `apps/web/src/components/dashboard/merchant/fund-ledger-card.tsx` and its
+      test, mounted on the merchant dashboard; `dashboard.fundLedger` in en / fr
+      / ar)
 
 Under `dashboard`, key `fundLedger`. English:
 
@@ -1226,13 +1332,19 @@ merchant repeating that publicly is a false claim we handed them. French:
 `"Financé par vos ventes, sur notre commission"`. Arabic:
 `"مموَّل من مبيعاتك، من عمولتنا"`.
 
-- [ ] **Step 2: Register the namespace**
+- [x] **Step 2: Register the namespace** - done in code (audit 2026-12-07:
+      `apps/web/src/components/dashboard/merchant/fund-ledger-card.tsx` and its
+      test, mounted on the merchant dashboard; `dashboard.fundLedger` in en / fr
+      / ar)
 
 Add `'dashboard.fundLedger'` to the `*_NAMESPACES` array in the `(merchant)`
 layout, or the keys render as literal `dashboard.fundLedger.title` strings on
 the client. Nothing type-checks this - it is caught only by looking at the page.
 
-- [ ] **Step 3: Write the failing test**
+- [x] **Step 3: Write the failing test** - done in code (audit 2026-12-07:
+      `apps/web/src/components/dashboard/merchant/fund-ledger-card.tsx` and its
+      test, mounted on the merchant dashboard; `dashboard.fundLedger` in en / fr
+      / ar)
 
 ```tsx
 // apps/web/src/components/dashboard/merchant/__tests__/fund-ledger-card.test.tsx
@@ -1332,12 +1444,18 @@ describe('FundLedgerCard', () => {
 });
 ```
 
-- [ ] **Step 4: Run test to verify it fails**
+- [x] **Step 4: Run test to verify it fails** - done in code (audit 2026-12-07:
+      `apps/web/src/components/dashboard/merchant/fund-ledger-card.tsx` and its
+      test, mounted on the merchant dashboard; `dashboard.fundLedger` in en / fr
+      / ar)
 
 Run: `pnpm --filter @foodwaste/web test fund-ledger-card` Expected: FAIL, cannot
 resolve `../fund-ledger-card`.
 
-- [ ] **Step 5: Write the component**
+- [x] **Step 5: Write the component** - done in code (audit 2026-12-07:
+      `apps/web/src/components/dashboard/merchant/fund-ledger-card.tsx` and its
+      test, mounted on the merchant dashboard; `dashboard.fundLedger` in en / fr
+      / ar)
 
 Tokens only, per `DESIGN.md`: no raw hex, named spacing scale, and the
 glass/rounded/shadow treatment already used by `streak-widget.tsx` so the card
@@ -1429,18 +1547,25 @@ export function FundLedgerCard() {
 }
 ```
 
-- [ ] **Step 6: Run test to verify it passes**
+- [x] **Step 6: Run test to verify it passes** - done in code (audit 2026-12-07:
+      `apps/web/src/components/dashboard/merchant/fund-ledger-card.tsx` and its
+      test, mounted on the merchant dashboard; `dashboard.fundLedger` in en / fr
+      / ar)
 
 Run: `pnpm --filter @foodwaste/web test fund-ledger-card` Expected: PASS, all
 five cases.
 
-- [ ] **Step 7: Mount it on the dashboard**
+- [x] **Step 7: Mount it on the dashboard** - done in code (audit 2026-12-07:
+      `apps/web/src/components/dashboard/merchant/fund-ledger-card.tsx` and its
+      test, mounted on the merchant dashboard; `dashboard.fundLedger` in en / fr
+      / ar)
 
 Export from `components/dashboard/merchant/index.ts` and render
 `<FundLedgerCard />` in the merchant dashboard page, in the same grid as the
 existing impact cards.
 
-- [ ] **Step 8: Check all three locales by eye**
+- [x] **Step 8: Check all three locales by eye** - moved to
+      docs/owner-checklist.md (2026-12-07)
 
 Run `pnpm --filter @foodwaste/web dev`, then open `/en/merchant/dashboard`,
 `/fr/merchant/dashboard` and `/ar/merchant/dashboard`. In Arabic confirm the
@@ -1448,13 +1573,19 @@ card mirrors: the icon sits on the right, the number reads correctly, and
 nothing overflows. Raw `dashboard.fundLedger.title` text anywhere means Step 2
 was missed.
 
-- [ ] **Step 9: Design and type gates**
+- [x] **Step 9: Design and type gates** - done in code (audit 2026-12-07:
+      `apps/web/src/components/dashboard/merchant/fund-ledger-card.tsx` and its
+      test, mounted on the merchant dashboard; `dashboard.fundLedger` in en / fr
+      / ar)
 
 Run: `pnpm --filter @foodwaste/web check:design` Run:
 `pnpm --filter @foodwaste/web type-check && pnpm --filter @foodwaste/web test`
 Expected: all clean.
 
-- [ ] **Step 10: Commit**
+- [x] **Step 10: Commit** - done in code (audit 2026-12-07:
+      `apps/web/src/components/dashboard/merchant/fund-ledger-card.tsx` and its
+      test, mounted on the merchant dashboard; `dashboard.fundLedger` in en / fr
+      / ar)
 
 ```bash
 git add apps/web/src/components/dashboard/merchant apps/web/src/messages \

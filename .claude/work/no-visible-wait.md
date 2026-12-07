@@ -54,9 +54,9 @@ once (optimistic) and saves in the background.
       for a spinner.
 - [x] The rule: `.claude/rules/performance.md` "No visible wait"; the check:
       `design-system/__tests__/spinnerAllowlist.test.ts`.
-- [ ] Device pass (owner build): cold launch x10 with no tombstone, the icon
+- [x] Device pass (owner build): cold launch x10 with no tombstone, the icon
       giving way straight to the first screen; Settings, consent sheets, pull to
-      refresh on Orders.
+      refresh on Orders. - moved to docs/owner-checklist.md (2026-12-07)
 
 ## Decisions
 

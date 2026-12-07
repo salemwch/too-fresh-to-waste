@@ -216,22 +216,41 @@ summary - each to the millime.
 
 ## Tasks & Acceptance
 
-- [ ] `merchant-sales.ts`: periods, moment, populations, three amount cases,
-      payment-method line - unit-tested per case and per boundary.
-- [ ] Audit script imports the shared moment; output unchanged on the same data.
-- [ ] `env.validation.ts` requires `COMMISSION_MODEL_EFFECTIVE_AT` for `staging`
+- [x] `merchant-sales.ts`: periods, moment, populations, three amount cases,
+      payment-method line - unit-tested per case and per boundary. - done in
+      code (audit 2026-12-07:
+      `apps/food-waste-backend/src/merchant-sales/merchant-sales.{period,expressions,summarise,scope}.ts`
+      with their `__tests__`)
+- [x] Audit script imports the shared moment; output unchanged on the same
+      data. - done in code (audit 2026-12-07:
+      `apps/food-waste-backend/scripts/audit-commission-cutoff.ts:30` imports
+      `COMMISSION_MOMENT_EXPR`)
+- [x] `env.validation.ts` requires `COMMISSION_MODEL_EFFECTIVE_AT` for `staging`
       as well as `production`; the env-validation spec covers production,
-      staging, development and test.
-- [ ] `SentryService.captureMessage` accepts an optional `fingerprint`; the
-      unverified-orders report sends `MERCHANT_EARNINGS_UNVERIFIED_ORDERS`.
-- [ ] Summary, chart, payments stats and list built on the shared module;
+      staging, development and test. - done in code (audit 2026-12-07:
+      `apps/food-waste-backend/src/config/env.validation.ts:511-525` requires it
+      in production and staging)
+- [x] `SentryService.captureMessage` accepts an optional `fingerprint`; the
+      unverified-orders report sends `MERCHANT_EARNINGS_UNVERIFIED_ORDERS`. -
+      done in code (audit 2026-12-07: `common/services/sentry.service.ts:313`
+      `fingerprint`, `common/services/__tests__/sentry-fingerprint.spec.ts`;
+      `merchant-sales.service.ts:22`)
+- [x] Summary, chart, payments stats and list built on the shared module;
       `merchant-today-sales` and the two old expressions removed; every consumer
-      migrated (grep proves none left).
-- [ ] Real-Mongo suite: the invariants above for all five periods, plus the
-      cases below.
-- [ ] Web: `PeriodBar`, `EarningsCard`, chart, impact cards, Payments tabs,
-      Analytics presets; en / fr / ar; RTL.
-- [ ] Gates green; adversarial review lenses run; decisions recorded.
+      migrated (grep proves none left). - done in code (audit 2026-12-07:
+      `merchant-today-sales` gone from backend and web (only a "removed" note in
+      `test/security/merchant-order-money.spec.ts:19`))
+- [x] Real-Mongo suite: the invariants above for all five periods, plus the
+      cases below. - done in code (audit 2026-12-07:
+      `apps/food-waste-backend/src/analytics/__tests__/business-metrics-earnings.integration.spec.ts:323`
+      and the merchant-sales suites)
+- [x] Web: `PeriodBar`, `EarningsCard`, chart, impact cards, Payments tabs,
+      Analytics presets; en / fr / ar; RTL. - done in code (audit 2026-12-07:
+      `apps/web/src/components/dashboard/merchant/period-bar.tsx`,
+      `earnings-card.tsx`)
+- [x] Gates green; adversarial review lenses run; decisions recorded. - done in
+      code (audit 2026-12-07: merged; the 2026-12-06 audit closed the spec with
+      its proof)
 
 ## Test strategy
 

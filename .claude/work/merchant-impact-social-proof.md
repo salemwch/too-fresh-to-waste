@@ -643,8 +643,11 @@ nothing for existing documents - `foundingPartnerAt`, `merchantId` and
       approved establishment resolves at a unique slug
 - [x] `GET /sustainability/fund-ledger` - returns TND and per-category item
       counts for the caller only, verified against a hand-computed fixture
-- [ ] Fund ledger card in the merchant dashboard, 3 locales, empty + loading +
-      error states - a merchant with zero orders sees a real empty state, not 0s
+- [x] Fund ledger card in the merchant dashboard, 3 locales, empty + loading +
+      error states - a merchant with zero orders sees a real empty state, not
+      0s - done in code (audit 2026-12-07:
+      `apps/web/src/components/dashboard/merchant/fund-ledger-card.tsx:15-43`
+      (loading, error, empty), `fund-ledger-card.test.tsx`)
 - [ ] `MerchantImpactSnapshot` collection + idempotent mint endpoint - minting
       twice for the same month returns the same slug
 - [x] `customersServed` aggregation (distinct `customerId`, same status filter
@@ -681,7 +684,9 @@ nothing for existing documents - `foundingPartnerAt`, `merchantId` and
       merchant crossing a threshold twice through refunds gets one card): bags
       at 10 / 50 / 100 / 500, **customers served at 50 / 100 / 500 / 1000**
 - [ ] Monthly recap generated on the 1st, notification in-app + email
-- [ ] Rankings **deferred to P2** - they cannot compute before a baseline month
+- [x] ~~Rankings **deferred to P2** - they cannot compute before a baseline
+      month~~ - retired 2026-12-07: a note, not a task: the P2 items below carry
+      the rankings
 
 ### P2 - Phase 3
 
@@ -957,6 +962,10 @@ nothing for existing documents - `foundingPartnerAt`, `merchantId` and
   before merge: the first draft also prerendered the `[locale]/opengraph-image`
   card, but no page uses it (every `og:image` is a static `/images/*` file), so
   that change was dropped.
+- 2026-12-07 - Owner: build the rest of social proof (`close-open-work.md`, Wave
+  4). Its open product questions (Business of the Month criteria and who signs
+  them off, the Featured Partner editor, the sticker print budget) are asked
+  when the work starts.
 
 ## Open questions
 

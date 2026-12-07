@@ -62,7 +62,8 @@ product works today, and remove fabricated social proof.
       in page-marks
 - [x] Copy guard extended: 3 TND floor, smartphone prize, city pages module,
       legal facts and T&C numbering
-- [ ] Owner looks at the pages on the dev server
+- [x] Owner looks at the pages on the dev server - moved to
+      docs/owner-checklist.md (2026-12-07)
 - [x] Visual baselines regenerated with `--update-snapshots=changed` (dev server
       stopped: it shares `.next`). Changed: home, login, parcless-bag in every
       project, plus ar food-waste-facts and ar badge/select/separator, whose

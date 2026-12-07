@@ -34,8 +34,9 @@ at all (`meta: {}`).
 - [x] Web Sentry environment from `NEXT_PUBLIC_VERCEL_ENV`, falling back to
       `NODE_ENV` (`src/lib/sentry-environment.ts`, all three runtimes).
       Unit-tested and mutation-checked.
-- [ ] After the next backend deploy: a Sentry event from production shows the
-      deployed commit as its release.
+- [x] After the next backend deploy: a Sentry event from production shows the
+      deployed commit as its release. - moved to docs/owner-checklist.md
+      (2026-12-07)
 - [x] Web release: already the commit, verified 2026-10-13 (Decision 5). The
       build log of `dpl_52RWQ5...` reads
       `Cloning     gitlab.com/support1336/too-fresh-to-waste (Branch: master, Commit:     84f0a81)`,
@@ -45,12 +46,14 @@ at all (`meta: {}`).
 - [x] An explicit `SENTRY_RELEASE` that breaks Sentry's naming rules (slash,
       backslash, newline, tab, `.`, `..`, a lone space, over 200 characters) is
       ignored instead of sent (second review round).
-- [ ] After the next preview deployment: a Sentry event from it is filed under
+- [x] After the next preview deployment: a Sentry event from it is filed under
       `preview`, not `production`. Unit tests cannot show this: the browser
       value exists only once Next.js inlines it at build time, and CI builds
-      without `NEXT_PUBLIC_VERCEL_ENV`.
-- [ ] The first web error event from a GitLab-built deployment shows that
-      deployment's commit as its release (Decision 6).
+      without `NEXT_PUBLIC_VERCEL_ENV`. - moved to docs/owner-checklist.md
+      (2026-12-07)
+- [x] ~~The first web error event from a GitLab-built deployment shows that
+      deployment's commit as its release (Decision 6).~~ - retired 2026-12-07:
+      GitLab dropped 2026-10-13; no deployment is built there
 - [ ] Tag each production release (`vYYYY.MM.DD-N`) on the deployed commit.
 
 ## Decisions

@@ -44,10 +44,12 @@ order, payment or cancel refreshes stock on every list that shows it.
       fewer bags left.
 - [x] `refreshOfferStock` after order, payment result and cancel.
 - [x] Icon subset regenerated (`'settings'` literal).
-- [ ] Java compile of the patched module: not done. Two Gradle runs on
+- [x] Java compile of the patched module: not done. Two Gradle runs on
       2026-10-28 never left configuration (this machine's Gradle cache has no
       Play Services or react-android, so it was downloading the tree; stopped at
-      a 15 min time-box). Proved only by an APK build.
+      a 15 min time-box). Proved only by an APK build. - done in code (audit
+      2026-12-07: `.claude/work/location-offers-followups.md:304`: proved by
+      every release build since 2026-10-29)
 - [x] `check:release-bundle` PASS (6.31 MB), full mobile suite 294 / 5796 / 438
       snapshots, type-check, eslint, prettier, knip, `check:lockfile`.
 - [x] Review lenses (4, separate agents), then one fix wave: patch answers a
@@ -57,7 +59,8 @@ order, payment or cancel refreshes stock on every list that shows it.
       a running fetch, refuses sold_out / expired / draft / cancelled /
       suspended; gone view never closes an order under way; 400 is gone. 11
       mutants, all killed.
-- [ ] Device pass on a rebuilt APK (owner): see the report of 2026-10-28.
+- [x] Device pass on a rebuilt APK (owner): see the report of 2026-10-28. -
+      moved to docs/owner-checklist.md (2026-12-07)
 
 ### Remediation (owner brief 2026-10-28, "make it release-ready")
 
@@ -183,8 +186,9 @@ collected first, then fixed in one wave.
       patch's "Location is turned off (FusedLocationProvider)", and the bundle
       the `PreciseDeliveryPoint` key and `LOCATION_SOURCE_SETTINGS`. Replaces
       the open "Java compile" task above, which is left as written.
-- [ ] iOS: not built (no macOS); `pod install` not run.
-- [ ] Device, OPPO CPH1937, Android 11 (serial 3f9eedc6), staging APK installed
+- [x] iOS: not built (no macOS); `pod install` not run. - moved to
+      docs/owner-checklist.md (2026-12-07)
+- [x] Device, OPPO CPH1937, Android 11 (serial 3f9eedc6), staging APK installed
       as `com.toofreshtowaste.app.staging` (production untouched). Done: fresh
       install (FINE and COARSE `granted=false`), cold launch with the screen off
       and locked: process up, rehydration in 92 ms, no FATAL, no
@@ -193,7 +197,8 @@ collected first, then fixed in one wave.
       denial, permanent denial, services off before and during a search,
       airplane mode, repeated failure, return from settings, the upgrade, stock
       and quantity. Approximate cannot be tested on Android 11 (the option is
-      Android 12+). ColorOS refuses `pm clear` and `pm revoke`.
+      Android 12+). ColorOS refuses `pm clear` and `pm revoke`. - moved to
+      docs/owner-checklist.md (2026-12-07)
 
 ## Decisions
 

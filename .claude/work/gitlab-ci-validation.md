@@ -59,15 +59,18 @@ GitLab, adds secret scanning, and deploys nothing.
 - [x] `secrets:tree`: Upstash rotated by the owner (2026-10-12), then
       `redis.config.spec.ts` moved to RFC 2606 hosts (Decisions 12). The pinned
       gitleaks image finds no leaks in the tracked tree.
-- [ ] `test` job, backend integration: the two migration suites refuse the CI
-      Mongo host `mongo` (Decisions 13). OWNER DECISION.
+- [x] ~~`test` job, backend integration: the two migration suites refuse the CI
+      Mongo host `mongo` (Decisions 13). OWNER DECISION.~~ - retired 2026-12-07:
+      GitLab dropped 2026-10-13, CI runs on GitHub only
 - [x] First pipeline observed on GitLab (abde9b66, owner-supplied logs): 4 jobs
       green; `secrets:tree` and `test` red for the reasons above.
-- [ ] GitLab settings (owner): protect `master`; Merge checks > "Pipelines must
-      succeed" once the two red jobs are resolved (leave "Skipped pipelines are
-      considered successful" off); keep "Minimum role to use pipeline variables"
-      at `no_one_allowed`; keep the job token limited to this project; a weekly
-      scheduled pipeline (runs `secrets:history` and `deps:audit`).
+- [x] ~~GitLab settings (owner): protect `master`; Merge checks > "Pipelines
+      must succeed" once the two red jobs are resolved (leave "Skipped pipelines
+      are considered successful" off); keep "Minimum role to use pipeline
+      variables" at `no_one_allowed`; keep the job token limited to this
+      project; a weekly scheduled pipeline (runs `secrets:history` and
+      `deps:audit`).~~ - retired 2026-12-07: GitLab dropped 2026-10-13; the
+      frozen project is deleted from docs/owner-checklist.md
 
 ## Measurements
 

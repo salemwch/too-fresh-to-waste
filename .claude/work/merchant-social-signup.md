@@ -139,9 +139,9 @@ chosen business; an establishment in any other status -> 409
 - [x] Web: merchant profile + security pages hide password change for non-local
       accounts
 - [x] Web: keys in en / fr / ar; tests for both paths, errors, flags, RTL
-- [ ] Owner: Authorized JavaScript origins on the web OAuth client;
+- [x] Owner: Authorized JavaScript origins on the web OAuth client;
       `NEXT_PUBLIC_GOOGLE_CLIENT_ID` = backend `GOOGLE_CLIENT_ID` on Vercel;
-      optional Places quota cap
+      optional Places quota cap - moved to docs/owner-checklist.md (2026-12-07)
 
 ## Decisions
 

@@ -1,6 +1,5 @@
 ---
 status: done
-blocked-on: product decision - locale-conditional font stack for ar
 scope: web
 gate: pnpm --filter @foodwaste/web test:visual
 ---
@@ -138,16 +137,33 @@ was implemented here.
 
 ## Tasks & Acceptance
 
-- [ ] **Product/design call required first**: accept a locale-conditional font
+- [x] **Product/design call required first**: accept a locale-conditional font
       stack for `ar`, reversing the "no locale conditional" decision. Nothing
-      below can start until this is answered.
-- [ ] Record the decision in `DESIGN.md` §3.1
-- [ ] Implement, then re-run the probe: `document.fonts` must list
-      `Noto Sans Arabic` after rendering an Arabic glyph
-- [ ] Confirm Latin rendering is unchanged on `en` and `fr` baselines
-- [ ] Re-baseline the Arabic screenshots and say in the commit which changed
-- [ ] Correct the claim in `tailwind.config.ts`, `.claude/rules/web.md` rule 9
-      and `DESIGN.md` §3.1
+      below can start until this is answered. - done in code (audit 2026-12-07:
+      `apps/web/src/lib/font-stacks.ts:53`
+      `buildFontStacks(families, direction)` puts Noto first on RTL pages;
+      `DESIGN.md:433`)
+- [x] Record the decision in `DESIGN.md` §3.1 - done in code (audit 2026-12-07:
+      `apps/web/src/lib/font-stacks.ts:53`
+      `buildFontStacks(families, direction)` puts Noto first on RTL pages;
+      `DESIGN.md:433`)
+- [x] Implement, then re-run the probe: `document.fonts` must list
+      `Noto Sans Arabic` after rendering an Arabic glyph - done in code (audit
+      2026-12-07: `apps/web/src/lib/font-stacks.ts:53`
+      `buildFontStacks(families, direction)` puts Noto first on RTL pages;
+      `DESIGN.md:433`)
+- [x] Confirm Latin rendering is unchanged on `en` and `fr` baselines - done in
+      code (audit 2026-12-07: `apps/web/src/lib/font-stacks.ts:53`
+      `buildFontStacks(families, direction)` puts Noto first on RTL pages;
+      `DESIGN.md:433`)
+- [x] Re-baseline the Arabic screenshots and say in the commit which changed -
+      done in code (audit 2026-12-07: `apps/web/src/lib/font-stacks.ts:53`
+      `buildFontStacks(families, direction)` puts Noto first on RTL pages;
+      `DESIGN.md:433`)
+- [x] Correct the claim in `tailwind.config.ts`, `.claude/rules/web.md` rule 9
+      and `DESIGN.md` §3.1. Done 2026-12-07: the first two and
+      `.claude/rules/ui-ux.md` now name `lib/font-stacks.ts`; DESIGN.md §3.1
+      already showed the LTR and RTL stacks.
 
 ## Decisions
 

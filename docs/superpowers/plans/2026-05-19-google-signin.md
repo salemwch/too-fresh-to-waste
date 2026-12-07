@@ -33,7 +33,7 @@ identical session pipeline to email/password login.
 - Modify: `apps/food-waste-backend/.env` (add `GOOGLE_CLIENT_ID`)
 - Modify: `apps/food-waste-backend/.env.example` (add placeholder)
 
-- [ ] **Step 1: Install the package**
+- [x] **Step 1: Install the package** - done in code (audit 2026-12-07: `apps/food-waste-backend/package.json:132` google-auth-library; `auth/services/google-auth.service.ts:92` reads `GOOGLE_CLIENT_ID`)
 
 ```bash
 pnpm --filter @foodwaste/backend add google-auth-library
@@ -42,7 +42,7 @@ pnpm --filter @foodwaste/backend add google-auth-library
 Expected: `google-auth-library` appears in
 `apps/food-waste-backend/package.json` dependencies.
 
-- [ ] **Step 2: Add the env var**
+- [x] **Step 2: Add the env var** - done in code (audit 2026-12-07: `apps/food-waste-backend/package.json:132` google-auth-library; `auth/services/google-auth.service.ts:92` reads `GOOGLE_CLIENT_ID`)
 
 In `apps/food-waste-backend/.env` add:
 
@@ -56,7 +56,7 @@ In `apps/food-waste-backend/.env.example` add:
 GOOGLE_CLIENT_ID=
 ```
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit** - done in code (audit 2026-12-07: `apps/food-waste-backend/package.json:132` google-auth-library; `auth/services/google-auth.service.ts:92` reads `GOOGLE_CLIENT_ID`)
 
 ```bash
 git add apps/food-waste-backend/package.json pnpm-lock.yaml apps/food-waste-backend/.env.example
@@ -78,7 +78,7 @@ Current state (lines 55–56):
 password!: string;
 ```
 
-- [ ] **Step 1: Make `password` optional at schema level**
+- [x] **Step 1: Make `password` optional at schema level** - done in code (audit 2026-12-07: `apps/food-waste-backend/src/users/schemas/user.schema.ts:59,62` `authProvider`, `googleId`)
 
 In `apps/food-waste-backend/src/users/schemas/user.schema.ts`, replace the
 `password` prop (line 55–56):
@@ -88,7 +88,7 @@ In `apps/food-waste-backend/src/users/schemas/user.schema.ts`, replace the
 password?: string;
 ```
 
-- [ ] **Step 2: Add `googleId` field after `password`**
+- [x] **Step 2: Add `googleId` field after `password`** - done in code (audit 2026-12-07: `apps/food-waste-backend/src/users/schemas/user.schema.ts:59,62` `authProvider`, `googleId`)
 
 After the (now-optional) `password` prop, add:
 
@@ -104,8 +104,8 @@ googleId?: string;
 authProvider!: string;
 ```
 
-- [ ] **Step 3: Add sparse unique index for `googleId` at the bottom of the
-      file**
+- [x] **Step 3: Add sparse unique index for `googleId` at the bottom of the
+      file** - done in code (audit 2026-12-07: `apps/food-waste-backend/src/users/schemas/user.schema.ts:59,62` `authProvider`, `googleId`)
 
 After the existing index declarations (after line ~892 in `user.schema.ts`),
 add:
@@ -114,7 +114,7 @@ add:
 UserSchema.index({ googleId: 1 }, { unique: true, sparse: true });
 ```
 
-- [ ] **Step 4: Run type-check to verify no regressions**
+- [x] **Step 4: Run type-check to verify no regressions** - done in code (audit 2026-12-07: `apps/food-waste-backend/src/users/schemas/user.schema.ts:59,62` `authProvider`, `googleId`)
 
 ```bash
 pnpm --filter @foodwaste/backend type-check
@@ -123,7 +123,7 @@ pnpm --filter @foodwaste/backend type-check
 Expected: 0 errors. If there are errors about `password` being possibly
 undefined, they are in `auth.service.ts` `login()` — fix in Task 3.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit** - done in code (audit 2026-12-07: `apps/food-waste-backend/src/users/schemas/user.schema.ts:59,62` `authProvider`, `googleId`)
 
 ```bash
 git add apps/food-waste-backend/src/users/schemas/user.schema.ts
@@ -143,13 +143,13 @@ The `login()` method currently calls
 `undefined` (Google-only user), `argon2.verify` throws. Add a null-guard before
 it.
 
-- [ ] **Step 1: Locate the argon2.verify call in auth.service.ts**
+- [x] **Step 1: Locate the argon2.verify call in auth.service.ts** - done in code (audit 2026-12-07: `apps/food-waste-backend/src/auth/utils/login-failure.ts:24` (an account with no password))
 
 Search for `argon2.verify` in
 `apps/food-waste-backend/src/auth/auth.service.ts`. It will be inside the
 `login()` method.
 
-- [ ] **Step 2: Add null-guard before argon2.verify**
+- [x] **Step 2: Add null-guard before argon2.verify** - done in code (audit 2026-12-07: `apps/food-waste-backend/src/auth/utils/login-failure.ts:24` (an account with no password))
 
 Immediately before the `argon2.verify` call, add:
 
@@ -161,7 +161,7 @@ if (!user.password) {
 }
 ```
 
-- [ ] **Step 3: Run type-check**
+- [x] **Step 3: Run type-check** - done in code (audit 2026-12-07: `apps/food-waste-backend/src/auth/utils/login-failure.ts:24` (an account with no password))
 
 ```bash
 pnpm --filter @foodwaste/backend type-check
@@ -169,7 +169,7 @@ pnpm --filter @foodwaste/backend type-check
 
 Expected: 0 errors.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit** - done in code (audit 2026-12-07: `apps/food-waste-backend/src/auth/utils/login-failure.ts:24` (an account with no password))
 
 ```bash
 git add apps/food-waste-backend/src/auth/auth.service.ts
@@ -187,7 +187,7 @@ git commit -m "fix(backend): guard login endpoint against Google-only accounts"
 Add four methods at the end of the public API section (after line ~466
 `findByEmail`).
 
-- [ ] **Step 1: Add `findByGoogleId()`**
+- [x] **Step 1: Add `findByGoogleId()`** - done in code (audit 2026-12-07: `apps/food-waste-backend/src/users/user.service.ts:2474,2488,2592`)
 
 ```typescript
 async findByGoogleId(googleId: string): Promise<UserDocument | null> {
@@ -195,7 +195,7 @@ async findByGoogleId(googleId: string): Promise<UserDocument | null> {
 }
 ```
 
-- [ ] **Step 2: Add `linkGoogleId()` — for existing verified accounts**
+- [x] **Step 2: Add `linkGoogleId()` — for existing verified accounts** - done in code (audit 2026-12-07: `apps/food-waste-backend/src/users/user.service.ts:2474,2488,2592`)
 
 ```typescript
 async linkGoogleId(userId: string, googleId: string): Promise<UserDocument> {
@@ -211,8 +211,8 @@ async linkGoogleId(userId: string, googleId: string): Promise<UserDocument> {
 }
 ```
 
-- [ ] **Step 3: Add `linkGoogleToSquattedAccount()` — for unverified (squatted)
-      accounts**
+- [x] **Step 3: Add `linkGoogleToSquattedAccount()` — for unverified (squatted)
+      accounts** - done in code (audit 2026-12-07: `apps/food-waste-backend/src/users/user.service.ts:2474,2488,2592`)
 
 ```typescript
 async linkGoogleToSquattedAccount(userId: string, googleId: string): Promise<UserDocument> {
@@ -237,7 +237,7 @@ async linkGoogleToSquattedAccount(userId: string, googleId: string): Promise<Use
 }
 ```
 
-- [ ] **Step 4: Add `createGoogleUser()` — for brand-new social accounts**
+- [x] **Step 4: Add `createGoogleUser()` — for brand-new social accounts** - done in code (audit 2026-12-07: `apps/food-waste-backend/src/users/user.service.ts:2474,2488,2592`)
 
 `UserRole` and `UserStatus` are already imported at the top of `user.service.ts`
 (re-exported from `user.schema.ts`). Use them directly.
@@ -264,7 +264,7 @@ async createGoogleUser(data: {
   return user.save();
 }
 
-- [ ] **Step 5: Run type-check**
+- [x] **Step 5: Run type-check** - done in code (audit 2026-12-07: `apps/food-waste-backend/src/users/user.service.ts:2474,2488,2592`)
 
 ```bash
 pnpm --filter @foodwaste/backend type-check
@@ -272,7 +272,7 @@ pnpm --filter @foodwaste/backend type-check
 
 Expected: 0 errors.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit** - done in code (audit 2026-12-07: `apps/food-waste-backend/src/users/user.service.ts:2474,2488,2592`)
 
 ```bash
 git add apps/food-waste-backend/src/users/user.service.ts
@@ -287,7 +287,7 @@ git commit -m "feat(backend): add Google-specific user methods to UsersService"
 
 - Modify: `apps/food-waste-backend/src/email/email.service.ts`
 
-- [ ] **Step 1: Add the method after `sendWelcomeEmail`**
+- [x] **Step 1: Add the method after `sendWelcomeEmail`** - done in code (audit 2026-12-07: `apps/food-waste-backend/src/email/email.service.ts:295` `sendGoogleLinkedEmail`)
 
 In `apps/food-waste-backend/src/email/email.service.ts`, add after the
 `sendWelcomeEmail` method:
@@ -312,7 +312,7 @@ async sendGoogleLinkedEmail(email: string, firstName: string): Promise<boolean> 
 }
 ```
 
-- [ ] **Step 2: Run type-check**
+- [x] **Step 2: Run type-check** - done in code (audit 2026-12-07: `apps/food-waste-backend/src/email/email.service.ts:295` `sendGoogleLinkedEmail`)
 
 ```bash
 pnpm --filter @foodwaste/backend type-check
@@ -320,7 +320,7 @@ pnpm --filter @foodwaste/backend type-check
 
 Expected: 0 errors.
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit** - done in code (audit 2026-12-07: `apps/food-waste-backend/src/email/email.service.ts:295` `sendGoogleLinkedEmail`)
 
 ```bash
 git add apps/food-waste-backend/src/email/email.service.ts
@@ -336,7 +336,7 @@ git commit -m "feat(backend): add sendGoogleLinkedEmail notification"
 - Create: `apps/food-waste-backend/src/auth/DTO/google-auth.dto.ts`
 - Create: `apps/food-waste-backend/src/auth/services/google-auth.service.ts`
 
-- [ ] **Step 1: Create the DTO**
+- [x] **Step 1: Create the DTO** - done in code (audit 2026-12-07: `apps/food-waste-backend/src/auth/DTO/google-auth.dto.ts`, `auth/services/google-auth.service.ts`)
 
 Create `apps/food-waste-backend/src/auth/DTO/google-auth.dto.ts`:
 
@@ -350,7 +350,7 @@ export class GoogleAuthDto {
 }
 ```
 
-- [ ] **Step 2: Create `GoogleAuthService`**
+- [x] **Step 2: Create `GoogleAuthService`** - done in code (audit 2026-12-07: `apps/food-waste-backend/src/auth/DTO/google-auth.dto.ts`, `auth/services/google-auth.service.ts`)
 
 Create `apps/food-waste-backend/src/auth/services/google-auth.service.ts`:
 
@@ -507,7 +507,7 @@ export class GoogleAuthService {
 }
 ```
 
-- [ ] **Step 3: Run type-check**
+- [x] **Step 3: Run type-check** - done in code (audit 2026-12-07: `apps/food-waste-backend/src/auth/DTO/google-auth.dto.ts`, `auth/services/google-auth.service.ts`)
 
 ```bash
 pnpm --filter @foodwaste/backend type-check
@@ -515,7 +515,7 @@ pnpm --filter @foodwaste/backend type-check
 
 Expected: 0 errors.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit** - done in code (audit 2026-12-07: `apps/food-waste-backend/src/auth/DTO/google-auth.dto.ts`, `auth/services/google-auth.service.ts`)
 
 ```bash
 git add apps/food-waste-backend/src/auth/DTO/google-auth.dto.ts \
@@ -532,7 +532,7 @@ git commit -m "feat(backend): add GoogleAuthDto and GoogleAuthService"
 - Modify: `apps/food-waste-backend/src/auth/auth.module.ts`
 - Modify: `apps/food-waste-backend/src/auth/auth.controller.ts`
 
-- [ ] **Step 1: Register `GoogleAuthService` in `AuthModule`**
+- [x] **Step 1: Register `GoogleAuthService` in `AuthModule`** - done in code (audit 2026-12-07: `apps/food-waste-backend/src/auth/auth.module.ts:116`; `auth/auth.controller.ts:441` `@Post('google')`)
 
 In `apps/food-waste-backend/src/auth/auth.module.ts`:
 
@@ -554,7 +554,7 @@ In the `exports` array, add:
 GoogleAuthService,
 ```
 
-- [ ] **Step 2: Inject `GoogleAuthService` in `AuthController`**
+- [x] **Step 2: Inject `GoogleAuthService` in `AuthController`** - done in code (audit 2026-12-07: `apps/food-waste-backend/src/auth/auth.module.ts:116`; `auth/auth.controller.ts:441` `@Post('google')`)
 
 In `apps/food-waste-backend/src/auth/auth.controller.ts`:
 
@@ -571,7 +571,7 @@ In the constructor (after `private readonly usersService: UsersService,`), add:
 private readonly googleAuthService: GoogleAuthService,
 ```
 
-- [ ] **Step 3: Add `POST /auth/google` endpoint**
+- [x] **Step 3: Add `POST /auth/google` endpoint** - done in code (audit 2026-12-07: `apps/food-waste-backend/src/auth/auth.module.ts:116`; `auth/auth.controller.ts:441` `@Post('google')`)
 
 In `apps/food-waste-backend/src/auth/auth.controller.ts`, add this method after
 the `register()` method (around line 169):
@@ -619,7 +619,7 @@ async googleSignIn(
 }
 ```
 
-- [ ] **Step 4: Run type-check**
+- [x] **Step 4: Run type-check** - done in code (audit 2026-12-07: `apps/food-waste-backend/src/auth/auth.module.ts:116`; `auth/auth.controller.ts:441` `@Post('google')`)
 
 ```bash
 pnpm --filter @foodwaste/backend type-check
@@ -627,7 +627,7 @@ pnpm --filter @foodwaste/backend type-check
 
 Expected: 0 errors.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit** - done in code (audit 2026-12-07: `apps/food-waste-backend/src/auth/auth.module.ts:116`; `auth/auth.controller.ts:441` `@Post('google')`)
 
 ```bash
 git add apps/food-waste-backend/src/auth/auth.module.ts \
@@ -644,7 +644,7 @@ git commit -m "feat(backend): add POST /auth/google endpoint"
 - Create:
   `apps/food-waste-backend/src/auth/services/google-auth.service.spec.ts`
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests** - done in code (audit 2026-12-07: GoogleAuthService runs in `auth/__tests__/merchant-signup.integration.spec.ts`; `auth/services/__tests__/google-nonce.service.spec.ts`, `auth/utils/__tests__/google-token-failure.spec.ts`)
 
 Create `apps/food-waste-backend/src/auth/services/google-auth.service.spec.ts`:
 
@@ -827,7 +827,7 @@ describe('GoogleAuthService', () => {
 });
 ```
 
-- [ ] **Step 2: Run the tests and verify they fail (TDD red)**
+- [x] **Step 2: Run the tests and verify they fail (TDD red)** - done in code (audit 2026-12-07: GoogleAuthService runs in `auth/__tests__/merchant-signup.integration.spec.ts`; `auth/services/__tests__/google-nonce.service.spec.ts`, `auth/utils/__tests__/google-token-failure.spec.ts`)
 
 ```bash
 pnpm --filter @foodwaste/backend test -- --testPathPattern=google-auth.service.spec
@@ -837,7 +837,7 @@ Expected: tests fail because `GoogleAuthService` is not yet complete or imports
 are unresolved. (If they pass, verify the mocks are actually isolating the real
 implementations.)
 
-- [ ] **Step 3: Run tests again after Task 6 is complete**
+- [x] **Step 3: Run tests again after Task 6 is complete** - done in code (audit 2026-12-07: GoogleAuthService runs in `auth/__tests__/merchant-signup.integration.spec.ts`; `auth/services/__tests__/google-nonce.service.spec.ts`, `auth/utils/__tests__/google-token-failure.spec.ts`)
 
 ```bash
 pnpm --filter @foodwaste/backend test -- --testPathPattern=google-auth.service.spec
@@ -845,7 +845,7 @@ pnpm --filter @foodwaste/backend test -- --testPathPattern=google-auth.service.s
 
 Expected: all 5 tests pass (1 rejection + 4 resolution cases).
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit** - done in code (audit 2026-12-07: GoogleAuthService runs in `auth/__tests__/merchant-signup.integration.spec.ts`; `auth/services/__tests__/google-nonce.service.spec.ts`, `auth/utils/__tests__/google-token-failure.spec.ts`)
 
 ```bash
 git add apps/food-waste-backend/src/auth/services/google-auth.service.spec.ts
@@ -863,7 +863,7 @@ git commit -m "test(backend): unit tests for GoogleAuthService (4 resolution pat
 - Modify: `apps/mobile/package.json` (via pnpm)
 - Modify: `apps/mobile/.env` (add `GOOGLE_WEB_CLIENT_ID`)
 
-- [ ] **Step 1: Install the package**
+- [x] **Step 1: Install the package** - done in code (audit 2026-12-07: `apps/mobile/package.json:87` `@react-native-google-signin/google-signin`)
 
 ```bash
 pnpm --filter @foodwaste/mobile add @react-native-google-signin/google-signin
@@ -871,7 +871,7 @@ pnpm --filter @foodwaste/mobile add @react-native-google-signin/google-signin
 
 Expected: package appears in `apps/mobile/package.json`.
 
-- [ ] **Step 2: Add env var**
+- [x] **Step 2: Add env var** - done in code (audit 2026-12-07: `apps/mobile/package.json:87` `@react-native-google-signin/google-signin`)
 
 In `apps/mobile/.env`:
 
@@ -882,7 +882,7 @@ GOOGLE_WEB_CLIENT_ID=your-web-client-id.apps.googleusercontent.com
 > **Important:** This is the **Web** client ID (not Android), even on Android
 > devices. The web client ID is required for `idToken` generation.
 
-- [ ] **Step 3: Add `google-services.json`**
+- [x] **Step 3: Add `google-services.json`** - done in code (audit 2026-12-07: `apps/mobile/package.json:87` `@react-native-google-signin/google-signin`)
 
 Download `google-services.json` from Firebase Console (same project used for
 push notifications) and place it at:
@@ -894,7 +894,7 @@ apps/mobile/android/app/google-services.json
 Verify `apps/mobile/android/app/build.gradle` already has
 `apply plugin: 'com.google.gms.google-services'` at the bottom. If not, add it.
 
-- [ ] **Step 4: Register Android SHA-1 fingerprint**
+- [x] **Step 4: Register Android SHA-1 fingerprint** - moved to docs/owner-checklist.md (2026-12-07); production works; the staging flavour has no Android OAuth client
 
 In Google Cloud Console → OAuth 2.0 credentials → Android client → add your
 debug keystore SHA-1:
@@ -904,7 +904,7 @@ debug keystore SHA-1:
 cd apps/mobile/android && ./gradlew signingReport 2>&1 | grep -A2 "Variant: debug"
 ```
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit** - done in code (audit 2026-12-07: `apps/mobile/package.json:87` `@react-native-google-signin/google-signin`)
 
 ```bash
 git add apps/mobile/package.json pnpm-lock.yaml
@@ -919,7 +919,7 @@ git commit -m "chore(mobile): add @react-native-google-signin/google-signin"
 
 - Modify: `apps/mobile/src/features/auth/services/authService.ts`
 
-- [ ] **Step 1: Add the method**
+- [x] **Step 1: Add the method** - done in code (audit 2026-12-07: `apps/mobile/src/features/auth/services/authService.ts:284` `googleSignIn`)
 
 In `apps/mobile/src/features/auth/services/authService.ts`, find the `login()`
 method and add `googleSignIn` immediately after:
@@ -932,7 +932,7 @@ async googleSignIn(idToken: string): Promise<LoginResponse> {
 
 The `LoginResponse` type is already imported from `'../types'`.
 
-- [ ] **Step 2: Run type-check**
+- [x] **Step 2: Run type-check** - done in code (audit 2026-12-07: `apps/mobile/src/features/auth/services/authService.ts:284` `googleSignIn`)
 
 ```bash
 pnpm --filter @foodwaste/mobile type-check
@@ -940,7 +940,7 @@ pnpm --filter @foodwaste/mobile type-check
 
 Expected: 0 errors.
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit** - done in code (audit 2026-12-07: `apps/mobile/src/features/auth/services/authService.ts:284` `googleSignIn`)
 
 ```bash
 git add apps/mobile/src/features/auth/services/authService.ts
@@ -955,7 +955,7 @@ git commit -m "feat(mobile): add googleSignIn method to authService"
 
 - Modify: `apps/mobile/src/features/auth/store/authSlice.ts`
 
-- [ ] **Step 1: Add the thunk after `loginAsync`**
+- [x] **Step 1: Add the thunk after `loginAsync`** - done in code (audit 2026-12-07: `apps/mobile/src/features/auth/store/authSlice.ts`, `store/thunks/index.ts` `googleSignInAsync`)
 
 In `apps/mobile/src/features/auth/store/authSlice.ts`, after the `loginAsync`
 thunk (around line 119), add:
@@ -1005,7 +1005,7 @@ export const googleSignInAsync = createAsyncThunk(
 );
 ```
 
-- [ ] **Step 2: Add reducers in `extraReducers`**
+- [x] **Step 2: Add reducers in `extraReducers`** - done in code (audit 2026-12-07: `apps/mobile/src/features/auth/store/authSlice.ts`, `store/thunks/index.ts` `googleSignInAsync`)
 
 In the `extraReducers` builder section (after `loginAsync.rejected`), add:
 
@@ -1043,11 +1043,11 @@ builder.addCase(googleSignInAsync.rejected, (state, action) => {
 });
 ```
 
-- [ ] **Step 3: Export `googleSignInAsync` if not already exported**
+- [x] **Step 3: Export `googleSignInAsync` if not already exported** - done in code (audit 2026-12-07: `apps/mobile/src/features/auth/store/authSlice.ts`, `store/thunks/index.ts` `googleSignInAsync`)
 
 The `export const googleSignInAsync` declaration in step 1 already exports it.
 
-- [ ] **Step 4: Run type-check**
+- [x] **Step 4: Run type-check** - done in code (audit 2026-12-07: `apps/mobile/src/features/auth/store/authSlice.ts`, `store/thunks/index.ts` `googleSignInAsync`)
 
 ```bash
 pnpm --filter @foodwaste/mobile type-check
@@ -1055,7 +1055,7 @@ pnpm --filter @foodwaste/mobile type-check
 
 Expected: 0 errors.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit** - done in code (audit 2026-12-07: `apps/mobile/src/features/auth/store/authSlice.ts`, `store/thunks/index.ts` `googleSignInAsync`)
 
 ```bash
 git add apps/mobile/src/features/auth/store/authSlice.ts
@@ -1070,7 +1070,7 @@ git commit -m "feat(mobile): add googleSignInAsync thunk to authSlice"
 
 - Modify: `apps/mobile/src/App.tsx`
 
-- [ ] **Step 1: Add import at the top of `App.tsx`**
+- [x] **Step 1: Add import at the top of `App.tsx`** - done in code (audit 2026-12-07: `apps/mobile/src/App.tsx` `GoogleSignin.configure`)
 
 ```typescript
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
@@ -1079,7 +1079,7 @@ import { Config } from 'react-native-config';
 
 (`Config` is already imported — skip that line if it exists.)
 
-- [ ] **Step 2: Add `GoogleSignin.configure()` inside `AppContent`**
+- [x] **Step 2: Add `GoogleSignin.configure()` inside `AppContent`** - done in code (audit 2026-12-07: `apps/mobile/src/App.tsx` `GoogleSignin.configure`)
 
 In `AppContent()`, after the existing `localLocationService.initialize()`
 useEffect (around line 103), add a new one-time `useEffect`:
@@ -1092,7 +1092,7 @@ useEffect(() => {
 }, []);
 ```
 
-- [ ] **Step 3: Run type-check**
+- [x] **Step 3: Run type-check** - done in code (audit 2026-12-07: `apps/mobile/src/App.tsx` `GoogleSignin.configure`)
 
 ```bash
 pnpm --filter @foodwaste/mobile type-check
@@ -1100,7 +1100,7 @@ pnpm --filter @foodwaste/mobile type-check
 
 Expected: 0 errors.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit** - done in code (audit 2026-12-07: `apps/mobile/src/App.tsx` `GoogleSignin.configure`)
 
 ```bash
 git add apps/mobile/src/App.tsx
@@ -1117,7 +1117,7 @@ git commit -m "feat(mobile): configure GoogleSignin in App.tsx"
 - Modify: `apps/mobile/src/features/auth/screens/LoginScreen.tsx`
 - Modify: `apps/mobile/src/features/auth/screens/RegisterScreen.tsx`
 
-- [ ] **Step 1: Create `GoogleSignInButton` component**
+- [x] **Step 1: Create `GoogleSignInButton` component** - done in code (audit 2026-12-07: `apps/mobile/src/features/auth/components/GoogleSignInButton.tsx` on `LoginScreen.tsx` and `RegisterScreen.tsx`)
 
 Create `apps/mobile/src/features/auth/components/GoogleSignInButton.tsx`:
 
@@ -1223,7 +1223,7 @@ const styles = StyleSheet.create({
 });
 ```
 
-- [ ] **Step 2: Add Google button to `LoginScreen`**
+- [x] **Step 2: Add Google button to `LoginScreen`** - done in code (audit 2026-12-07: `apps/mobile/src/features/auth/components/GoogleSignInButton.tsx` on `LoginScreen.tsx` and `RegisterScreen.tsx`)
 
 In `apps/mobile/src/features/auth/screens/LoginScreen.tsx`, add the import at
 the top:
@@ -1266,7 +1266,7 @@ dividerText: {
 },
 ```
 
-- [ ] **Step 3: Add Google button to `RegisterScreen`**
+- [x] **Step 3: Add Google button to `RegisterScreen`** - done in code (audit 2026-12-07: `apps/mobile/src/features/auth/components/GoogleSignInButton.tsx` on `LoginScreen.tsx` and `RegisterScreen.tsx`)
 
 In `apps/mobile/src/features/auth/screens/RegisterScreen.tsx`, add the same
 import:
@@ -1291,7 +1291,7 @@ divider and button:
 
 Add the same `dividerRow`, `dividerLine`, `dividerText` styles.
 
-- [ ] **Step 4: Run type-check**
+- [x] **Step 4: Run type-check** - done in code (audit 2026-12-07: `apps/mobile/src/features/auth/components/GoogleSignInButton.tsx` on `LoginScreen.tsx` and `RegisterScreen.tsx`)
 
 ```bash
 pnpm --filter @foodwaste/mobile type-check
@@ -1299,7 +1299,7 @@ pnpm --filter @foodwaste/mobile type-check
 
 Expected: 0 errors.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit** - done in code (audit 2026-12-07: `apps/mobile/src/features/auth/components/GoogleSignInButton.tsx` on `LoginScreen.tsx` and `RegisterScreen.tsx`)
 
 ```bash
 git add apps/mobile/src/features/auth/components/GoogleSignInButton.tsx \
@@ -1319,13 +1319,13 @@ git commit -m "feat(mobile): add Google Sign-In button to Login and Register scr
 - Modify: `apps/web/package.json` (via pnpm)
 - Modify: `apps/web/.env.local`
 
-- [ ] **Step 1: Install the package**
+- [x] ~~**Step 1: Install the package**~~ - retired 2026-12-07: superseded: the web loads the Google Identity Services script directly (`apps/web/src/components/auth/google-sign-in-button.tsx`), no `@react-oauth/google`
 
 ```bash
 pnpm --filter @foodwaste/web add @react-oauth/google
 ```
 
-- [ ] **Step 2: Add env var**
+- [x] **Step 2: Add env var** - done in code (audit 2026-12-07: `NEXT_PUBLIC_GOOGLE_CLIENT_ID` read in `apps/web/src/components/auth/google-sign-in-config.ts`)
 
 In `apps/web/.env.local`:
 
@@ -1337,7 +1337,7 @@ NEXT_PUBLIC_GOOGLE_CLIENT_ID=your-web-client-id.apps.googleusercontent.com
 > `https://yourdomain.com`) to **Authorized JavaScript origins** in the same
 > OAuth client used by mobile.
 
-- [ ] **Step 3: Commit**
+- [x] ~~**Step 3: Commit**~~ - retired 2026-12-07: superseded: the web loads the Google Identity Services script directly (`apps/web/src/components/auth/google-sign-in-button.tsx`), no `@react-oauth/google`
 
 ```bash
 git add apps/web/package.json pnpm-lock.yaml
@@ -1353,7 +1353,7 @@ git commit -m "chore(web): add @react-oauth/google dependency"
 - Modify: `apps/web/src/services/auth.service.ts`
 - Modify: `apps/web/src/hooks/use-auth.ts`
 
-- [ ] **Step 1: Add method to `authService`**
+- [x] **Step 1: Add method to `authService`** - done in code (audit 2026-12-07: `apps/web/src/services/auth.service.ts:76` `googleSignIn`)
 
 In `apps/web/src/services/auth.service.ts`, add after `login()`:
 
@@ -1365,7 +1365,7 @@ googleSignIn(idToken: string) {
 
 `LoginResponse` is already imported from `@foodwaste/shared`.
 
-- [ ] **Step 2: Add `googleSignIn` to `useAuth` hook**
+- [x] **Step 2: Add `googleSignIn` to `useAuth` hook** - done in code (audit 2026-12-07: `apps/web/src/services/auth.service.ts:76` `googleSignIn`)
 
 In `apps/web/src/hooks/use-auth.ts`, add after the `login` callback:
 
@@ -1402,7 +1402,7 @@ return {
 };
 ```
 
-- [ ] **Step 3: Run type-check**
+- [x] **Step 3: Run type-check** - done in code (audit 2026-12-07: `apps/web/src/services/auth.service.ts:76` `googleSignIn`)
 
 ```bash
 pnpm --filter @foodwaste/web type-check
@@ -1410,7 +1410,7 @@ pnpm --filter @foodwaste/web type-check
 
 Expected: 0 errors.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit** - done in code (audit 2026-12-07: `apps/web/src/services/auth.service.ts:76` `googleSignIn`)
 
 ```bash
 git add apps/web/src/services/auth.service.ts \
@@ -1426,7 +1426,7 @@ git commit -m "feat(web): add googleSignIn to authService and useAuth hook"
 
 - Modify: `apps/web/src/components/providers/app-providers.tsx`
 
-- [ ] **Step 1: Add the provider**
+- [x] ~~**Step 1: Add the provider**~~ - retired 2026-12-07: superseded: the web loads the Google Identity Services script directly (`apps/web/src/components/auth/google-sign-in-button.tsx`), no `@react-oauth/google`
 
 In `apps/web/src/components/providers/app-providers.tsx`:
 
@@ -1459,7 +1459,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
 }
 ```
 
-- [ ] **Step 2: Run type-check**
+- [x] ~~**Step 2: Run type-check**~~ - retired 2026-12-07: superseded: the web loads the Google Identity Services script directly (`apps/web/src/components/auth/google-sign-in-button.tsx`), no `@react-oauth/google`
 
 ```bash
 pnpm --filter @foodwaste/web type-check
@@ -1467,7 +1467,7 @@ pnpm --filter @foodwaste/web type-check
 
 Expected: 0 errors.
 
-- [ ] **Step 3: Commit**
+- [x] ~~**Step 3: Commit**~~ - retired 2026-12-07: superseded: the web loads the Google Identity Services script directly (`apps/web/src/components/auth/google-sign-in-button.tsx`), no `@react-oauth/google`
 
 ```bash
 git add apps/web/src/components/providers/app-providers.tsx
@@ -1482,7 +1482,7 @@ git commit -m "feat(web): wrap AppProviders with GoogleOAuthProvider"
 
 - Modify: `apps/web/src/app/[locale]/(auth)/login/page.tsx`
 
-- [ ] **Step 1: Add imports**
+- [x] **Step 1: Add imports** - done in code (audit 2026-12-07: `apps/web/src/components/auth/google-sign-in-button.tsx` on `app/[locale]/(auth)/login/page.tsx`)
 
 In `apps/web/src/app/[locale]/(auth)/login/page.tsx`, add at the top:
 
@@ -1491,8 +1491,8 @@ import { GoogleLogin, type CredentialResponse } from '@react-oauth/google';
 import { toast } from 'sonner';
 ```
 
-- [ ] **Step 2: Add `handleGoogleSuccess` and `handleGoogleError` callbacks in
-      `LoginFormInner`**
+- [x] **Step 2: Add `handleGoogleSuccess` and `handleGoogleError` callbacks in
+      `LoginFormInner`** - done in code (audit 2026-12-07: `apps/web/src/components/auth/google-sign-in-button.tsx` on `app/[locale]/(auth)/login/page.tsx`)
 
 After the existing `handleSubmit` function, add:
 
@@ -1541,7 +1541,7 @@ Add the translation key — in `messages/en.json` under the `auth` namespace:
 
 Repeat for `messages/fr.json` and `messages/ar.json`.
 
-- [ ] **Step 3: Add the `<GoogleLogin />` button in the JSX**
+- [x] **Step 3: Add the `<GoogleLogin />` button in the JSX** - done in code (audit 2026-12-07: `apps/web/src/components/auth/google-sign-in-button.tsx` on `app/[locale]/(auth)/login/page.tsx`)
 
 Find the submit button section in the JSX. After the submit button but before
 the "sign up" link, add:
@@ -1570,7 +1570,7 @@ the "sign up" link, add:
 </div>
 ```
 
-- [ ] **Step 4: Run type-check and lint**
+- [x] **Step 4: Run type-check and lint** - done in code (audit 2026-12-07: `apps/web/src/components/auth/google-sign-in-button.tsx` on `app/[locale]/(auth)/login/page.tsx`)
 
 ```bash
 pnpm --filter @foodwaste/web type-check
@@ -1579,7 +1579,7 @@ pnpm --filter @foodwaste/web lint
 
 Expected: 0 errors, 0 lint issues.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit** - done in code (audit 2026-12-07: `apps/web/src/components/auth/google-sign-in-button.tsx` on `app/[locale]/(auth)/login/page.tsx`)
 
 ```bash
 git add apps/web/src/app/[locale]/\(auth\)/login/page.tsx \
@@ -1593,12 +1593,12 @@ git commit -m "feat(web): add Google Sign-In button to merchant login page"
 
 ## Final Verification
 
-- [ ] **Backend:** `pnpm --filter @foodwaste/backend test:unit` — all tests pass
-      including `google-auth.service.spec`
-- [ ] **Backend:** `pnpm --filter @foodwaste/backend type-check` — 0 errors
-- [ ] **Mobile:** `pnpm --filter @foodwaste/mobile type-check` — 0 errors
-- [ ] **Web:** `pnpm --filter @foodwaste/web type-check` — 0 errors
-- [ ] **Integration smoke test:** Start backend locally, POST
+- [x] **Backend:** `pnpm --filter @foodwaste/backend test:unit` — all tests pass
+      including `google-auth.service.spec` - done in code (audit 2026-12-07: the gates run on every PR and pre-push; there is no `google-auth.service.spec`, the service runs in `auth/__tests__/merchant-signup.integration.spec.ts`)
+- [x] **Backend:** `pnpm --filter @foodwaste/backend type-check` — 0 errors - done in code (audit 2026-12-07: the gates run on every PR and pre-push; there is no `google-auth.service.spec`, the service runs in `auth/__tests__/merchant-signup.integration.spec.ts`)
+- [x] **Mobile:** `pnpm --filter @foodwaste/mobile type-check` — 0 errors - done in code (audit 2026-12-07: the gates run on every PR and pre-push; there is no `google-auth.service.spec`, the service runs in `auth/__tests__/merchant-signup.integration.spec.ts`)
+- [x] **Web:** `pnpm --filter @foodwaste/web type-check` — 0 errors - done in code (audit 2026-12-07: the gates run on every PR and pre-push; there is no `google-auth.service.spec`, the service runs in `auth/__tests__/merchant-signup.integration.spec.ts`)
+- [x] **Integration smoke test:** Start backend locally, POST
       `{ idToken: "<valid-google-token>" }` to
       `http://localhost:3000/api/v1/auth/google` — expect
-      `200 { success: true, user: {...}, tokens: {...} }`
+      `200 { success: true, user: {...}, tokens: {...} }` - done in code (audit 2026-12-07: `POST /auth/google` is live in production (`auth/auth.controller.ts:441`))

@@ -279,10 +279,10 @@ One PR per session. Tests first, against real MongoDB (HTTP + replica set).
 
 - [x] **PR 0, chore.** Node 24.22.3 everywhere. Accept: `check:lockfile` green;
       the API image builds; backend unit suite green on 24.22.3.
-- [ ] **Spike S (never merged).** A real web push on the owner's Android phone
+- [x] **Spike S (never merged).** A real web push on the owner's Android phone
       and a computer: vibration, stays on screen, tap opens the dashboard;
       records the service-worker approach and the CSP hosts. Needs P3, P4 of the
-      plan.
+      plan. - moved to docs/owner-checklist.md (2026-12-07)
 - [x] **PR 1, backend.** Listings and day records; routes (listings CRUD, today,
       publish, change quantity, pause, resume, retry); publication method; the
       one-minute sweep (alerts + automatic publication); `PAUSED`; C15 guard;
@@ -317,14 +317,15 @@ One PR per session. Tests first, against real MongoDB (HTTP + replica set).
       behave as before;
   18. with the flag off, routes refuse and the sweep and release step change
       nothing.
-- [ ] **PR 2, web.** Today's bags, Allow alerts, service worker, Surprise Bags
+- [x] **PR 2, web.** Today's bags, Allow alerts, service worker, Surprise Bags
       section and form, Surprise Bag removed from the create form, PAUSED
       labels, the draft message, en / fr / ar, CSP update. Accept:
       `check:design`, `registration-chains`, `used-keys`, CSP test,
       `check:bundle` green; an alert received on an Android phone and on a
       computer by hand (both modes); the create form still saves a draft.
       2026-12-05: built and gated; the alert by hand on a phone and a computer
-      (this line and Spike S) is the owner's, after the deploy.
+      (this line and Spike S) is the owner's, after the deploy. - moved to
+      docs/owner-checklist.md (2026-12-07); the code is built and gated
 
 ## Decisions
 
