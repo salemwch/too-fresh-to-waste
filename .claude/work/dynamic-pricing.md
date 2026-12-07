@@ -234,6 +234,33 @@ price.
 - **Deepest discount picked with the same 40-90 chips** as the bag discount; a
   stored value no chip gives stays as stored. Rejected: a 51-value select.
 
+### 2026-12-07 (review fixes)
+
+Lenses 1 (edge cases) and 4 (verification gaps) ran; lenses 2 (deletions) and 3
+(claims) were cut off by the usage limit and still have to run.
+
+- **The sweep stops only on a real price change or a moved window.** A form that
+  echoes the prices back, or edits the name, keeps it going; moving the pickup
+  window stops it (its fifths belong to the old window). Before, any request
+  carrying `pricing` stopped it.
+- **The web edit dialog sends prices only once the merchant touches one.** Its
+  discount is snapped to fixed options, so any save re-priced an offer sitting
+  on a dynamic level (5.000 of 20.000 became 6.000) and stopped the sweep.
+- **A drop is judged on the price, not the level**: a held level is no drop, so
+  it never claims the day's notice ahead of a real one.
+- **`noticed` counts only notices that planned someone.**
+- **"Price reduced" only while the offer is on sale (ACTIVE) and not stopped by
+  a hand-set price**; the projection carries `status` and `stoppedAt`.
+- **"Paid" is every order not ended** (`ENDED_ORDER_STATUSES`, moved to
+  `packages/shared` and read by the open-orders list too), so offers no longer
+  imports from orders (module boundary rule).
+- **Left as designed, with the reason:** an open order (PENDING_PAYMENT
+  included) counts in the paid price because its unit price is fixed at creation
+  (V6); a paused offer resumes judged on its whole window (rare, documented step
+  rule); malformed `levels` or a level the offer rule later refuses are
+  unreachable by construction (written by `dayDynamicPricing`, checked at
+  publish) and only skip that offer.
+
 ## Open questions
 
 1. ~~Default deepest discount~~ - decided 2026-12-06 (70 %).
@@ -251,3 +278,10 @@ price.
    on the map, the shop line on the offer screen), as a DESIGN.md §20 decision.
    Rejected for now: sending it to people who saved an earlier day's offer of
    the bag (each day is a new offer; not what was agreed).
+8. **Non-blocking: review gaps still open.** Lens 4 named tests that do not
+   exist yet: the sold-out average and admin average discount on paid prices; a
+   pickup-ending and a cap-full case for the price-reduced planner; a bag
+   listing created with dynamic pricing over HTTP; `priceReduced` through the
+   real search and map pipelines (today a source scan plus the presenter); the
+   notice day crossing Tunis midnight; which cache namespace a step purges.
+   Lenses 2 and 3 have not run.

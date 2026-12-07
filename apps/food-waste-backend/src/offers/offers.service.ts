@@ -19,7 +19,7 @@ import {
   UpdateQuery,
 } from 'mongoose';
 
-import { UserRole, offerCategoriesOf } from '@foodwaste/shared';
+import { UserRole, millimesOf, offerCategoriesOf } from '@foodwaste/shared';
 import { CronLockName, CronLockTtl } from '../common/constants/cron-lock.constant';
 import { CronSchedule } from '../common/constants/cron-schedule.constant';
 import { CacheService } from '../common/services/cache.service';
@@ -786,6 +786,33 @@ interface WindowAfterUpdate {
 /** A stored date (a Date, or a string from a lean read); anything else is an invalid date. */
 function storedDate(value: unknown): Date {
   return value instanceof Date || typeof value === 'string' ? new Date(value) : new Date(NaN);
+}
+
+/** Whether an update's prices differ from the offer's, in whole millimes; none sent: no. */
+function changesOfferPrice(
+  current: { originalPrice: number; discountedPrice: number },
+  next: { originalPrice?: number; discountedPrice?: number } | undefined,
+): boolean {
+  const differs = (value: number | undefined, stored: number): boolean =>
+    value !== undefined && millimesOf(value) !== millimesOf(stored);
+  return (
+    next !== undefined &&
+    (differs(next.originalPrice, current.originalPrice) ||
+      differs(next.discountedPrice, current.discountedPrice))
+  );
+}
+
+/** Whether an update moves the offer's pickup window; a bound sent unchanged does not. */
+function movesOfferWindow(
+  offer: { availableFrom: unknown; availableUntil: unknown },
+  update: { availableFrom?: string | Date; availableUntil?: string | Date },
+): boolean {
+  const moves = (value: string | Date | undefined, stored: unknown): boolean =>
+    value !== undefined && new Date(value).getTime() !== storedDate(stored).getTime();
+  return (
+    moves(update.availableFrom, offer.availableFrom) ||
+    moves(update.availableUntil, offer.availableUntil)
+  );
 }
 
 @Injectable()
@@ -2802,11 +2829,14 @@ export class OffersService {
     const now = new Date();
     // A price set by hand is the shop's word: the dynamic pricing sweep leaves
     // the offer alone from then on (`DynamicPricingService`), so a later level
-    // never overwrites it.
+    // never overwrites it. So does a moved pickup window: the fifths it judges
+    // belong to the window the levels were set for. A form that sends the
+    // prices it was given back unchanged stops nothing.
     const stopsDynamicPricing =
-      updateOfferDto.pricing !== undefined &&
       offer.dynamicPricing !== undefined &&
-      offer.dynamicPricing.stoppedAt === undefined;
+      offer.dynamicPricing.stoppedAt === undefined &&
+      (changesOfferPrice(offer.pricing, updateOfferDto.pricing) ||
+        movesOfferWindow(offer, updateOfferDto));
     const fields = {
       ...updateOfferDto,
       // Judged on the status the filter holds, so this is the status moved from.

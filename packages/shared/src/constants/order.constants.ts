@@ -64,6 +64,18 @@ export const REVIEWABLE_ORDER_STATUSES: readonly OrderStatus[] = Object.freeze([
 ]);
 
 /**
+ * Orders that ended without the food being paid for: cancelled, expired or
+ * refunded. Every other status is on its way or fulfilled. One list for the
+ * backend's open orders (`OPEN_ORDER_STATUSES`, derived from it) and for what
+ * a bag was paid (`paidPriceStages`: every order not in it).
+ */
+export const ENDED_ORDER_STATUSES: readonly OrderStatus[] = Object.freeze([
+  OrderStatus.CANCELLED,
+  OrderStatus.EXPIRED,
+  OrderStatus.REFUNDED,
+]);
+
+/**
  * Why the platform cancelled an order, as a code next to the human text in
  * `cancellationReason`. Written by the store-stop path only (the shop stopped
  * trading: its trial or paid period ended, or an admin suspended it); every

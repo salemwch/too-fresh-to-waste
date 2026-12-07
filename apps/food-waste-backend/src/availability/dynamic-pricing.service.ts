@@ -1,4 +1,4 @@
-import { dynamicPricingStep } from '@foodwaste/shared';
+import { dynamicPricingStep, millimesOf } from '@foodwaste/shared';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
@@ -122,7 +122,9 @@ export class DynamicPricingService {
     if (!written) {
       return null;
     }
-    return step.level > level;
+    // Judged on the price, not the level: a level held at the price before it
+    // (`dynamicPriceLevels` "held") moves the level and leaves the price.
+    return millimesOf(price) < millimesOf(offer.pricing.discountedPrice);
   }
 
   /**
@@ -132,7 +134,8 @@ export class DynamicPricingService {
    * day, or a sweep overlapping this one, plans nothing; the engine's send key
    * (type, person, offer, day) would refuse a second send anyway. Claimed
    * before planning: a planning failure loses that day's notice rather than
-   * risking it twice, as the daily-bag alerts do. Returns whether it planned.
+   * risking it twice, as the daily-bag alerts do. Returns whether it planned
+   * the notice for anyone.
    */
   private async notifyPriceReduced(offer: PricedOffer, now: Date): Promise<boolean> {
     const day = tunisDayOf(now);
@@ -146,10 +149,11 @@ export class DynamicPricingService {
       return false;
     }
     try {
-      await this.priceReducedNotice.planForOffer(
+      const { planned } = await this.priceReducedNotice.planForOffer(
         { offerId: offer._id, establishmentId: offer.establishmentId },
         now,
       );
+      return planned > 0;
     } catch (error) {
       this.logger.error(
         `Price reduced notice failed for offer ${String(offer._id)}: ${(error as Error).message}`,
@@ -157,6 +161,5 @@ export class DynamicPricingService {
       );
       return false;
     }
-    return true;
   }
 }

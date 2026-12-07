@@ -1,10 +1,6 @@
+import { ENDED_ORDER_STATUSES } from '@foodwaste/shared';
+
 import type { PipelineStage } from 'mongoose';
-
-import { FULFILLED_STATUSES } from '../../orders/constants/fulfilled-statuses.constant';
-import { OPEN_ORDER_STATUSES } from '../../orders/constants/open-order-statuses.constant';
-
-/** The orders whose price counts as paid: fulfilled or still on their way, not ended. */
-const PAID_ORDER_STATUSES = Object.freeze([...FULFILLED_STATUSES, ...OPEN_ORDER_STATUSES]);
 
 /**
  * Stages that add `paidPrice` to each offer of an aggregation: what one bag
@@ -43,7 +39,8 @@ export function paidPriceStages(): PipelineStage.FacetPipelineStage[] {
         pipeline: [
           {
             $match: {
-              status: { $in: PAID_ORDER_STATUSES },
+              // Paid: fulfilled or still on its way; an ended order paid nothing.
+              status: { $nin: ENDED_ORDER_STATUSES },
               $expr: {
                 $and: [{ $gte: ['$createdAt', '$$from'] }, { $lte: ['$createdAt', '$$until'] }],
               },

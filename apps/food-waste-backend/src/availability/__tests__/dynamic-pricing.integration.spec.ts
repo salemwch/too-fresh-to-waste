@@ -488,13 +488,11 @@ describe('Dynamic pricing of daily Surprise Bags (real MongoDB)', () => {
       };
       clockAt('18:45');
       const before = await built();
-      await connection
-        .collection('orders')
-        .insertOne({
-          _id: new Types.ObjectId(),
-          items: before.orderItems,
-          subtotal: before.subtotal,
-        });
+      await connection.collection('orders').insertOne({
+        _id: new Types.ObjectId(),
+        items: before.orderItems,
+        subtotal: before.subtotal,
+      });
 
       await sweepAt('19:00');
       expect((await offerNow(id)).pricing.discountedPrice).toBe(7);
@@ -534,6 +532,60 @@ describe('Dynamic pricing of daily Surprise Bags (real MongoDB)', () => {
       expect((await offerNow(id)).dynamicPricing?.stoppedAt).toBeInstanceOf(Date);
       expect(await sweepAt('19:30')).toEqual({ judged: 0, lowered: 0, noticed: 0 });
       expect((await offerNow(id)).pricing.discountedPrice).toBe(7.5);
+    });
+
+    it('an edit of the name, or one that sends the prices back unchanged, keeps the sweep going', async () => {
+      const id = await publishAt1830(await bag());
+      await sweepAt('19:00');
+      clockAt('19:10');
+      for (const body of [
+        { title: 'Panier du soir, version longue' },
+        // The web edit form sends the prices it was given when they are untouched.
+        { pricing: { originalPrice: 20, discountedPrice: 7 } },
+      ]) {
+        await offersService.update(
+          id.toHexString(),
+          body as UpdateOfferDto,
+          OWNER.userId,
+          OWNER.role,
+        );
+      }
+      expect((await offerNow(id)).dynamicPricing?.stoppedAt).toBeUndefined();
+      await sweepAt('19:30');
+      expect((await offerNow(id)).pricing.discountedPrice).toBe(6);
+    });
+
+    it('moving the pickup window stops the sweep: its fifths belong to the old window', async () => {
+      const id = await publishAt1830(await bag());
+      await sweepAt('19:00');
+      clockAt('19:10');
+      await offersService.update(
+        id.toHexString(),
+        { availableUntil: tunis('21:30').toISOString() } as UpdateOfferDto,
+        OWNER.userId,
+        OWNER.role,
+      );
+      expect((await offerNow(id)).dynamicPricing?.stoppedAt).toBeInstanceOf(Date);
+      expect(await sweepAt('19:30')).toEqual({ judged: 0, lowered: 0, noticed: 0 });
+      expect((await offerNow(id)).pricing.discountedPrice).toBe(7);
+    });
+
+    it('a level held at the price before it is not a drop: no notice day is claimed', async () => {
+      // 10.000 at 4.210, deepest 58 %: levels 1-3 would round up above 4.210, so they are held there.
+      const id = await publishAt1830(
+        await bag(
+          { enabled: true, deepestDiscount: 58 },
+          { originalPrice: 10, discountedPrice: 4.21 },
+        ),
+      );
+      expect((await offerNow(id)).dynamicPricing?.levels).toEqual([4.21, 4.21, 4.21, 4.21, 4.2]);
+
+      expect(await sweepAt('19:00')).toEqual({ judged: 1, lowered: 0, noticed: 0 });
+
+      const offer = await offerModel.collection.findOne({ _id: id });
+      expect(offer?.['dynamicPricing']).toMatchObject({ level: 1, checkpoint: 1 });
+      expect(offer?.['dynamicPricing']?.noticeDate).toBeUndefined();
+      expect((await offerNow(id)).pricing.discountedPrice).toBe(4.21);
     });
   });
 

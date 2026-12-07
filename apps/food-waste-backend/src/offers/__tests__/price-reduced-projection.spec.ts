@@ -122,6 +122,35 @@ describe('isPriceReduced', () => {
     ['dynamic pricing null', { pricing: { discountedPrice: 5 }, dynamicPricing: null }, false],
     ['no start price projected', { pricing: { discountedPrice: 5 }, dynamicPricing: {} }, false],
     ['no pricing', { dynamicPricing: { startPrice: 6 } }, false],
+    [
+      'sold out',
+      {
+        status: OfferStatus.SOLD_OUT,
+        pricing: { discountedPrice: 5 },
+        dynamicPricing: { startPrice: 6 },
+      },
+      false,
+    ],
+    [
+      'paused',
+      {
+        status: OfferStatus.PAUSED,
+        pricing: { discountedPrice: 5 },
+        dynamicPricing: { startPrice: 6 },
+      },
+      false,
+    ],
+    [
+      'no status projected',
+      { status: undefined, pricing: { discountedPrice: 5 }, dynamicPricing: { startPrice: 6 } },
+      false,
+    ],
+    // The shop set this price by hand: dynamic pricing did not lower it.
+    [
+      'a price set by hand',
+      { pricing: { discountedPrice: 5 }, dynamicPricing: { startPrice: 6, stoppedAt: new Date() } },
+      false,
+    ],
     // Whole millimes, as the notice's offer check compares (isBelowDayStart).
     [
       'float noise under the start',
@@ -129,7 +158,8 @@ describe('isPriceReduced', () => {
       false,
     ],
   ])('%s', (_case, offer, expected) => {
-    expect(isPriceReduced(offer)).toBe(expected);
+    // On sale unless the row says otherwise.
+    expect(isPriceReduced({ status: OfferStatus.ACTIVE, ...offer })).toBe(expected);
   });
 });
 
