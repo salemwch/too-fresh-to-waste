@@ -69,7 +69,9 @@ export const FULFILLED_ORDER_STATUSES: readonly OrderStatus[] = Object.freeze([
  * REVIEW_ORDER_NOT_COMPLETED otherwise) and the app (`canReviewOrder`), so
  * the app never offers a review the server refuses, nor hides one it accepts.
  */
-export const REVIEWABLE_ORDER_STATUSES: readonly OrderStatus[] = FULFILLED_ORDER_STATUSES;
+export const REVIEWABLE_ORDER_STATUSES: readonly OrderStatus[] = Object.freeze([
+  ...FULFILLED_ORDER_STATUSES,
+]);
 
 /**
  * Orders that ended without the food being paid for: cancelled, expired or

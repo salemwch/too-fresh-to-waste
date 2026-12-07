@@ -24,8 +24,8 @@ describe('order status sets', () => {
    * the impact figures count as rescued. Two lists would let a status counted
    * as rescued be one that cannot be reviewed, or the reverse.
    */
-  it('reviewable is the fulfilled set itself', () => {
-    expect(REVIEWABLE_ORDER_STATUSES).toBe(FULFILLED_ORDER_STATUSES);
+  it('reviewable is exactly the fulfilled set', () => {
+    expect([...REVIEWABLE_ORDER_STATUSES].sort()).toEqual([...FULFILLED_ORDER_STATUSES].sort());
   });
 
   it('open is every status still on its way, and nothing fulfilled or ended', () => {

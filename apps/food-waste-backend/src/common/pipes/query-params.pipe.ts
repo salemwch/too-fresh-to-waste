@@ -277,7 +277,7 @@ function toNumber(raw: unknown): number {
  * A coordinate or a radius takes decimals, so this reads any JavaScript
  * number; a page or a page size uses `QueryIntegerPipe` (plain digits).
  */
-export class QueryNumberPipe implements PipeTransform<unknown, number> {
+class QueryNumberPipe implements PipeTransform<unknown, number> {
   constructor(
     private readonly field: string,
     private readonly options: QueryNumberOptions,
@@ -373,7 +373,7 @@ class QueryListPipe<T extends string> implements PipeTransform<unknown, T[] | un
 }
 
 /** How a list filter is documented: what `QueryList` accepts. */
-export const QUERY_LIST_SHAPE =
+const QUERY_LIST_SHAPE =
   'One value, a comma-separated list, or the key repeated; unknown values are ignored.';
 
 /**

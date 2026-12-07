@@ -22,8 +22,8 @@ import {
 } from '../schemas/moderation-log.schema';
 
 /** How many tags one filter may name, and how long each may be. */
-export const MODERATION_LOG_TAG_FILTER_MAX = 20;
-export const MODERATION_LOG_TAG_MAX_LENGTH = 100;
+const MODERATION_LOG_TAG_FILTER_MAX = 20;
+const MODERATION_LOG_TAG_MAX_LENGTH = 100;
 
 /**
  * `?tags=a` arrives as a string and `?tags=a&tags=b` as a list: both become a

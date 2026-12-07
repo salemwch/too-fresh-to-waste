@@ -6,7 +6,7 @@ import { IsDefined, IsEnum, IsOptional, IsString, Matches } from 'class-validato
  * characters) or the stub's `stub-<millimes>-<hex>`. Letters, digits, `-` and
  * `_` only, so it stays one path segment of the provider's URL.
  */
-export const PAYMENT_REF_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+const PAYMENT_REF_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 
 export class InitiateSubscriptionDto {
   @ApiProperty({
