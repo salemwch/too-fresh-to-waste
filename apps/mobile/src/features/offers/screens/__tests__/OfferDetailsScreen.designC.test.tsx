@@ -38,6 +38,10 @@ const mockLocation: { coordinates: { latitude: number; longitude: number } | nul
 jest.mock('../../hooks/useOffers', () => ({
   useOffer: () => mockOfferState,
 }));
+// "Follow shop" has its own suite (OfferDetailsScreen.followShop.test.tsx).
+jest.mock('@/features/favorites/components/FollowShopButton', () => ({
+  FollowShopButton: () => null,
+}));
 jest.mock('@/features/favorites/hooks', () => ({
   useFavoriteToggle: () => ({ toggle: jest.fn(), isLoading: false, isFavorite: false }),
 }));

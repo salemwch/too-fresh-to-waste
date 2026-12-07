@@ -1428,6 +1428,15 @@ acceptable and often better.
   `distanceMeters` ("8.8 كم" in Arabic). Guarded by `OfferCard.rowHeight`,
   `OfferCard.pickupLine` and `offerCarouselCardHeights` tests (all three
   carousels from one table) and `utils/__tests__/pickupDay.test.ts`.
+- **"Price reduced"** (dynamic pricing, `.claude/work/dynamic-pricing.md`): a
+  label, never a third price. Shown only when the server sends
+  `priceReduced: true` (below the day's start price, on sale, not priced by
+  hand); a client never works it out from the prices. One look everywhere:
+  `label.medium` in `onPrimary` on a `primary` fill, radius `sm`, padding `xs`
+  by 4px - the rating badge's colours. On the mobile card it is a start badge;
+  on the mobile offer screen it sits in the price row after the saving pill, and
+  that row wraps at large font sizes. Web shows it on the merchant's own offer
+  card.
 - **RTL:** media stays in flow order; badges pin with `start`/`end`, never
   `left`/`right`.
 
@@ -2006,7 +2015,26 @@ the customer pays, worked out.
 - **A stored price no chip gives** (a Surprise Bag priced before the chips) is
   shown and sent exactly as stored, with no chip picked and a line saying so,
   until the merchant picks one. The form never changes a price by itself.
-- **Under it:** what the form adds (the value promise, the price guidance).
+- **Under it:** what the form adds (the value promise, the price guidance, and
+  on a Surprise Bag the dynamic pricing switch with its five levels).
+
+### 13.22 Follow shop button (mobile)
+
+Following a shop is what makes someone hear "Price reduced" for its bags
+(`.claude/work/dynamic-pricing.md`, owner 2026-12-07). `FollowShopButton`, one
+component in two places: the offer screen's top bar beside the heart, and a row
+under the header of the map's shop sheet.
+
+- **Anatomy:** the `Button` atom, `tertiary`, `md`, a 16px storefront icon
+  (filled in `primary` once followed) and the label "Follow shop" / "Following".
+  Hit area grown to 44. No new value.
+- **Behaviour:** a switch that practically cannot fail (§14, performance "Answer
+  at once"): flips on the tap, saves behind, rolls back with a toast on failure;
+  disabled only while its save runs; no spinner. Signed out and offline behave
+  as the heart does. The first follow offers the notification consent sheet,
+  under the same rules as a first saved offer.
+- **Accessibility:** a label naming the shop, a hint, and `selected` when
+  followed, in en / fr / ar; logical start/end only.
 
 ---
 

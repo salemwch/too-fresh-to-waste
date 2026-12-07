@@ -617,6 +617,8 @@
     "a11yOfferCardSummary": "{{title}} chez {{establishment}}, prix {{price}} {{currency}}",
     "a11yOfferCardDiscount": ", {{percent}} % de réduction",
     "a11yOfferCardDistance": ", à {{distance}}",
+    "priceReduced": "Prix réduit",
+    "a11yOfferCardPriceReduced": ", prix réduit",
     "a11yOfferCardPickupToday": ", retrait aujourd'hui {{time}}",
     "a11yOfferCardPickupTomorrow": ", retrait demain {{time}}",
     "a11yOfferCardPickupOn": ", retrait le {{date}} {{time}}",
@@ -1214,8 +1216,8 @@
     "notifications": "Notifications",
     "pushNotifications": "Notifications push",
     "pushDescription": "Activer ou désactiver toutes les notifications push",
-    "favoriteBackTitle": "Offres enregistrées de retour",
-    "favoriteBackDescription": "Une alerte quand une offre enregistrée est de nouveau en vente",
+    "favoriteBackTitle": "Offres et commerces enregistrés",
+    "favoriteBackDescription": "Une alerte quand une offre enregistrée revient, ou quand un prix est réduit dans un commerce enregistré",
     "notificationsLoadFailed": "Impossible de charger vos réglages de notifications. Vérifiez votre connexion et réessayez.",
     "pushUpdateFailed": "Impossible d’enregistrer ce changement. Veuillez réessayer.",
     "language": "Langue",
@@ -1271,7 +1273,20 @@
     "removeFromFavorites": "Retirer des favoris",
     "offlineNotSaved": "Impossible d’enregistrer hors ligne",
     "offlineNotSavedHint": "Réessayez une fois de nouveau en ligne.",
-    "offerFallback": "Offre"
+    "offerFallback": "Offre",
+    "followShop": {
+      "follow": "Suivre la boutique",
+      "following": "Suivie",
+      "a11yFollow": "Suivre {{name}}",
+      "a11yFollowing": "Vous suivez {{name}}",
+      "a11yHintFollow": "Recevez un avis quand cette boutique baisse un prix",
+      "a11yHintUnfollow": "Arrête les avis de cette boutique",
+      "followed": "Boutique suivie",
+      "unfollowed": "Boutique plus suivie",
+      "failed": "Échec de la mise à jour du suivi",
+      "gone": "Cette boutique n’est plus disponible",
+      "goneHint": "Elle a été retirée et ne peut pas être suivie."
+    }
   },
   "search": {
     "searchPlaceholder": "Rechercher des offres...",
@@ -2334,7 +2349,7 @@
       "notSaved": "Cette offre n’est plus dans vos favoris."
     },
     "sheet": {
-      "title": "On vous prévient quand vos offres enregistrées reviennent ?",
+      "title": "On vous prévient quand vos offres enregistrées reviennent, ou quand un prix est réduit dans un commerce enregistré ?",
       "promisePrice": "Le vrai prix et le nombre de paniers restants",
       "promiseFew": "Quelques notifications par jour au plus",
       "promiseNight": "Jamais la nuit",

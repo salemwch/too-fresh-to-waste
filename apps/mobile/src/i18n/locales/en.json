@@ -603,6 +603,8 @@
     "a11yOfferCardSummary": "{{title}} from {{establishment}}, Price {{price}} {{currency}}",
     "a11yOfferCardDiscount": ", {{percent}}% off",
     "a11yOfferCardDistance": ", {{distance}} away",
+    "priceReduced": "Price reduced",
+    "a11yOfferCardPriceReduced": ", price reduced",
     "a11yOfferCardPickupToday": ", pickup today {{time}}",
     "a11yOfferCardPickupTomorrow": ", pickup tomorrow {{time}}",
     "a11yOfferCardPickupOn": ", pickup {{date}} {{time}}",
@@ -1189,8 +1191,8 @@
     "notifications": "Notifications",
     "pushNotifications": "Push Notifications",
     "pushDescription": "Enable or disable all push notifications",
-    "favoriteBackTitle": "Saved offers back in stock",
-    "favoriteBackDescription": "A heads-up when an offer you saved is on sale again",
+    "favoriteBackTitle": "Saved offers and shops",
+    "favoriteBackDescription": "A heads-up when a saved offer is back, or a price is reduced at a saved shop",
     "notificationsLoadFailed": "We couldn't load your notification settings. Check your connection and try again.",
     "pushUpdateFailed": "We couldn't save that change. Please try again.",
     "language": "Language",
@@ -1246,7 +1248,20 @@
     "removeFromFavorites": "Remove from Favorites",
     "offlineNotSaved": "Could not save while offline",
     "offlineNotSavedHint": "Try again when you are back online.",
-    "offerFallback": "Offer"
+    "offerFallback": "Offer",
+    "followShop": {
+      "follow": "Follow shop",
+      "following": "Following",
+      "a11yFollow": "Follow {{name}}",
+      "a11yFollowing": "Following {{name}}",
+      "a11yHintFollow": "Get a notice when this shop lowers a price",
+      "a11yHintUnfollow": "Stops the notices from this shop",
+      "followed": "Shop followed",
+      "unfollowed": "Shop unfollowed",
+      "failed": "Could not update the shop you follow",
+      "gone": "This shop is no longer available",
+      "goneHint": "It was removed, so it cannot be followed."
+    }
   },
   "search": {
     "searchPlaceholder": "Search for offers...",
@@ -2256,7 +2271,7 @@
       "notSaved": "This offer is no longer in your saved offers."
     },
     "sheet": {
-      "title": "Want a heads-up when saved offers are back?",
+      "title": "Want a heads-up when saved offers are back, or a price is reduced at a saved shop?",
       "promisePrice": "The real price and how many bags are left",
       "promiseFew": "A few notifications a day at most",
       "promiseNight": "Never at night",

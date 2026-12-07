@@ -17,6 +17,7 @@ import {
   useStatusBarProtection,
 } from '@/design-system/components/atoms/StatusBarProtection';
 import { spacingTokens } from '@/design-system/tokens/spacing';
+import { FollowShopButton } from '@/features/favorites/components/FollowShopButton';
 import { useFavoriteToggle } from '@/features/favorites/hooks';
 import { establishmentTypeLabelKey } from '@/features/search/utils/establishmentTypeLabel';
 import { useAppSelector } from '@/hooks/redux';
@@ -357,25 +358,35 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
                 size={24}
               />
             </Pressable>
-            <Pressable
-              ref={heartRef}
-              style={styles.roundButton}
-              onPress={handleFavoritePress}
-              disabled={isFavoriteLoading}
-              accessibilityLabel={
-                isFavorite ? t('offers.removeFromFavorites') : t('offers.addToFavorites')
-              }
-              accessibilityHint={
-                isFavorite ? t('offers.removeFromFavorites') : t('offers.addToFavorites')
-              }
-              accessibilityRole='button'
-            >
-              <IoniconsIcon
-                name={isFavorite ? 'heart' : 'heart-outline'}
-                color={isFavorite ? PRIMARY : TEXT_STRONG}
-                size={20}
-              />
-            </Pressable>
+            {/* The shop's "Follow shop" beside the offer's heart (owner, 2026-12-07). */}
+            <View style={styles.topNavEnd}>
+              {reviewEstablishmentId.length > 0 && (
+                <FollowShopButton
+                  shopId={reviewEstablishmentId}
+                  shopName={establishment?.name}
+                  testID='offer-details-follow-shop'
+                />
+              )}
+              <Pressable
+                ref={heartRef}
+                style={styles.roundButton}
+                onPress={handleFavoritePress}
+                disabled={isFavoriteLoading}
+                accessibilityLabel={
+                  isFavorite ? t('offers.removeFromFavorites') : t('offers.addToFavorites')
+                }
+                accessibilityHint={
+                  isFavorite ? t('offers.removeFromFavorites') : t('offers.addToFavorites')
+                }
+                accessibilityRole='button'
+              >
+                <IoniconsIcon
+                  name={isFavorite ? 'heart' : 'heart-outline'}
+                  color={isFavorite ? PRIMARY : TEXT_STRONG}
+                  size={20}
+                />
+              </Pressable>
+            </View>
           </View>
         </View>
 
@@ -529,6 +540,14 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
               <View style={styles.savePill}>
                 <Text variant='label.medium' style={styles.saveText}>
                   {t('offers.savePercent', { percent: saving })}
+                </Text>
+              </View>
+            )}
+            {/* The card's label (DESIGN.md 13.4), from the server's `priceReduced`. */}
+            {offer.priceReduced === true && (
+              <View style={styles.priceReducedBadge} testID='offer-price-reduced'>
+                <Text variant='label.medium' numberOfLines={1} style={styles.priceReducedText}>
+                  {t('offers.priceReduced')}
                 </Text>
               </View>
             )}

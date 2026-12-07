@@ -41,7 +41,7 @@ export const refusal = (status: number, body: Record<string, unknown>) => ({
 export const ENGINE_SETTINGS: EngineSettingsVersion = {
   version: 4,
   settings: {
-    types: { favorite_back: { enabled: true } },
+    types: { favorite_back: { enabled: true }, price_reduced: { enabled: true } },
     quietHours: { start: '22:00', end: '08:00' },
     maxPromotionalPerDay: 3,
     peoplePerBag: 3,

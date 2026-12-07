@@ -56,7 +56,7 @@ const BLANK_CHARACTERS = /[\u115F\u1160\u17B4\u17B5\u2800\u3164\uFFA0]/gu;
 const VISIBLE = /[\p{L}\p{N}\p{S}\p{P}]/u;
 
 /** At least one character a person would see: a name of joiners or fillers prints an invisible shop. */
-const hasVisibleCharacter = (name: string): boolean =>
+export const hasVisibleCharacter = (name: string): boolean =>
   VISIBLE.test(name.replace(BLANK_CHARACTERS, ''));
 
 /** A shop name as a push may print it: nothing invisible, whitespace collapsed. */

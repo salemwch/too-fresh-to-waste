@@ -131,22 +131,24 @@ export function navigateFromNotification(data: NotificationNavData): void {
     return;
   }
 
-  // A saved offer is back (notification engine). Nothing reads
-  // NOTIFICATION_ROUTES here at run time: navigateFromNotification.test.ts keeps
-  // this branch and NOTIFICATION_ROUTES.favorite_back in step. An id that is not
-  // an ObjectId never reaches OfferDetails and lands on the default route below.
-  // `from` tells OfferDetails it was opened by this push ("It went fast").
-  if (trigger === NotificationTriggerName.FAVORITE_BACK && isObjectId(offerId)) {
+  // A saved offer is back, or a bag at a saved shop costs less (notification
+  // engine). Nothing reads NOTIFICATION_ROUTES here at run time:
+  // navigateFromNotification.test.ts keeps this branch and NOTIFICATION_ROUTES
+  // in step. An id that is not an ObjectId never reaches OfferDetails and lands
+  // on the default route below. `from` tells OfferDetails which push opened it
+  // (favorite_back shows "It went fast" when sold out).
+  if (
+    (trigger === NotificationTriggerName.FAVORITE_BACK ||
+      trigger === NotificationTriggerName.PRICE_REDUCED) &&
+    isObjectId(offerId)
+  ) {
     resetTo([
       {
         name: 'MainStack',
         state: {
           routes: [
             { name: 'MainTabs' },
-            {
-              name: 'OfferDetails',
-              params: { offerId, from: NotificationTriggerName.FAVORITE_BACK },
-            },
+            { name: 'OfferDetails', params: { offerId, from: trigger } },
           ],
         },
       },

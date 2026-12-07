@@ -85,6 +85,11 @@ export interface Offer {
   type: OfferType;
   status: OfferStatus;
   pricing: PriceInfo;
+  /**
+   * "Price reduced": on dynamic pricing and below the day's start price. Sent
+   * by GET /offers/:id (the cards send it as `OfferCardDto.priceReduced`).
+   */
+  priceReduced?: boolean;
 
   // Quantity management
   totalQuantity: number;

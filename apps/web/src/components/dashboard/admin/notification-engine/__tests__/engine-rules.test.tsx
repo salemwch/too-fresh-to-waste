@@ -82,9 +82,54 @@ describe.each(ENGINE_LOCALES)('EngineRulesTab (%s)', locale => {
       expect(service.saveSettings).toHaveBeenCalledWith({
         baseVersion: 4,
         reason: 'pause',
-        settings: { ...ENGINE_SETTINGS.settings, types: { favorite_back: { enabled: false } } },
+        settings: {
+          ...ENGINE_SETTINGS.settings,
+          types: { favorite_back: { enabled: false }, price_reduced: { enabled: true } },
+        },
       }),
     );
+  });
+
+  it('turns the price-reduced notice off on its own switch, leaving favourite-back on', async () => {
+    service.saveSettings.mockResolvedValue(ok({ ...ENGINE_SETTINGS, version: 5 }));
+    renderEngine(locale, <EngineRulesTab active />);
+    await waves();
+    const priceReduced = screen.getByRole('switch', {
+      name: `${rules().priceReduced.title} ${rules().priceReduced.sending}`,
+    });
+    expect(priceReduced).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(priceReduced);
+    expect(priceReduced).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByRole('switch', { name: rules().favoriteBack.sending })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    fireEvent.change(reason(), { target: { value: 'pause' } });
+    fireEvent.click(saveButton());
+    await waitFor(() =>
+      expect(service.saveSettings).toHaveBeenCalledWith({
+        baseVersion: 4,
+        reason: 'pause',
+        settings: {
+          ...ENGINE_SETTINGS.settings,
+          types: { favorite_back: { enabled: true }, price_reduced: { enabled: false } },
+        },
+      }),
+    );
+  });
+
+  it('shows the price-reduced switch on for a server that predates it', async () => {
+    const { price_reduced: _absent, ...older } = ENGINE_SETTINGS.settings.types;
+    service.getSettings.mockResolvedValue(
+      ok({ ...ENGINE_SETTINGS, settings: { ...ENGINE_SETTINGS.settings, types: older } }),
+    );
+    renderEngine(locale, <EngineRulesTab active />);
+    await waves();
+    expect(
+      screen.getByRole('switch', {
+        name: `${rules().priceReduced.title} ${rules().priceReduced.sending}`,
+      }),
+    ).toHaveAttribute('aria-checked', 'true');
   });
 
   it('says why quiet hours are refused: out of the window, then too short', async () => {

@@ -88,6 +88,43 @@ export class OfferPause {
 
 const OfferPauseSchema = SchemaFactory.createForClass(OfferPause);
 
+/**
+ * A listing day offer's dynamic pricing (`.claude/work/dynamic-pricing.md`),
+ * copied from its listing when it goes on sale and stepped down by the
+ * sweep (`DynamicPricingService`); `pricing.discountedPrice` is always the
+ * current level's price. `stoppedAt` is set when the shop sets the price by
+ * hand: the sweep leaves the offer alone from then on.
+ */
+@Schema({ _id: false })
+export class OfferDynamicPricing {
+  /** The price the day started at: the bag's own price, level 0. */
+  @Prop({ type: Number, required: true })
+  startPrice!: number;
+
+  @Prop({ type: Number, required: true })
+  deepestDiscount!: number;
+
+  /** The five prices, level 0 first (`dynamicPriceLevels`). */
+  @Prop({ type: [Number], required: true })
+  levels!: number[];
+
+  @Prop({ type: Number, required: true, default: 0 })
+  level!: number;
+
+  /** The last fifth of the sale window judged, 0 when none. */
+  @Prop({ type: Number, required: true, default: 0 })
+  checkpoint!: number;
+
+  /** The Tunis day the "Price reduced" notice was planned for; once a day. */
+  @Prop({ type: String })
+  noticeDate?: string;
+
+  @Prop({ type: Date })
+  stoppedAt?: Date;
+}
+
+const OfferDynamicPricingSchema = SchemaFactory.createForClass(OfferDynamicPricing);
+
 /** One item an offer holds (`OFFER_ITEM_IDS`); `name` only on an `other` item. */
 @Schema({ _id: false })
 export class OfferItem {
@@ -337,6 +374,10 @@ export class Offer {
   @Prop({ type: String })
   availabilityDate?: string;
 
+  /** Only on a listing day offer whose listing had dynamic pricing on when it went on sale. */
+  @Prop({ type: OfferDynamicPricingSchema })
+  dynamicPricing?: OfferDynamicPricing;
+
   // Soft Delete Fields
   @Prop({ default: false })
   isDeleted!: boolean;
@@ -572,6 +613,18 @@ OfferSchema.index(
     name: 'offers_listing_day',
     unique: true,
     partialFilterExpression: { listingId: { $type: 'objectId' }, isDeleted: false },
+  },
+);
+
+/**
+ * The offers the dynamic pricing sweep reads every five minutes
+ * (`DynamicPricingService.run`): only those with dynamic pricing, a few a day.
+ */
+OfferSchema.index(
+  { status: 1, availableUntil: 1 },
+  {
+    name: 'offers_dynamic_pricing_sweep',
+    partialFilterExpression: { 'dynamicPricing.startPrice': { $exists: true } },
   },
 );
 

@@ -1,3 +1,9 @@
+import {
+  DYNAMIC_PRICING,
+  dynamicPriceLevels,
+  type DynamicPriceLevelsResult,
+} from '@foodwaste/shared';
+
 import type {
   BagListing,
   BagSuggestionListing,
@@ -47,7 +53,18 @@ export interface BagForm {
   pickupEnd: string;
   weekly: Record<Weekday, FormDay>;
   autoPublish: boolean;
+  /** The price steps down while bags are not selling, never past `deepestDiscount` (off by default). */
+  dynamicPricing: DynamicPricingSetting;
 }
+
+/** A bag's dynamic pricing as the API takes it (`BagDynamicPricingDto`). */
+export type DynamicPricingSetting = NonNullable<CreateBagListingBody['dynamicPricing']>;
+
+/** What a bag that never set it reads as: off, at the suggested deepest discount (owner, 2026-12-06). */
+const DYNAMIC_PRICING_OFF: Readonly<DynamicPricingSetting> = Object.freeze({
+  enabled: false,
+  deepestDiscount: DYNAMIC_PRICING.defaultDeepestDiscount,
+});
 
 /** Why the form cannot be sent, as its `form.errors` key. */
 export type BagFormError =
@@ -59,7 +76,8 @@ export type BagFormError =
   | 'time'
   | 'pickupOrder'
   | 'saleBeforeEnd'
-  | 'quantity';
+  | 'quantity'
+  | 'dynamicPricing';
 
 /** A new bag's week: every day, five bags. */
 const NEW_DAY: FormDay = Object.freeze({ enabled: true, quantity: '5' });
@@ -99,6 +117,7 @@ export function formOf(listing: BagListing | null, newBag: NewBagCopy = NO_COPY)
     pickupEnd: listing?.pickupWindow?.end ?? '21:00',
     weekly,
     autoPublish: listing?.autoPublish ?? false,
+    dynamicPricing: { ...(listing?.dynamicPricing ?? DYNAMIC_PRICING_OFF) },
   };
 }
 
@@ -126,6 +145,7 @@ export function formOfSuggestion(suggested: BagSuggestionListing): BagForm {
     pickupEnd: suggested.pickupWindow.end,
     weekly,
     autoPublish: false,
+    dynamicPricing: { ...DYNAMIC_PRICING_OFF },
   };
 }
 
@@ -172,6 +192,8 @@ export function formError(form: BagForm, listing: BagListing | null): BagFormErr
   if (percent < DISCOUNT_PERCENT.min || percent > DISCOUNT_PERCENT.max) return 'discount';
   // A price the promise was not given for needs it given again.
   if (!form.acceptPromise && !promiseHolds(listing, original)) return 'promise';
+  // Off, the setting is kept as it is (the API stores it for later); on, the price must honour it.
+  if (form.dynamicPricing.enabled && !dynamicLevelsOf(form).ok) return 'dynamicPricing';
   if (![form.saleTime, form.pickupStart, form.pickupEnd].every(time => HH_MM.test(time))) {
     return 'time';
   }
@@ -211,7 +233,20 @@ export function bodyOf(form: BagForm): CreateBagListingBody & UpdateBagListingBo
     saleTime: form.saleTime,
     weekly,
     autoPublish: form.autoPublish,
+    dynamicPricing: { ...form.dynamicPricing },
   };
+}
+
+/**
+ * The five price levels of the typed prices at the chosen deepest discount
+ * (`dynamicPriceLevels`, the rule the server's sweep follows), or why there
+ * are none: `invalid_price` while either price is not typed yet.
+ */
+export function dynamicLevelsOf(form: BagForm): DynamicPriceLevelsResult {
+  const original = parsePrice(form.originalPrice);
+  const start = parsePrice(form.discountedPrice);
+  if (original === null || start === null) return { ok: false, reason: 'invalid_price' };
+  return dynamicPriceLevels(original, start, form.dynamicPricing.deepestDiscount);
 }
 
 /** The original price as typed, when it is one: the promise line names it. */

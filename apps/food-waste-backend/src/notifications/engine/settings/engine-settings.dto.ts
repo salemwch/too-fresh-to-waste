@@ -33,6 +33,17 @@ class EngineTypesDto {
   @ValidateNested()
   @Type(() => TypeSwitchDto)
   favorite_back!: TypeSwitchDto;
+
+  @ApiPropertyOptional({
+    type: () => TypeSwitchDto,
+    description:
+      'The price-reduced notice. Optional so an admin page built before it existed still saves; left out, the current switch is kept.',
+  })
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => TypeSwitchDto)
+  price_reduced?: TypeSwitchDto;
 }
 
 class EngineQuietHoursDto {

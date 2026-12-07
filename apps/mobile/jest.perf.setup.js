@@ -28,3 +28,12 @@ const mockFavoriteToggle = () => {
 };
 jest.mock('./src/features/favorites/hooks', () => mockFavoriteToggle());
 jest.mock('./src/features/favorites/hooks/useFavoriteToggle', () => mockFavoriteToggle());
+
+/*
+ * "Follow shop" (FollowShopButton, on the map's shop sheet) reads the same
+ * stores through its own file; stubbed the same way, with one stable answer.
+ */
+jest.mock('./src/features/favorites/hooks/useFollowShop', () => {
+  const state = { toggle: async () => undefined, isFollowing: false, isLoading: false };
+  return { useFollowShop: () => state };
+});

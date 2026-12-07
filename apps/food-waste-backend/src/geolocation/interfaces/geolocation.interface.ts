@@ -147,6 +147,8 @@ export interface OfferGeoData {
   availableQuantity: number;
   categories: string[];
   images: string[];
+  /** "Price reduced" on the card: dynamic pricing below the day's start (`isPriceReduced`). */
+  priceReduced: boolean;
 }
 
 export interface UserLocationPreferences {
@@ -247,6 +249,8 @@ export interface MapOfferSummary {
   availableQuantity: number;
   categories: string[];
   images: string[];
+  /** "Price reduced" on the card: dynamic pricing below the day's start (`isPriceReduced`). */
+  priceReduced: boolean;
 }
 
 /**

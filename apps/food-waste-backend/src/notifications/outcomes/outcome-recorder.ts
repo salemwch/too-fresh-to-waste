@@ -4,7 +4,7 @@ import { type FilterQuery, Model, Types } from 'mongoose';
 
 import type { AppLocale } from '../../common/i18n/request-locale';
 import { isDuplicateKeyError, objectIdHexOf } from '../../common/utils/mongo.utils';
-import { favoriteBackMessage } from '../engine/messages/favorite-back/favorite-back.message';
+import { MESSAGE_CATALOGUE } from '../engine/messages/message-catalogue';
 import { NotificationSend, NotificationSendDocument } from '../schemas/notification-send.schema';
 
 import {
@@ -30,6 +30,9 @@ interface SentRow {
 }
 
 const SENT_ROW_FIELDS = '_id type sentAt copyVersion locale';
+
+/** Every engine message an order may be attributed to: favourite-back and price reduced alike. */
+const ENGINE_MESSAGE_TYPES = MESSAGE_CATALOGUE.map(message => message.type);
 
 /** The once-field each opt-out kind sets, and the counter it moves. */
 const OPT_OUT_COUNTERS: Record<OptOutKind, StatCounter> = {
@@ -106,7 +109,8 @@ export class OutcomeRecorder {
 
   /**
    * An order was placed (P1, owner ruling R2): it is attributed to one push,
-   * the person's latest `sent` favourite-back push of any of its offers from
+   * the person's latest `sent` engine push (any message type: favourite-back,
+   * price reduced) of any of its offers from
    * the PURCHASE_WINDOW_MS before it that no other order was attributed to;
    * `after_open` when that push was opened at or before the order. One
    * atomic write picks and claims the row. An order already attributed is
@@ -140,7 +144,7 @@ export class OutcomeRecorder {
           {
             userId: user,
             offerId: { $in: offers },
-            type: favoriteBackMessage.type,
+            type: { $in: ENGINE_MESSAGE_TYPES },
             status: 'sent',
             sentAt: { $gte: new Date(at.getTime() - PURCHASE_WINDOW_MS), $lte: at },
             orderId: { $exists: false },

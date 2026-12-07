@@ -16,6 +16,7 @@ import {
 import { OfferStatus, type OfferVisualEstablishment } from '@foodwaste/shared';
 import { cn } from '@foodwaste/ui';
 import { OfferThumbnail } from '@/components/photo/OfferThumbnail';
+import { Badge } from '@/components/ui/badge';
 import type { MerchantOffer } from '@/types/dashboard';
 import { MISSING_VALUE, useFormat } from '@/lib/use-format';
 
@@ -323,6 +324,8 @@ export function OfferCard({
             <span className='px-sm py-xxs rounded-full bg-primary-500/10 text-[11px] font-bold text-primary-500 border border-primary-500/20'>
               -{offer.pricing.discountPercentage}%
             </span>
+            {/* The price dynamic pricing lowered: a word, never a third price (owner, 2026-12-06). */}
+            {offer.priceReduced === true && <Badge>{t('card.priceReduced')}</Badge>}
             {offer.soldQuantity != null && offer.totalQuantity != null ? (
               <span className='text-xs text-slate-500 tabular-nums'>
                 📦 {t('card.sold', { sold: offer.soldQuantity, total: offer.totalQuantity })}

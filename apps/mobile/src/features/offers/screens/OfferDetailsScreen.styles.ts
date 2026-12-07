@@ -65,6 +65,8 @@ export const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
   },
+  /** The end of the top bar: "Follow shop", then the heart. */
+  topNavEnd: { flexDirection: 'row', alignItems: 'center', gap: sp.sm },
   roundButton: {
     width: ROUND_BUTTON,
     height: ROUND_BUTTON,
@@ -147,7 +149,8 @@ export const styles = StyleSheet.create({
 
   rule: { height: 1, backgroundColor: HAIRLINE, marginVertical: sp.md },
   strike: { color: TEXT_MUTED },
-  priceRow: { flexDirection: 'row', alignItems: 'center', gap: sp.md },
+  // Wraps: a large font size can put the price, the saving and the label on two lines.
+  priceRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: sp.md },
   price: { color: PRIMARY },
   savePill: {
     backgroundColor: BRAND_GREEN,
@@ -156,6 +159,14 @@ export const styles = StyleSheet.create({
     paddingHorizontal: sp.sm,
   },
   saveText: { color: ON_PRIMARY },
+  // The card's "Price reduced" badge (OfferCard `priceReducedBadge`), box and colours alike.
+  priceReducedBadge: {
+    backgroundColor: PRIMARY,
+    borderRadius: radius.sm,
+    paddingVertical: 4,
+    paddingHorizontal: sp.xs,
+  },
+  priceReducedText: { color: ON_PRIMARY },
 
   more: { marginTop: sp.lg, borderTopWidth: 1, borderTopColor: HAIRLINE },
   accordionHeader: {

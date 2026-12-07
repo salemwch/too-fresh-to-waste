@@ -38,6 +38,7 @@ import {
   type ShopMoment,
 } from './utils/day-plan.util';
 import { DAILY_BAG_MAX_ATTEMPTS } from './utils/daily-bag-sweep.util';
+import { dayDynamicPricing } from './utils/dynamic-pricing.util';
 
 /** A day's record as stored, read lean. */
 interface StoredDay {
@@ -662,6 +663,7 @@ function listingDayOffer(listing: StoredBagListing, date: string, plan: DayPlan)
   if (!name || !description || !pricing || !pickupWindow || plan.quantity === null) {
     throw new BadRequestException(appError('DAILY_BAG_SETUP_NEEDED'));
   }
+  const dynamicPricing = dayDynamicPricing(pricing, listing.dynamicPricing);
   return {
     listingId: listing._id,
     availabilityDate: date,
@@ -674,6 +676,7 @@ function listingDayOffer(listing: StoredBagListing, date: string, plan: DayPlan)
     totalQuantity: plan.quantity,
     pickupTimeSlots: [{ startTime: pickupWindow.start, endTime: pickupWindow.end }],
     availableUntil: pickupEndsAt(date, pickupWindow),
+    ...(dynamicPricing && { dynamicPricing }),
   };
 }
 

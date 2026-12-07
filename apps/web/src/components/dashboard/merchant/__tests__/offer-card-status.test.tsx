@@ -187,6 +187,57 @@ describe.each(['en', 'fr', 'ar'] as const)('the daily Surprise Bag marker in %s'
   });
 });
 
+describe.each(['en', 'fr', 'ar'] as const)('"Price reduced" in %s (owner, 2026-12-06)', locale => {
+  const label = MESSAGES[locale].dashboard.merchantOffers.card.priceReduced;
+
+  function renderOffer(offer: MerchantOffer) {
+    render(
+      <NextIntlClientProvider
+        locale={locale}
+        messages={MESSAGES[locale]}
+        timeZone='Africa/Tunis'
+        onError={error => intlErrors.push(error)}
+      >
+        <OfferCard
+          offer={offer}
+          shop={SHOP}
+          isEstablishmentApproved
+          isPending={false}
+          {...handlers}
+        />
+      </NextIntlClientProvider>,
+    );
+  }
+
+  it('shows while dynamic pricing has lowered the price, and the card keeps its two prices', () => {
+    const offer = {
+      ...offerIn(OfferStatus.ACTIVE),
+      listingId: 'listing-1',
+      priceReduced: true,
+      pricing: {
+        ...offerIn(OfferStatus.ACTIVE).pricing,
+        discountedPrice: 6,
+        discountPercentage: 70,
+      },
+    };
+    renderOffer(offer);
+    expect(screen.getByText(label)).toBeInTheDocument();
+    // The current price and the original struck through: never a third price.
+    // Latin or Arabic-Indic digits, a dot, comma or Arabic decimal separator, three decimals.
+    const prices = (document.body.textContent ?? '').match(/[\d٠-٩]+[.,٫][\d٠-٩]{3}/g) ?? [];
+    expect(prices).toHaveLength(2);
+  });
+
+  it.each([
+    ['false', false],
+    ['missing', undefined],
+  ])('is absent when the field is %s', (_, priceReduced) => {
+    const offer = offerIn(OfferStatus.ACTIVE);
+    renderOffer(priceReduced === undefined ? offer : { ...offer, priceReduced });
+    expect(screen.queryByText(label)).toBeNull();
+  });
+});
+
 describe('the picture on the card (DESIGN.md §13.18)', () => {
   const PHOTO = 'https://example.supabase.co/storage/v1/object/public/offers/o1.webp';
 

@@ -212,7 +212,7 @@ describe('Discovery lists show an edit made while a read was building its page (
   });
 
   /** A featured offer on sale, ending in two hours: on both lists. */
-  async function put(title: string): Promise<Types.ObjectId> {
+  async function put(title: string, fields: Record<string, unknown> = {}): Promise<Types.ObjectId> {
     const _id = new Types.ObjectId();
     const now = Date.now();
     await offerModel.collection.insertOne({
@@ -235,8 +235,41 @@ describe('Discovery lists show an edit made while a read was building its page (
       availableFrom: new Date(now - HOUR_MS),
       availableUntil: new Date(now + 2 * HOUR_MS),
       createdAt: new Date(),
+      ...fields,
     } as never);
     return _id;
+  }
+
+  /** A bag on dynamic pricing at its day start, 8.000 of 20.000, nothing booked. */
+  const DYNAMIC = {
+    dynamicPricing: {
+      startPrice: 8,
+      deepestDiscount: 70,
+      levels: [8, 7.5, 7, 6.5, 6],
+      level: 0,
+      checkpoint: 0,
+    },
+  };
+  const AT_START = {
+    level: 0,
+    checkpoint: 0,
+    price: 8,
+    stock: { totalQuantity: 5, reservedQuantity: 0, soldQuantity: 0 },
+  };
+  const ONE_DOWN = { level: 1, checkpoint: 1, price: 7.5, originalPrice: 20 };
+
+  /** Each card's price and "Price reduced" label as a consumer sees them on `path`. */
+  async function pricesOn(path: string): Promise<Array<{ price: number; priceReduced: unknown }>> {
+    caller = CONSUMER;
+    const res = await fetch(`${base}${path}`);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      data: Array<{ pricing: { discountedPrice: number }; priceReduced?: unknown }>;
+    };
+    return body.data.map(card => ({
+      price: card.pricing.discountedPrice,
+      priceReduced: card.priceReduced,
+    }));
   }
 
   /** The card titles a consumer is shown on `path`. */
@@ -415,6 +448,154 @@ describe('Discovery lists show an edit made while a read was building its page (
       expect(await slowRead).toEqual(['Panier du midi']);
 
       expect(await titlesOn(list.path)).toEqual(['Panier du soir']);
+    });
+  });
+
+  /**
+   * A dynamic pricing step (`OffersService.writeDynamicPricingStep`) clears
+   * exactly the two cached lists, and only when the price moved: they are the
+   * only cached reads that copy an offer's price (the shop detail and place
+   * caches hold no offer).
+   */
+  describe('a dynamic pricing step', () => {
+    it('clears the featured and urgent lists, once each, and nothing else', async () => {
+      const id = await put('Panier du soir', DYNAMIC);
+      const invalidate = jest.spyOn(cache, 'invalidateNamespace');
+      try {
+        await expect(service.writeDynamicPricingStep(id, AT_START, ONE_DOWN)).resolves.toBe(true);
+
+        expect(invalidate.mock.calls.map(([namespace]) => namespace).sort()).toEqual(
+          LISTS.map(list => list.namespace).sort(),
+        );
+      } finally {
+        invalidate.mockRestore();
+      }
+    });
+
+    const QUIET_STEPS: Array<{
+      kind: string;
+      from: typeof AT_START;
+      to: typeof ONE_DOWN;
+      written: boolean;
+      offer?: Record<string, unknown>;
+    }> = [
+      {
+        kind: 'a level held at the price before it',
+        from: AT_START,
+        to: { level: 1, checkpoint: 1, price: 8, originalPrice: 20 },
+        written: true,
+      },
+      {
+        kind: 'a fifth recorded on pace',
+        from: AT_START,
+        to: { level: 0, checkpoint: 1, price: 8, originalPrice: 20 },
+        written: true,
+      },
+      {
+        kind: 'a step judged on a price changed since',
+        from: { ...AT_START, price: 9 },
+        to: ONE_DOWN,
+        written: false,
+      },
+      {
+        kind: 'a step judged on stock changed since',
+        from: { ...AT_START, stock: { ...AT_START.stock, reservedQuantity: 1 } },
+        to: ONE_DOWN,
+        written: false,
+      },
+      {
+        kind: 'a step on a bag the shop priced by hand',
+        from: AT_START,
+        to: ONE_DOWN,
+        written: false,
+        offer: { dynamicPricing: { ...DYNAMIC.dynamicPricing, stoppedAt: new Date() } },
+      },
+      ...[OfferStatus.SOLD_OUT, OfferStatus.PAUSED, OfferStatus.EXPIRED].map(status => ({
+        kind: `a step on a bag ${status}`,
+        from: AT_START,
+        to: ONE_DOWN,
+        written: false,
+        offer: { status },
+      })),
+    ];
+
+    it.each(QUIET_STEPS)('$kind clears nothing', async ({ from, to, written, offer }) => {
+      const id = await put('Panier du soir', { ...DYNAMIC, ...offer });
+      const invalidate = jest.spyOn(cache, 'invalidateNamespace');
+      try {
+        await expect(service.writeDynamicPricingStep(id, from, to)).resolves.toBe(written);
+
+        expect(invalidate).not.toHaveBeenCalled();
+        if (!written) {
+          const stored = await offerModel.collection.findOne({ _id: id } as never);
+          expect(stored).toMatchObject({
+            pricing: { discountedPrice: 8 },
+            dynamicPricing: { level: 0, checkpoint: 0 },
+          });
+        }
+      } finally {
+        invalidate.mockRestore();
+      }
+    });
+
+    describe.each(LISTS)('on the $name list', list => {
+      it('a cached page shows the lower price and the label on the next read', async () => {
+        const id = await put('Panier du soir', DYNAMIC);
+        expect(await pricesOn(list.path)).toEqual([{ price: 8, priceReduced: false }]); // cached
+
+        await service.writeDynamicPricingStep(id, AT_START, ONE_DOWN);
+
+        expect(await pricesOn(list.path)).toEqual([{ price: 7.5, priceReduced: true }]);
+      });
+
+      it('a page built before the step and stored after it is not served afterwards', async () => {
+        const id = await put('Panier du soir', DYNAMIC);
+        const held = holdNextBuild(list.fetcher);
+
+        const slowRead = pricesOn(list.path);
+        await held.built; // the slow read has its page, at the start price
+        await service.writeDynamicPricingStep(id, AT_START, ONE_DOWN);
+        held.release(); // ...and stores it after the step's invalidation
+
+        expect(await slowRead).toEqual([{ price: 8, priceReduced: false }]);
+        expect(await pricesOn(list.path)).toEqual([{ price: 7.5, priceReduced: true }]);
+      });
+
+      it('a step whose invalidation is slow to reach Redis still shows on a read sent after it', async () => {
+        const id = await put('Panier du soir', DYNAMIC);
+        expect(await pricesOn(list.path)).toEqual([{ price: 8, priceReduced: false }]); // cached
+        const slow = slowInvalidations();
+        try {
+          await service.writeDynamicPricingStep(id, AT_START, ONE_DOWN);
+
+          expect(await pricesOn(list.path)).toEqual([{ price: 7.5, priceReduced: true }]);
+        } finally {
+          await slow.settled();
+          slow.restore();
+        }
+      });
+    });
+
+    it('writes the step, and the lists show it, while Redis cannot be reached', async () => {
+      const unreachable = new CacheService({
+        getClient: jest.fn().mockRejectedValue(new Error('connect ECONNREFUSED')),
+      } as unknown as RedisService);
+      jest
+        .spyOn((unreachable as unknown as { logger: { warn: () => void } }).logger, 'warn')
+        .mockImplementation(() => undefined);
+      const target = service as unknown as { cacheService: CacheService };
+      target.cacheService = unreachable;
+      try {
+        const id = await put('Panier du soir', DYNAMIC);
+
+        await expect(service.writeDynamicPricingStep(id, AT_START, ONE_DOWN)).resolves.toBe(true);
+
+        for (const list of LISTS) {
+          expect(await pricesOn(list.path)).toEqual([{ price: 7.5, priceReduced: true }]);
+        }
+      } finally {
+        target.cacheService = cache;
+      }
     });
   });
 });

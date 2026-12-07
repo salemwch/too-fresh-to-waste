@@ -286,7 +286,10 @@ describe('the send state machine (real MongoDB)', () => {
       );
       expect(await h.promotional(s.userId)).toEqual({ day: '2026-10-29', count: 0 });
       await expect(
-        h.engine.plan({ userId: s.userId, offerId: s.offerId, dueAt: second }, second),
+        h.engine.plan(
+          { type: 'favorite_back', userId: s.userId, offerId: s.offerId, dueAt: second },
+          second,
+        ),
       ).resolves.toMatchObject({ planned: true });
     });
 
@@ -367,7 +370,10 @@ describe('the send state machine (real MongoDB)', () => {
         });
         expect(await h.promotional(s.userId)).toEqual({ day: '2026-10-29', count: 1 });
         await expect(
-          h.engine.plan({ userId: s.userId, offerId: s.offerId, dueAt: at }, at),
+          h.engine.plan(
+            { type: 'favorite_back', userId: s.userId, offerId: s.offerId, dueAt: at },
+            at,
+          ),
         ).resolves.toEqual({ planned: false, reason: 'duplicate' });
       };
 
@@ -459,7 +465,10 @@ describe('the send state machine (real MongoDB)', () => {
       });
       expect(await h.promotional(s.userId)).toEqual({ day: '2026-10-29', count: 0 });
       await expect(
-        h.engine.plan({ userId: s.userId, offerId: s.offerId, dueAt: first }, first),
+        h.engine.plan(
+          { type: 'favorite_back', userId: s.userId, offerId: s.offerId, dueAt: first },
+          first,
+        ),
       ).resolves.toMatchObject({ planned: true });
     });
   });
@@ -537,7 +546,12 @@ describe('the send state machine (real MongoDB)', () => {
       await h.planned(s, NOON);
 
       await expect(
-        h.engine.plan({ userId: s.userId, offerId: s.offerId, dueAt: plus(NOON, 2 * 60 * MINUTE) }),
+        h.engine.plan({
+          type: 'favorite_back',
+          userId: s.userId,
+          offerId: s.offerId,
+          dueAt: plus(NOON, 2 * 60 * MINUTE),
+        }),
       ).resolves.toEqual({
         planned: false,
         reason: 'duplicate',
@@ -545,6 +559,7 @@ describe('the send state machine (real MongoDB)', () => {
       // 23:30 Tunis is still the 29th; 00:30 is the 30th, a new key.
       await expect(
         h.engine.plan({
+          type: 'favorite_back',
           userId: s.userId,
           offerId: s.offerId,
           dueAt: new Date('2026-10-29T23:30:00.000Z'),
@@ -560,7 +575,7 @@ describe('the send state machine (real MongoDB)', () => {
       const due = plus(NOON, 10 * MINUTE);
 
       const result = await h.engine.plan(
-        { userId: s.userId, offerId: s.offerId, dueAt: due },
+        { type: 'favorite_back', userId: s.userId, offerId: s.offerId, dueAt: due },
         NOON,
       );
 

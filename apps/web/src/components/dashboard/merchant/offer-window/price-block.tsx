@@ -5,15 +5,10 @@ import { useTranslations } from 'next-intl';
 
 import { MISSING_VALUE, useFormat } from '@/lib/use-format';
 
-import { DISCOUNT_CHIPS } from './offer-price';
+import { DiscountChips } from './discount-chips';
 
 const INPUT =
   'h-11 w-full rounded-md border border-input bg-background px-sm text-md tabular-nums text-slate-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring md:text-base';
-
-const CHIP =
-  'h-9 min-w-0 rounded-full border text-xs font-semibold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40';
-const CHIP_REST = 'border-input bg-background text-slate-700 hover:border-primary';
-const CHIP_PICKED = 'border-primary bg-primary text-primary-foreground';
 
 interface PriceBlockProps {
   /** The prefix of the block's element ids (the form's `useId`). */
@@ -90,20 +85,12 @@ export function PriceBlock({
         <p id={discountId} className='text-xs font-semibold text-slate-700'>
           {t('discount')}
         </p>
-        <div role='group' aria-labelledby={discountId} className='grid grid-cols-6 gap-xs'>
-          {DISCOUNT_CHIPS.map(chip => (
-            <button
-              key={chip}
-              type='button'
-              aria-pressed={percent === chip}
-              disabled={disabled}
-              onClick={() => onPercentChange(chip)}
-              className={`${CHIP} ${percent === chip ? CHIP_PICKED : CHIP_REST}`}
-            >
-              {t('chip', { percent: chip })}
-            </button>
-          ))}
-        </div>
+        <DiscountChips
+          labelledBy={discountId}
+          value={percent}
+          onChange={onPercentChange}
+          disabled={disabled}
+        />
         {/* The chips are the whole allowed range, so only a kept price needs a line. */}
         {percent === null && keptNote && <p className='text-xs text-slate-500'>{keptNote}</p>}
       </div>

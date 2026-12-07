@@ -59,6 +59,10 @@ export function EditOfferModal({ offer, isPending, onClose, onConfirm }: EditOff
   // Kept as the raw string so a half-typed "12." does not snap back to 12 mid-edit.
   const [rawOriginalPrice, setRawOriginalPrice] = useState(offer.pricing.originalPrice.toFixed(3));
   const [discount, setDiscount] = useState<number>(() => currentDiscount(offer));
+  // The discount above is snapped to the options, so an offer priced off them
+  // (a dynamic pricing level, 57.5 %) would be re-priced by any save. Prices
+  // are sent only once the merchant touches one.
+  const [priceTouched, setPriceTouched] = useState(false);
   const initialWeight = weightInputOf(offer.estimatedWeight);
   const [rawWeight, setRawWeight] = useState(initialWeight);
   const [weightInvalid, setWeightInvalid] = useState(false);
@@ -91,8 +95,9 @@ export function EditOfferModal({ offer, isPending, onClose, onConfirm }: EditOff
     const nextOriginal = parseFloat(parsedOriginalPrice.toFixed(3));
     const nextDiscounted = parseFloat(discountedPrice.toFixed(3));
     if (
-      nextOriginal !== offer.pricing.originalPrice ||
-      nextDiscounted !== offer.pricing.discountedPrice
+      priceTouched &&
+      (nextOriginal !== offer.pricing.originalPrice ||
+        nextDiscounted !== offer.pricing.discountedPrice)
     ) {
       payload.pricing = { originalPrice: nextOriginal, discountedPrice: nextDiscounted };
     }
@@ -166,7 +171,10 @@ export function EditOfferModal({ offer, isPending, onClose, onConfirm }: EditOff
                 min={0}
                 step={0.1}
                 value={rawOriginalPrice}
-                onChange={e => setRawOriginalPrice(e.target.value)}
+                onChange={e => {
+                  setRawOriginalPrice(e.target.value);
+                  setPriceTouched(true);
+                }}
                 className={field}
               />
             </div>
@@ -229,7 +237,10 @@ export function EditOfferModal({ offer, isPending, onClose, onConfirm }: EditOff
                 <button
                   key={option}
                   type='button'
-                  onClick={() => setDiscount(option)}
+                  onClick={() => {
+                    setDiscount(option);
+                    setPriceTouched(true);
+                  }}
                   className={cn(
                     'rounded-lg px-2.5 py-xs text-xs font-semibold border transition-colors',
                     discount === option

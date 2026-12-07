@@ -1,4 +1,4 @@
-import { Currency, OFFER_CATEGORY_IDS } from '@foodwaste/shared';
+import { Currency, DYNAMIC_PRICING, OFFER_CATEGORY_IDS } from '@foodwaste/shared';
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
@@ -119,6 +119,26 @@ export class BagPriceDto {
   discountedPrice!: number;
 }
 
+/**
+ * Dynamic pricing of the bag. The range is judged by the service, which says
+ * which bound a value misses (DYNAMIC_PRICE_DEEPEST_RANGE, DYNAMIC_PRICE_NOT_DEEPER).
+ */
+export class BagDynamicPricingDto {
+  @ApiProperty({ type: Boolean, default: false })
+  @IsBoolean()
+  enabled!: boolean;
+
+  @ApiProperty({
+    type: Number,
+    example: DYNAMIC_PRICING.defaultDeepestDiscount,
+    minimum: DYNAMIC_PRICING.minDeepestDiscount,
+    maximum: DYNAMIC_PRICING.maxDeepestDiscount,
+    description: 'The deepest discount, in whole percent, deeper than the bag’s own discount',
+  })
+  @IsInt()
+  deepestDiscount!: number;
+}
+
 /** `POST /establishments/:id/bag-listings`: a Surprise Bag ready to go on sale. */
 export class CreateBagListingDto {
   @ApiProperty({ type: String, minLength: 5, maxLength: 100, example: 'Panier du soir' })
@@ -180,6 +200,13 @@ export class CreateBagListingDto {
   @IsOptional()
   @IsBoolean()
   autoPublish?: boolean;
+
+  @ApiPropertyOptional({ type: () => BagDynamicPricingDto })
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => BagDynamicPricingDto)
+  dynamicPricing?: BagDynamicPricingDto;
 }
 
 /** `PATCH /bag-listings/:id`: any part, each replaced whole. */
@@ -238,6 +265,12 @@ export class BagListingDto {
 
   @ApiProperty({ type: Boolean })
   autoPublish!: boolean;
+
+  @ApiProperty({
+    type: () => BagDynamicPricingDto,
+    description: 'Off, with the default deepest discount, until the shop sets it',
+  })
+  dynamicPricing!: BagDynamicPricingDto;
 
   @ApiProperty({ type: String, enum: BAG_LISTING_STATUSES })
   status!: BagListingStatus;

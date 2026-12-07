@@ -422,6 +422,8 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   DAILY_BAG_VALUE_PROMISE: 'أكّد أن كل كيس يحتوي على طعام لا تقل قيمته عن سعره الأصلي.',
   DAILY_BAG_SALE_TIME: 'يجب عرض الأكياس للبيع قبل انتهاء وقت الاستلام.',
   DAILY_BAG_STATE_UNCHANGED: 'كيس المفاجآت هذا في هذه الحالة بالفعل.',
+  DYNAMIC_PRICE_DEEPEST_RANGE: 'اختر أقصى تخفيض بين 40 و90 %.',
+  DYNAMIC_PRICE_NOT_DEEPER: 'يجب أن يكون أقصى تخفيض أكبر من تخفيض الكيس نفسه.',
   DAILY_BAG_CHANGED: 'تم تعديل كيس المفاجآت هذا للتو. أعد تحميله وحاول مجددًا.',
   DAILY_BAG_SWITCHED_OFF: 'كيس المفاجآت هذا مُعطّل. شغّله لعرضه للبيع.',
   DAILY_BAG_PAUSED_TODAY: 'كيس المفاجآت هذا متوقف اليوم. استأنفه لعرضه للبيع.',

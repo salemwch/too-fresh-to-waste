@@ -19,6 +19,7 @@ import {
   NAME_LENGTH,
   WEEKDAYS,
   bodyOf,
+  dynamicLevelsOf,
   formError,
   formOf,
   formOfSuggestion,
@@ -41,6 +42,7 @@ import { PriceBlock } from '../offer-window/price-block';
 import { QuantityStepper } from '../offer-window/quantity-stepper';
 import { typedDir } from '../offer-window/typed-dir';
 import { BagPhotoReminder } from './bag-photo';
+import { DynamicPricingField, useDynamicRefusalCopy } from './dynamic-pricing-field';
 import { MAX_DAY_QUANTITY } from './day-actions';
 
 interface BagListingFormProps {
@@ -92,6 +94,7 @@ export function BagListingForm({
   const t = useTranslations('dashboard.bagListings.form');
   const fmt = useFormat();
   const failureCopy = useFailureCopy();
+  const dynamicRefusalCopy = useDynamicRefusalCopy();
   const id = useId();
   const [form, setForm] = useState<BagForm>(() =>
     listing === null && suggested
@@ -131,12 +134,20 @@ export function BagListingForm({
   const originalPrice = typedOriginalPrice(form);
   const customerPrice = typedCustomerPrice(form);
   const anyDaySells = WEEKDAYS.some(day => form.weekly[day].enabled);
+  const dynamicLevels = dynamicLevelsOf(form);
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     const invalid = formError(form, target);
     if (invalid) {
-      setError({ message: t(`errors.${invalid}`), reference: null });
+      // `dynamicPricing` is said only for a refusal, so `ok` there cannot be reached.
+      const message =
+        invalid !== 'dynamicPricing'
+          ? t(`errors.${invalid}`)
+          : dynamicLevels.ok
+            ? t('errors.failed')
+            : dynamicRefusalCopy(dynamicLevels.reason, originalPrice, customerPrice);
+      setError({ message, reference: null });
       return;
     }
     setError(null);
@@ -315,6 +326,14 @@ export function BagListingForm({
                   })}
                 </span>
               </label>
+              <DynamicPricingField
+                value={form.dynamicPricing}
+                onChange={dynamicPricing => set('dynamicPricing', dynamicPricing)}
+                levels={dynamicLevels}
+                originalPrice={originalPrice}
+                customerPrice={customerPrice}
+                disabled={busy}
+              />
             </PriceBlock>
           </OfferWindowSection>
         </OfferWindowColumn>

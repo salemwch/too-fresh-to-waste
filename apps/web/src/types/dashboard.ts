@@ -363,6 +363,12 @@ export interface MerchantOffer {
    * instead of hiding the daily-bag marker.
    */
   listingId?: NonNullable<ApiSchemas['OfferCardDto']['listingId']>;
+  /**
+   * Dynamic pricing has lowered the price below the one its day started at
+   * (`OfferCardDto.priceReduced`, computed by the server); absent from an
+   * answer cached before the field existed, which reads as not reduced.
+   */
+  priceReduced?: ApiSchemas['OfferCardDto']['priceReduced'];
   isActive?: boolean;
   isFeatured: boolean;
   establishment: {

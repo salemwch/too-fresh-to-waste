@@ -67,10 +67,16 @@ export function settingsProblems(settings: EngineSettings): SettingsProblem[] {
   return problems;
 }
 
+/** The price-reduced switch; a server that predates it sends none, which is on (its default). */
+export function priceReducedOn(settings: EngineSettings): boolean {
+  return settings.types.price_reduced?.enabled ?? true;
+}
+
 /** Two drafts that would save the same settings. */
 export function sameSettings(a: EngineSettings, b: EngineSettings): boolean {
   return (
     a.types.favorite_back.enabled === b.types.favorite_back.enabled &&
+    priceReducedOn(a) === priceReducedOn(b) &&
     a.quietHours.start === b.quietHours.start &&
     a.quietHours.end === b.quietHours.end &&
     ENGINE_NUMERIC_SETTINGS.every(field => a[field] === b[field])

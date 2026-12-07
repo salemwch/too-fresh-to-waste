@@ -237,6 +237,8 @@ export const OfferCardSchema = z.object({
   distance: z.number().optional(),
   ctaState: z.nativeEnum(CtaState),
   status: z.nativeEnum(OfferStatus),
+  /** "Price reduced": dynamic pricing is below the day's starting price. Absent from a page cached before it existed. */
+  priceReduced: z.boolean().optional(),
   isFavorite: z.boolean().optional(),
   isFeatured: z.boolean(),
   isFeaturedManual: z.boolean().optional(),

@@ -353,7 +353,10 @@ describe('Android Offers channel and favourite-back eligibility (HTTP, real Mong
       let sendId = row?._id.toHexString();
       if (sendId === undefined) {
         // Planned anyway (a send planned before the report): what dispatch decides.
-        const plan = await h.engine.plan({ userId, offerId, dueAt: NOW }, NOW);
+        const plan = await h.engine.plan(
+          { type: 'favorite_back', userId, offerId, dueAt: NOW },
+          NOW,
+        );
         if (!plan.planned) {
           throw new Error(`The send key refused a plan: ${plan.reason}`);
         }
@@ -418,7 +421,7 @@ describe('Android Offers channel and favourite-back eligibility (HTTP, real Mong
           ),
         ),
       );
-      const plan = await h.engine.plan({ userId, offerId, dueAt: NOW }, NOW);
+      const plan = await h.engine.plan({ type: 'favorite_back', userId, offerId, dueAt: NOW }, NOW);
       if (!plan.planned) {
         throw new Error(`The send key refused a plan: ${plan.reason}`);
       }

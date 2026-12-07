@@ -2639,7 +2639,8 @@
         "stopConfirm": "Stop this offer? Customers will not see it anymore.",
         "keepLive": "Keep it on sale",
         "confirmStop": "Stop sales",
-        "dailyBag": "Daily Surprise Bag"
+        "dailyBag": "Daily Surprise Bag",
+        "priceReduced": "Price reduced"
       }
     },
     "impactCards": {
@@ -3352,6 +3353,18 @@
         "dayQuantity": "Bags on {day}",
         "automatic": "Put on sale automatically",
         "automaticHint": "Only turn this on if you have leftovers every day.",
+        "dynamic": {
+          "title": "Dynamic pricing",
+          "hint": "The price goes down only when bags are not selling, and never below your deepest discount.",
+          "deepest": "Deepest discount",
+          "levels": "The five prices, from yours down",
+          "refusal": {
+            "invalid_price": "Enter the original value and pick a discount to see the five prices.",
+            "start_out_of_range": "Pick a discount from 40 to 90 % for the bag first.",
+            "deepest_out_of_range": "Choose a deepest discount from 40 to 90 %.",
+            "deepest_not_deeper": "Pick a deepest discount deeper than the bag’s own ({percent} %)."
+          }
+        },
         "save": "Save",
         "saving": "Saving...",
         "cancel": "Cancel",
@@ -4311,6 +4324,12 @@
           "wordingChanged": "{count, plural, =0 {The default wording in every language.} one {# part changed from the default.} other {# parts changed from the default.}}",
           "editWording": "Edit wording"
         },
+        "priceReduced": {
+          "title": "Price reduced at a saved shop",
+          "subtitle": "Tells people who saved a shop when the price of one of its bags is reduced. Once per bag a day, with the same consent as saved offers.",
+          "sending": "Sending",
+          "sendingHint": "Off stops at the next send; nothing waiting goes out."
+        },
         "quiet": {
           "title": "Quiet hours",
           "subtitle": "Tunis time. No promotional push in this window.",
@@ -4546,6 +4565,7 @@
         "invalid_facts": "Offer details incomplete",
         "not_orderable": "Not orderable now",
         "pickup_ending": "Pickup ending soon",
+        "price_not_reduced": "Price no longer reduced",
         "user_ineligible": "Account not eligible",
         "not_favourite": "No longer saved",
         "offer_muted": "Muted for this offer",

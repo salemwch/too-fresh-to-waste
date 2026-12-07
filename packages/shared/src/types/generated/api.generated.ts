@@ -9260,6 +9260,7 @@ export interface components {
         | 'season_qualify_reminder'
         | 'social_post_decided'
         | 'favorite_back'
+        | 'price_reduced'
         | 'driver_new_order_nearby'
         | 'driver_order_cancelled'
         | 'order_driver_assigned'
@@ -9360,6 +9361,7 @@ export interface components {
         | 'season_qualify_reminder'
         | 'social_post_decided'
         | 'favorite_back'
+        | 'price_reduced'
         | 'driver_new_order_nearby'
         | 'driver_order_cancelled'
         | 'order_driver_assigned'
@@ -9458,6 +9460,7 @@ export interface components {
         | 'season_qualify_reminder'
         | 'social_post_decided'
         | 'favorite_back'
+        | 'price_reduced'
         | 'driver_new_order_nearby'
         | 'driver_order_cancelled'
         | 'order_driver_assigned'
@@ -9731,6 +9734,8 @@ export interface components {
     };
     EngineTypesDto: {
       favorite_back: components['schemas']['TypeSwitchDto'];
+      /** @description The price-reduced notice. Optional so an admin page built before it existed still saves; left out, the current switch is kept. */
+      price_reduced?: components['schemas']['TypeSwitchDto'];
     };
     EngineQuietHoursDto: {
       /**
@@ -10258,6 +10263,8 @@ export interface components {
       ctaState: 'available' | 'low_stock' | 'sold_out' | 'not_started';
       /** @enum {string} */
       status: 'draft' | 'active' | 'sold_out' | 'expired' | 'cancelled' | 'suspended' | 'paused';
+      /** @description Dynamic pricing has lowered the price below the one its day started at: the card says "Price reduced". False for every offer whose price never moves. */
+      priceReduced: boolean;
       /** @description Only when signed in */
       isFavorite?: boolean;
       /** @description isFeaturedManual || isFeaturedAuto */
@@ -10536,6 +10543,8 @@ export interface components {
       saleTime?: string;
       weekly?: components['schemas']['BagWeekDto'];
       autoPublish: boolean;
+      /** @description Off, with the default deepest discount, until the shop sets it */
+      dynamicPricing: components['schemas']['BagDynamicPricingDto'];
       /** @enum {string} */
       status: 'setup_needed' | 'active' | 'inactive';
       isDefault: boolean;
@@ -10590,6 +10599,7 @@ export interface components {
       weekly: components['schemas']['BagWeekDto'];
       /** @default false */
       autoPublish?: boolean;
+      dynamicPricing?: components['schemas']['BagDynamicPricingDto'];
     };
     UpdateBagListingDto: {
       /** @example Panier du soir */
@@ -10621,6 +10631,7 @@ export interface components {
       weekly?: components['schemas']['BagWeekDto'];
       /** @default false */
       autoPublish?: boolean;
+      dynamicPricing?: components['schemas']['BagDynamicPricingDto'];
     };
     DailyBagFailureDto: {
       /**
@@ -15092,6 +15103,15 @@ export interface components {
       saturday: boolean;
       sunday: boolean;
     };
+    BagDynamicPricingDto: {
+      /** @default false */
+      enabled: boolean;
+      /**
+       * @description The deepest discount, in whole percent, deeper than the bag’s own discount
+       * @example 70
+       */
+      deepestDiscount: number;
+    };
   };
   responses: never;
   parameters: never;
@@ -16836,6 +16856,7 @@ export interface operations {
           | 'season_qualify_reminder'
           | 'social_post_decided'
           | 'favorite_back'
+          | 'price_reduced'
           | 'driver_new_order_nearby'
           | 'driver_order_cancelled'
           | 'order_driver_assigned'

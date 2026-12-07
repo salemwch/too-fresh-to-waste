@@ -1,12 +1,6 @@
-import { OrderStatus } from '@foodwaste/shared';
+import { ENDED_ORDER_STATUSES, OrderStatus } from '@foodwaste/shared';
 
 import { FULFILLED_STATUSES } from './fulfilled-statuses.constant';
-
-const ENDED: readonly OrderStatus[] = [
-  OrderStatus.CANCELLED,
-  OrderStatus.EXPIRED,
-  OrderStatus.REFUNDED,
-];
 
 /**
  * Orders still on their way to the person: placed, paid or unpaid, being
@@ -17,6 +11,6 @@ const ENDED: readonly OrderStatus[] = [
  */
 export const OPEN_ORDER_STATUSES: readonly OrderStatus[] = Object.freeze(
   Object.values(OrderStatus).filter(
-    status => !FULFILLED_STATUSES.includes(status) && !ENDED.includes(status),
+    status => !FULFILLED_STATUSES.includes(status) && !ENDED_ORDER_STATUSES.includes(status),
   ),
 );

@@ -176,11 +176,41 @@ describe('clampSettings: what it says it changed', () => {
   ])('names types and enables the message for %s', (_label, over) => {
     const { settings, clamped } = clampSettings(stored(over));
     expect(clamped).toEqual(['types']);
-    expect(settings.types).toEqual({ favorite_back: { enabled: true } });
+    expect(settings.types).toEqual({
+      favorite_back: { enabled: true },
+      price_reduced: { enabled: true },
+    });
   });
 
-  it('keeps an admin switch-off, and names nothing', () => {
-    const types = { favorite_back: { enabled: false } };
+  it.each([
+    ['an entry that is not an object', { price_reduced: true }],
+    ['an enabled flag that is not a boolean', { price_reduced: { enabled: 'no' } }],
+  ])('names types and enables price_reduced for %s', (_label, entry) => {
+    const { settings, clamped } = clampSettings(
+      stored({ types: { favorite_back: { enabled: false }, ...entry } }),
+    );
+    expect(clamped).toEqual(['types']);
+    expect(settings.types).toEqual({
+      favorite_back: { enabled: false },
+      price_reduced: { enabled: true },
+    });
+  });
+
+  it('reads a version saved before price_reduced existed as on, and names nothing', () => {
+    const { settings, clamped } = clampSettings(
+      stored({ types: { favorite_back: { enabled: false } } }),
+    );
+    expect(clamped).toEqual([]);
+    expect(settings.types).toEqual({
+      favorite_back: { enabled: false },
+      price_reduced: { enabled: true },
+    });
+  });
+
+  it.each([
+    [{ favorite_back: { enabled: false }, price_reduced: { enabled: true } }],
+    [{ favorite_back: { enabled: true }, price_reduced: { enabled: false } }],
+  ])('keeps an admin switch-off, and names nothing (%j)', types => {
     expect(clampSettings(stored({ types }))).toEqual({
       settings: { ...DEFAULT_ENGINE_SETTINGS, types },
       clamped: [],

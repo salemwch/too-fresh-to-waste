@@ -3747,13 +3747,14 @@
   },
   "apps/web/src/components/dashboard/admin/notification-engine/engine-rules-tab.tsx": {
     "A": {
-      "gap:24": 3,
-      "py:8": 3,
+      "gap:24": 4,
+      "py:8": 4,
       "space-y:32": 1,
       "gap:32": 1,
       "p:32": 3,
-      "mb:16": 3,
+      "mb:16": 4,
       "me:6": 3,
+      "pt:16": 1,
       "gap:16": 2,
       "space-y:4": 2,
       "mt:8": 1,
@@ -4210,6 +4211,20 @@
       "min-w:0": 1
     }
   },
+  "apps/web/src/components/dashboard/merchant/daily-bags/dynamic-pricing-field.tsx": {
+    "A": {
+      "space-y:8": 1,
+      "pt:8": 1,
+      "gap:16": 1,
+      "mt:2": 1,
+      "gap:4": 2,
+      "px:2": 1,
+      "py:2": 1
+    },
+    "C": {
+      "min-w:0": 3
+    }
+  },
   "apps/web/src/components/dashboard/merchant/daily-bags/shop-status-card.tsx": {
     "A": {
       "p:24": 2,
@@ -4566,6 +4581,15 @@
       "h:36": 1
     }
   },
+  "apps/web/src/components/dashboard/merchant/offer-window/discount-chips.tsx": {
+    "A": {
+      "gap:4": 1
+    },
+    "C": {
+      "h:36": 1,
+      "min-w:0": 1
+    }
+  },
   "apps/web/src/components/dashboard/merchant/offer-window/offer-window.tsx": {
     "A": {
       "gap:0": 1,
@@ -4597,13 +4621,11 @@
       "space-y:8": 1,
       "space-y:4": 2,
       "gap:8": 2,
-      "gap:4": 1,
       "p:8": 1
     },
     "C": {
       "h:44": 1,
-      "h:36": 1,
-      "min-w:0": 2
+      "min-w:0": 1
     }
   },
   "apps/web/src/components/dashboard/merchant/offer-window/quantity-stepper.tsx": {

@@ -455,6 +455,8 @@ export const EN = {
   DAILY_BAG_VALUE_PROMISE: 'Confirm that every bag holds food worth at least its original price.',
   DAILY_BAG_SALE_TIME: 'The bags must go on sale before the pickup ends.',
   DAILY_BAG_STATE_UNCHANGED: 'This Surprise Bag is already in that state.',
+  DYNAMIC_PRICE_DEEPEST_RANGE: 'Choose a deepest discount from 40 to 90 %.',
+  DYNAMIC_PRICE_NOT_DEEPER: 'The deepest discount must be deeper than the bag’s own discount.',
   DAILY_BAG_CHANGED: 'This Surprise Bag was just changed. Reload it and try again.',
   DAILY_BAG_SWITCHED_OFF: 'This Surprise Bag is switched off. Switch it on to put it on sale.',
   DAILY_BAG_PAUSED_TODAY: 'This Surprise Bag is paused for today. Resume it to put it on sale.',

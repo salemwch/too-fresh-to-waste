@@ -331,6 +331,8 @@ describe('Surprise Bag listings (real MongoDB, HTTP)', () => {
         saleTime: '18:30',
         weekly: WEEK,
         autoPublish: false,
+        // Not sent: off, with the suggested deepest discount.
+        dynamicPricing: { enabled: false, deepestDiscount: 70 },
         status: 'active',
         isDefault: false,
         missing: [],
@@ -342,6 +344,20 @@ describe('Surprise Bag listings (real MongoDB, HTTP)', () => {
       expect(String(promise['acceptedBy'])).toBe(owner.toHexString());
       expect((promise['acceptedAt'] as Date).getTime()).toBeGreaterThanOrEqual(before);
       expect(doc['revision']).toBe(0);
+      expect(doc['dynamicPricing']).toEqual({ enabled: false, deepestDiscount: 70 });
+    });
+
+    it.each<[string, Json]>([
+      ['switched on, down to 80 %', { enabled: true, deepestDiscount: 80 }],
+      ['switched on at the far end of the range, 90 %', { enabled: true, deepestDiscount: 90 }],
+      // Off, the shop may keep a choice its price cannot honour yet: it is judged when switched on.
+      ['kept off, at the bag’s own 60 %', { enabled: false, deepestDiscount: 60 }],
+    ])('dynamic pricing %s is stored and answered as sent', async (_label, dynamicPricing) => {
+      const r = await create(OWNER, { ...BAG, dynamicPricing });
+
+      expect(r.status).toBe(201);
+      expect((r.data as Json)['dynamicPricing']).toEqual(dynamicPricing);
+      expect((await stored(new Types.ObjectId(idOf(r))))['dynamicPricing']).toEqual(dynamicPricing);
     });
 
     it("the shop's location manager creates one too, and the promise is theirs", async () => {
@@ -429,6 +445,31 @@ describe('Surprise Bag listings (real MongoDB, HTTP)', () => {
         { saleTime: '21:30' },
         { status: 400, code: 'DAILY_BAG_SALE_TIME' },
       ],
+      [
+        'a deepest discount of 30 %, below the range',
+        { dynamicPricing: { enabled: true, deepestDiscount: 30 } },
+        { status: 400, code: 'DYNAMIC_PRICE_DEEPEST_RANGE' },
+      ],
+      [
+        'a deepest discount of 95 %, above the range',
+        { dynamicPricing: { enabled: true, deepestDiscount: 95 } },
+        { status: 400, code: 'DYNAMIC_PRICE_DEEPEST_RANGE' },
+      ],
+      [
+        'a deepest discount out of range, even switched off',
+        { dynamicPricing: { enabled: false, deepestDiscount: 30 } },
+        { status: 400, code: 'DYNAMIC_PRICE_DEEPEST_RANGE' },
+      ],
+      [
+        'a deepest discount equal to the bag’s own 60 %',
+        { dynamicPricing: { enabled: true, deepestDiscount: 60 } },
+        { status: 400, code: 'DYNAMIC_PRICE_NOT_DEEPER' },
+      ],
+      [
+        'a deepest discount shallower than the bag’s own 60 %',
+        { dynamicPricing: { enabled: true, deepestDiscount: 50 } },
+        { status: 400, code: 'DYNAMIC_PRICE_NOT_DEEPER' },
+      ],
     ])('%s is refused; nothing is stored', async (_label, change, expected) => {
       const r = await create(OWNER, { ...BAG, ...change });
 
@@ -457,6 +498,18 @@ describe('Surprise Bag listings (real MongoDB, HTTP)', () => {
       ['the default flag', { isDefault: true }],
       ['another shop', { establishmentId: otherShop.toHexString() }],
       ['the revision', { revision: 7 }],
+      [
+        'a deepest discount of 80.5 %',
+        { dynamicPricing: { enabled: true, deepestDiscount: 80.5 } },
+      ],
+      ['a deepest discount as text', { dynamicPricing: { enabled: true, deepestDiscount: '80' } }],
+      ['no deepest discount', { dynamicPricing: { enabled: true } }],
+      [
+        'a switch that is not a boolean',
+        { dynamicPricing: { enabled: 'yes', deepestDiscount: 80 } },
+      ],
+      ['no switch', { dynamicPricing: { deepestDiscount: 80 } }],
+      ['dynamic pricing that is not an object', { dynamicPricing: true }],
     ])('%s fails validation (400); nothing is stored', async (_label, change) => {
       expect(refusal(await create(OWNER, { ...BAG, ...change }))).toEqual({
         status: 400,

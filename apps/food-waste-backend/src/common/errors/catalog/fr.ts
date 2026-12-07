@@ -477,6 +477,8 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
     'Confirmez que chaque panier contient des produits valant au moins son prix d’origine.',
   DAILY_BAG_SALE_TIME: 'Les paniers doivent être mis en vente avant la fin du retrait.',
   DAILY_BAG_STATE_UNCHANGED: 'Ce panier surprise est déjà dans cet état.',
+  DYNAMIC_PRICE_DEEPEST_RANGE: 'Choisissez une réduction maximale entre 40 et 90 %.',
+  DYNAMIC_PRICE_NOT_DEEPER: 'La réduction maximale doit dépasser la réduction du panier.',
   DAILY_BAG_CHANGED: 'Ce panier surprise vient d’être modifié. Rechargez-le et réessayez.',
   DAILY_BAG_SWITCHED_OFF: 'Ce panier surprise est désactivé. Activez-le pour le mettre en vente.',
   DAILY_BAG_PAUSED_TODAY:

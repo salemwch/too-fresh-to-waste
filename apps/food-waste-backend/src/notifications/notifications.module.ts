@@ -17,6 +17,10 @@ import { FavoriteBackComebackTask } from './engine/messages/favorite-back/episod
 import { WavePlanner } from './engine/messages/favorite-back/episodes/wave-planner';
 import { FavoriteBackFactsLoader } from './engine/messages/favorite-back/favorite-back-facts.loader';
 import { FavoriteBackRecipientCheck } from './engine/messages/favorite-back/favorite-back-recipient.check';
+import { EngineMessageHandlers } from './engine/messages/engine-message-handlers';
+import { PriceReducedFactsLoader } from './engine/messages/price-reduced/price-reduced-facts.loader';
+import { PriceReducedNoticeService } from './engine/messages/price-reduced/price-reduced-notice.service';
+import { PriceReducedRecipientCheck } from './engine/messages/price-reduced/price-reduced-recipient.check';
 import { NotificationEngineSweepTask } from './engine/notification-engine-sweep.task';
 import { NotificationEngineProcessor } from './engine/notification-engine.processor';
 import { NotificationEngine } from './engine/notification-engine.service';
@@ -119,6 +123,12 @@ import { TemplateService } from './services/template.service';
     // settings; EngineSettingsService and NotificationEngine are exported (plan 1C).
     FavoriteBackFactsLoader,
     FavoriteBackRecipientCheck,
+    // Price reduced (dynamic pricing): its checks, and the planner the pricing sweep calls.
+    PriceReducedFactsLoader,
+    PriceReducedRecipientCheck,
+    PriceReducedNoticeService,
+    // One handler per message type, picked by the engine from each row's type.
+    EngineMessageHandlers,
     EngineSettingsService,
     PromotionalCapService,
     NotificationEngine,
@@ -149,6 +159,8 @@ import { TemplateService } from './services/template.service';
     EngineSettingsService,
     // The wave planner (plan 1C) plans sends through it.
     NotificationEngine,
+    // The dynamic-pricing sweep plans the "price reduced" notice through it.
+    PriceReducedNoticeService,
     MongooseModule,
     // The notifications queue, for the jobs other modules queue on it (the
     // owed new-review email, the season winner push): one queue, one set of

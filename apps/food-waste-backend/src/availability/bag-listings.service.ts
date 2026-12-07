@@ -36,6 +36,11 @@ import {
   type BagListingStatus,
 } from './utils/bag-listing-setup.util';
 import { shopMoment } from './utils/day-plan.util';
+import {
+  assertDynamicPricingFits,
+  DYNAMIC_PRICING_OFF,
+  type DynamicPricingSetting,
+} from './utils/dynamic-pricing.util';
 
 /** A listing as stored, read lean. */
 export interface StoredBagListing {
@@ -51,6 +56,7 @@ export interface StoredBagListing {
   saleTime?: string;
   weekly?: BagWeek;
   autoPublish?: boolean;
+  dynamicPricing?: DynamicPricingSetting;
   status: BagListingStatus;
   isDefault?: boolean;
   revision?: number;
@@ -71,6 +77,7 @@ type ListingChanges = Partial<
     | 'saleTime'
     | 'weekly'
     | 'autoPublish'
+    | 'dynamicPricing'
     | 'image'
   >
 >;
@@ -159,6 +166,8 @@ export class BagListingsService {
       throw new BadRequestException(appError('DAILY_BAG_VALUE_PROMISE'));
     }
     assertPickupAndSale(dto.pickupWindow, dto.saleTime);
+    const dynamicPricing = dto.dynamicPricing ?? DYNAMIC_PRICING_OFF;
+    assertDynamicPricingFits(pricing, dynamicPricing);
 
     const doc = await this.bagListingModel.create({
       establishmentId: new Types.ObjectId(establishmentId),
@@ -171,6 +180,10 @@ export class BagListingsService {
       saleTime: dto.saleTime,
       weekly: dto.weekly,
       autoPublish: dto.autoPublish ?? false,
+      dynamicPricing: {
+        enabled: dynamicPricing.enabled,
+        deepestDiscount: dynamicPricing.deepestDiscount,
+      },
       status: 'active',
       isDefault: false,
     });
@@ -206,9 +219,22 @@ export class BagListingsService {
       ...(dto.saleTime !== undefined && { saleTime: dto.saleTime }),
       ...(dto.weekly !== undefined && { weekly: dto.weekly }),
       ...(dto.autoPublish !== undefined && { autoPublish: dto.autoPublish }),
+      ...(dto.dynamicPricing !== undefined && {
+        dynamicPricing: {
+          enabled: dto.dynamicPricing.enabled,
+          deepestDiscount: dto.dynamicPricing.deepestDiscount,
+        },
+      }),
     };
 
     const pricing = changes.pricing ?? listing.pricing;
+    // A new price is judged against the setting it will run with, and a new setting against the price.
+    if (changes.pricing !== undefined || changes.dynamicPricing !== undefined) {
+      assertDynamicPricingFits(
+        pricing,
+        changes.dynamicPricing ?? listing.dynamicPricing ?? DYNAMIC_PRICING_OFF,
+      );
+    }
     if (dto.acceptValuePromise === true) {
       if (!pricing) {
         throw new BadRequestException(appError('OFFER_PRICES_REQUIRED'));
@@ -431,6 +457,11 @@ function toBagListingView(listing: StoredBagListing): BagListingDto {
     ...(listing.saleTime !== undefined && { saleTime: listing.saleTime }),
     ...(listing.weekly && { weekly: weekOf(listing.weekly) }),
     autoPublish: listing.autoPublish ?? false,
+    dynamicPricing: {
+      enabled: listing.dynamicPricing?.enabled ?? DYNAMIC_PRICING_OFF.enabled,
+      deepestDiscount:
+        listing.dynamicPricing?.deepestDiscount ?? DYNAMIC_PRICING_OFF.deepestDiscount,
+    },
     status: listing.status,
     isDefault: listing.isDefault ?? false,
     missing: missingSetup(listing),

@@ -659,6 +659,8 @@
     "a11yOfferCardSummary": "{{title}} من {{establishment}}، السعر {{price}} {{currency}}",
     "a11yOfferCardDiscount": "، خصم {{percent}}%",
     "a11yOfferCardDistance": "، على بعد {{distance}}",
+    "priceReduced": "تم تخفيض السعر",
+    "a11yOfferCardPriceReduced": "، تم تخفيض السعر",
     "a11yOfferCardPickupToday": "، الاستلام اليوم {{time}}",
     "a11yOfferCardPickupTomorrow": "، الاستلام غدًا {{time}}",
     "a11yOfferCardPickupOn": "، الاستلام {{date}} {{time}}",
@@ -1289,8 +1291,8 @@
     "notifications": "الإشعارات",
     "pushNotifications": "الإشعارات الفورية",
     "pushDescription": "تفعيل أو تعطيل جميع الإشعارات الفورية",
-    "favoriteBackTitle": "عودة العروض المحفوظة",
-    "favoriteBackDescription": "تنبيه عندما يعود عرض محفوظ للبيع",
+    "favoriteBackTitle": "العروض والمحلات المحفوظة",
+    "favoriteBackDescription": "تنبيه عندما يعود عرض محفوظ، أو عندما يُخفَّض سعر في محل محفوظ",
     "notificationsLoadFailed": "تعذّر تحميل إعدادات الإشعارات. تحقّق من اتصالك وحاول مرة أخرى.",
     "pushUpdateFailed": "تعذّر حفظ هذا التغيير. يرجى المحاولة مرة أخرى.",
     "language": "اللغة",
@@ -1346,7 +1348,20 @@
     "removeFromFavorites": "إزالة من المفضلة",
     "offlineNotSaved": "تعذّر الحفظ دون اتصال",
     "offlineNotSavedHint": "حاول مجددًا عند عودة الاتصال.",
-    "offerFallback": "العرض"
+    "offerFallback": "العرض",
+    "followShop": {
+      "follow": "متابعة المتجر",
+      "following": "تتم المتابعة",
+      "a11yFollow": "متابعة {{name}}",
+      "a11yFollowing": "تتم متابعة {{name}}",
+      "a11yHintFollow": "تلقَّ إشعاراً عندما يخفّض هذا المتجر سعراً",
+      "a11yHintUnfollow": "يوقف إشعارات هذا المتجر",
+      "followed": "تمت متابعة المتجر",
+      "unfollowed": "تم إلغاء متابعة المتجر",
+      "failed": "فشل تحديث المتابعة",
+      "gone": "هذا المتجر لم يعد متاحاً",
+      "goneHint": "تمت إزالته، لذا لا يمكن متابعته."
+    }
   },
   "search": {
     "searchPlaceholder": "البحث عن عروض...",
@@ -2568,7 +2583,7 @@
       "notSaved": "هذا العرض لم يعد في مفضلتك."
     },
     "sheet": {
-      "title": "هل نُعلمك عندما تعود عروضك المحفوظة؟",
+      "title": "هل نُعلمك عندما تعود عروضك المحفوظة، أو عندما يُخفَّض سعر في محل محفوظ؟",
       "promisePrice": "السعر الحقيقي وعدد الأكياس المتبقية",
       "promiseFew": "بضعة إشعارات في اليوم كحد أقصى",
       "promiseNight": "لا إشعارات في الليل",

@@ -314,7 +314,7 @@ describe('"Yes, tell me"', () => {
     await settle(() => expect(screen.queryByText(copy.sheet.title)).toBeNull());
 
     expect(putBodies()).toEqual([
-      { decision: 'granted', source: 'first_save_sheet', textVersion: 'sheet-b-v1-en' },
+      { decision: 'granted', source: 'first_save_sheet', textVersion: 'sheet-b-v2-en' },
     ]);
     expect(mockRequest).not.toHaveBeenCalled();
     expect(mockReport).toHaveBeenCalledTimes(1);
@@ -743,7 +743,7 @@ describe('"Not now" and every way of closing the question', () => {
 
     await settle(() => expect(screen.queryByText(copy.sheet.title)).toBeNull());
     expect(putBodies()).toEqual([
-      { decision: 'not_now', source: 'first_save_sheet', textVersion: 'sheet-b-v1-en' },
+      { decision: 'not_now', source: 'first_save_sheet', textVersion: 'sheet-b-v2-en' },
     ]);
     expect(mockRequest).not.toHaveBeenCalled();
   });
