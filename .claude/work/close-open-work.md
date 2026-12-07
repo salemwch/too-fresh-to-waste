@@ -139,12 +139,22 @@ is closed with the reason; only the owner can do it, it moves to
       guard, 5 mutants caught) and two route cases red without the narrowing.
 - [ ] Query-parameter sanitization that holds under Express 5
       (`query-parameter-sanitization.md`).
-- [ ] Privacy opt-outs applied: analytics, marketing, location history.
+- [ ] Privacy opt-outs applied: analytics, marketing, location history
+      (`privacy-opt-outs.md`, draft: marketing already works through the
+      notification preferences; location and analytics wait on the owner's
+      opt-in or opt-out answer).
 - [ ] Account emails: password changed, locked, deletion requested, restored,
       welcome; en / fr / ar.
 - [ ] The remaining items the audits list as NOT DONE (web-performance finding
-      20, axe checks, route pipes, organization-billing read-only pieces,
-      R-MOB-1 verification-link sign-in), each checked and finished or asked.
+      20, axe checks, route pipes, organization-billing read-only pieces), each
+      checked and finished or asked.
+- [x] R-MOB-1 verification-link sign-in. Done 2026-12-07: only a link for the
+      address this device signed up with (`pendingVerificationEmail`, persisted)
+      signs in, verified bound to that address; any other link verifies without
+      a session (the one the backend opened is ended) and sends the user to sign
+      in. `VerifyEmailScreen.linkSignIn.test.tsx` (11 cases, en and ar, 6 red on
+      the old screen) and `authService.verifyWithoutSignIn.test.ts`; two mutants
+      caught. Ships with the next mobile release.
 
 ### Wave 4 - features (one spec each, own sessions)
 
