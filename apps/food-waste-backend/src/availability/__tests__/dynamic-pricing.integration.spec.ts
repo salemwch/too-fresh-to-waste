@@ -313,6 +313,16 @@ describe('Dynamic pricing of daily Surprise Bags (real MongoDB)', () => {
     return done;
   }
 
+  /** The stock as stored now, as a sweep that read the offer this instant would pass it. */
+  const stockOf = async (id: Types.ObjectId) => {
+    const offer = await offerModel.collection.findOne({ _id: id });
+    return {
+      totalQuantity: offer?.['totalQuantity'] as number,
+      reservedQuantity: offer?.['reservedQuantity'] as number | undefined,
+      soldQuantity: offer?.['soldQuantity'] as number | undefined,
+    };
+  };
+
   const book = async (id: Types.ObjectId, reserved: number): Promise<void> => {
     await offerModel.collection.updateOne({ _id: id }, { $set: { reservedQuantity: reserved } });
   };
@@ -402,13 +412,16 @@ describe('Dynamic pricing of daily Surprise Bags (real MongoDB)', () => {
         ),
       );
       expect((await offerNow(id)).dynamicPricing?.levels).toEqual([5.99, 5.99, 5.95, 5.95, 5.9]);
+      invalidateNamespace.mockClear();
       await sweepAt('19:00');
       expect((await offerNow(id)).dynamicPricing).toMatchObject({ level: 1, checkpoint: 1 });
+      // The level moved, the price did not: the cards are still right, nothing purged.
+      expect(invalidateNamespace).not.toHaveBeenCalled();
       // A sweep that read the offer at level 0 judges the second fifth one level down, to 1:
       // the same price as now, but not the offer it read.
       const stale = await offersService.writeDynamicPricingStep(
         id,
-        { level: 0, checkpoint: 0, price: 5.99 },
+        { level: 0, checkpoint: 0, price: 5.99, stock: await stockOf(id) },
         { level: 1, checkpoint: 2, price: 5.99, originalPrice: 10 },
       );
       expect(stale).toBe(false);
@@ -423,11 +436,29 @@ describe('Dynamic pricing of daily Surprise Bags (real MongoDB)', () => {
       // A sweep that read the offer before that, at the first fifth, on pace.
       const stale = await offersService.writeDynamicPricingStep(
         id,
-        { level: 0, checkpoint: 0, price: 8 },
+        { level: 0, checkpoint: 0, price: 8, stock: await stockOf(id) },
         { level: 0, checkpoint: 1, price: 8, originalPrice: 20 },
       );
       expect(stale).toBe(false);
       expect((await offerNow(id)).dynamicPricing).toMatchObject({ level: 0, checkpoint: 2 });
+    });
+
+    it('a booking landing between the read and the write fails the step: the next run judges again', async () => {
+      const id = await publishAt1830(await bag());
+      const judged = await stockOf(id);
+      // Judged behind pace with nothing booked; meanwhile 2 bags are booked (on pace).
+      await book(id, 2);
+      clockAt('19:00');
+      const written = await offersService.writeDynamicPricingStep(
+        id,
+        { level: 0, checkpoint: 0, price: 8, stock: judged },
+        { level: 1, checkpoint: 1, price: 7, originalPrice: 20 },
+      );
+      expect(written).toBe(false);
+      expect((await offerNow(id)).pricing.discountedPrice).toBe(8);
+      // Judged again on the stock as it is: on pace, the price stays.
+      expect(await sweepAt('19:00')).toEqual({ judged: 1, lowered: 0, noticed: 0 });
+      expect((await offerNow(id)).pricing.discountedPrice).toBe(8);
     });
 
     it('purges the discovery lists only when a price moved', async () => {

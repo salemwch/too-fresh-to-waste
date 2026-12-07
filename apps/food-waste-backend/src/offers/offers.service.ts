@@ -802,6 +802,13 @@ function changesOfferPrice(
   );
 }
 
+/** The stock a dynamic pricing step was judged on (`writeDynamicPricingStep`); absent counts stay absent. */
+export interface DynamicPricingStock {
+  totalQuantity: number;
+  reservedQuantity?: number | undefined;
+  soldQuantity?: number | undefined;
+}
+
 /** Whether an update moves the offer's pickup window; a bound sent unchanged does not. */
 function movesOfferWindow(
   offer: { availableFrom: unknown; availableUntil: unknown },
@@ -1363,10 +1370,12 @@ export class OffersService {
    * not stopped by a price set by hand, at the level, fifth and price read.
    * The fifth alone orders the writes (it only goes up, and the level moves
    * only with it), so two sweeps judging the same fifth write once and a slow
-   * one never moves it back; the level and price in the filter make a write
-   * judged on anything another writer changed fail closed. The discovery lists are purged when the
-   * price moved, as `update` does for a price. Orders keep the price they
-   * copied (`OrderService.create`).
+   * one never moves it back. The level, price and stock read are in the
+   * filter too, so a write judged on anything another writer changed since
+   * (a booking, bags added, a price) fails closed and the next run judges
+   * again. The discovery lists are purged only when the price moved (a level
+   * held at the price before it moves the level alone), as `update` does for
+   * a price. Orders keep the price they copied (`OrderService.create`).
    *
    * @returns whether this call wrote
    * @throws BadRequestException the pricing rule's codes, for a level it
@@ -1374,13 +1383,17 @@ export class OffersService {
    */
   async writeDynamicPricingStep(
     offerId: Types.ObjectId,
-    from: { level: number; checkpoint: number; price: number },
+    from: { level: number; checkpoint: number; price: number; stock: DynamicPricingStock },
     to: { level: number; checkpoint: number; price: number; originalPrice: number },
   ): Promise<boolean> {
-    const moves = to.level !== from.level;
-    const pricing = moves
-      ? validatedOfferPricing({ originalPrice: to.originalPrice, discountedPrice: to.price })
-      : null;
+    const pricing =
+      to.level !== from.level
+        ? validatedOfferPricing({ originalPrice: to.originalPrice, discountedPrice: to.price })
+        : null;
+    const priceMoves =
+      pricing !== null && millimesOf(pricing.discountedPrice) !== millimesOf(from.price);
+    // A count never written is absent, not 0: matched as absent, so a first booking fails it.
+    const sameCount = (count: number | undefined) => count ?? { $exists: false };
     const written = await this.offerModel
       .updateOne(
         {
@@ -1390,6 +1403,9 @@ export class OffersService {
           'dynamicPricing.level': from.level,
           'dynamicPricing.checkpoint': from.checkpoint,
           'dynamicPricing.stoppedAt': { $exists: false },
+          totalQuantity: from.stock.totalQuantity,
+          reservedQuantity: sameCount(from.stock.reservedQuantity),
+          soldQuantity: sameCount(from.stock.soldQuantity),
         },
         {
           $set: {
@@ -1406,7 +1422,7 @@ export class OffersService {
     if (written.modifiedCount !== 1) {
       return false;
     }
-    if (moves) {
+    if (priceMoves) {
       // The cards copy the price; without this they kept the old one until the TTL.
       await this.invalidateDiscoveryCaches(...EVERY_DISCOVERY_LIST);
     }

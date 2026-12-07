@@ -12,7 +12,7 @@ import { readOfferSource } from '../offer-source';
 
 import { priceReducedFactsOf, type PriceReducedFactsResult } from './price-reduced.facts';
 
-const OFFER_FIELDS = `${ORDERABLE_FIELDS} title pricing establishmentId merchantId isDeleted dynamicPricing.startPrice`;
+const OFFER_FIELDS = `${ORDERABLE_FIELDS} title pricing establishmentId merchantId isDeleted dynamicPricing.startPrice dynamicPricing.stoppedAt`;
 
 /** The offer and its shop, read fresh for one price-reduced dispatch (two lean reads by id). */
 @Injectable()

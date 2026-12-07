@@ -617,7 +617,7 @@ OfferSchema.index(
 );
 
 /**
- * The offers the dynamic pricing sweep reads every minute
+ * The offers the dynamic pricing sweep reads every five minutes
  * (`DynamicPricingService.run`): only those with dynamic pricing, a few a day.
  */
 OfferSchema.index(

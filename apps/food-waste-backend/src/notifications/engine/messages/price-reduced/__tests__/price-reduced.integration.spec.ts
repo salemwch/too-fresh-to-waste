@@ -21,6 +21,7 @@ import {
   type SendableOptions,
 } from '../../../../../../test/helpers/notification-engine-harness';
 import { FavoriteType } from '../../../../../favorites/schemas/favorite.schema';
+import { tunisDayOf } from '../../../ledger/send-ledger';
 import { DEFAULT_ENGINE_SETTINGS } from '../../../settings/engine-settings';
 import { PRICE_REDUCED_PAGE } from '../price-reduced-notice.service';
 
@@ -45,6 +46,20 @@ const REDUCED = {
 };
 
 type Json = Record<string, unknown>;
+
+/** The pickup ends one minute inside the engine's send cutoff. */
+const ENDING_SOON = new Date(
+  NOON.getTime() + (DEFAULT_ENGINE_SETTINGS.minMinutesBeforePickupEnds - 1) * 60_000,
+);
+
+/** Every place of today's promotional cap taken by other sends. */
+const CAP_FULL: Json = {
+  promotionalDay: tunisDayOf(NOON),
+  promotionalSends: Array.from(
+    { length: DEFAULT_ENGINE_SETTINGS.maxPromotionalPerDay },
+    () => new Types.ObjectId(),
+  ),
+};
 
 describe('price reduced notice (real MongoDB)', () => {
   let h: EngineHarness;
@@ -186,6 +201,12 @@ describe('price reduced notice (real MongoDB)', () => {
       'not_orderable',
     ],
     [
+      'the pickup ends within the send cutoff',
+      { offer: { availableUntil: ENDING_SOON } },
+      'pickup_ending',
+    ],
+    ["today's promotional cap already full", { preference: CAP_FULL }, 'cap_reached'],
+    [
       'the price back at the start',
       { offer: { pricing: { ...REDUCED.pricing, discountedPrice: 7 } } },
       'price_not_reduced',
@@ -203,6 +224,12 @@ describe('price reduced notice (real MongoDB)', () => {
     [
       'a start that is not a number',
       { offer: { dynamicPricing: { startPrice: '7' } } },
+      'price_not_reduced',
+    ],
+    [
+      // Below the start, but the shop set it by hand: the card shows no label either.
+      'a price the shop set by hand',
+      { offer: { dynamicPricing: { ...REDUCED.dynamicPricing, stoppedAt: NOON } } },
       'price_not_reduced',
     ],
   ];

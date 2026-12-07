@@ -194,9 +194,80 @@ describe('Pricing figures read what buyers paid (real MongoDB)', () => {
     expect(fromPeer.zoneStats.avgDiscountedPrice).toBe(5.7);
   });
 
+  it('anchors the own-history range on what sold-out bags were paid, not on their last level', async () => {
+    // A third merchant with three sold-out bags, in another city: the suggestion
+    // reads its own history once it holds three sold-out offers.
+    const historyOwner = new Types.ObjectId();
+    const historyShop = new Types.ObjectId();
+    // Both end the day at their last level, 4.000; their orders say what was paid.
+    const dynamicSoldOut = () =>
+      offer({
+        merchantId: historyOwner,
+        establishmentId: historyShop,
+        status: OfferStatus.SOLD_OUT,
+        pricing: pricing(12, 4),
+        totalQuantity: 1,
+        soldQuantity: 1,
+        dynamicPricing: {
+          startPrice: 8,
+          deepestDiscount: 70,
+          levels: [8, 7, 6, 5, 4],
+          level: 4,
+          checkpoint: 4,
+        },
+      });
+    const soldAt7 = dynamicSoldOut();
+    const soldAt8 = dynamicSoldOut();
+    const fixedAt6 = offer({
+      merchantId: historyOwner,
+      establishmentId: historyShop,
+      status: OfferStatus.SOLD_OUT,
+      pricing: pricing(12, 6),
+      totalQuantity: 1,
+      soldQuantity: 1,
+    });
+    const historyOffers = [soldAt7, soldAt8, fixedAt6];
+    await offerModel.collection.insertMany(historyOffers as never[]);
+    const historyOrders = [
+      order(historyShop, soldAt7._id, 1, 7, OrderStatus.PICKED_UP, during(20)),
+      order(historyShop, soldAt8._id, 1, 8, OrderStatus.PICKED_UP, during(10)),
+    ];
+    await connection.collection('orders').insertMany(historyOrders as never[]);
+    try {
+      const historyPoint = {
+        _id: historyShop,
+        address: { city: 'Nabeul' },
+        type: EstablishmentType.BAKERY,
+      } as never;
+      const { suggestedPriceRange } = await service.getPricingSuggestions(
+        historyOwner.toString(),
+        historyPoint,
+      );
+      // Paid (7 + 8 + 6) / 3 = 7.000: 90 % to 110 %. Their last levels would give 4.667.
+      expect(suggestedPriceRange).toEqual({
+        min: 6.3,
+        max: 7.7,
+        currency: 'TND',
+        basis: 'own_history',
+      });
+    } finally {
+      await offerModel.collection.deleteMany({ _id: { $in: historyOffers.map(o => o._id) } });
+      await connection
+        .collection('orders')
+        .deleteMany({ _id: { $in: historyOrders.map(o => o._id) } });
+    }
+  });
+
   it('counts the revenue of a dynamic offer at what was paid, not at its last level', async () => {
     const stats = (await admin.getStats()) as unknown as { totalRevenueSaved: number };
     // Dynamic 3 x 5.333 = 16.000, fixed 2 x 6.000 = 12.000, unsold 0.
     expect(stats.totalRevenueSaved).toBeCloseTo(28, 6);
+  });
+
+  it('averages the admin discount at what was paid, not at the last level', async () => {
+    const stats = await admin.getStats();
+    // Paid: dynamic (12 - 5.333) / 12 = 55.6 %, fixed 50 %, the unsold dynamic one at its
+    // current 70 %: 58.5 %. The stored discounts (67, 50, 70) would give 62.3 %.
+    expect(stats.avgDiscountPercentage).toBe(58.5);
   });
 });

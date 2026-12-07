@@ -39,10 +39,15 @@ export type PriceReducedFactsResult =
 /**
  * The day's starting price (`dynamicPricing.startPrice`, level 0), read from
  * a lean offer that may predate the field or hold anything: null when it is
- * not a positive finite number.
+ * not a positive finite number, and null once the shop set a price by hand
+ * (`stoppedAt`): dynamic pricing did not lower that price, so the card says
+ * nothing (`isPriceReduced`) and neither does the push.
  */
 export function startPriceOf(offer: Record<string, unknown>): number | null {
   const pricing = offer['dynamicPricing'];
+  if (isRecord(pricing) && pricing['stoppedAt'] instanceof Date) {
+    return null;
+  }
   const start = isRecord(pricing) ? pricing['startPrice'] : undefined;
   return typeof start === 'number' && Number.isFinite(start) && start > 0 ? start : null;
 }

@@ -8,8 +8,9 @@ import {
  * Dynamic pricing of a daily Surprise Bag (`.claude/work/dynamic-pricing.md`):
  * five price levels from the merchant's own price down to the deepest discount
  * the merchant chose, stepped down during the sale window only while bookings
- * are behind pace. The server sweep and the merchant preview both read these
- * two functions, so the preview is what the sweep does.
+ * are behind pace. The levels the merchant preview shows are the ones each
+ * day is published with (both call `dynamicPriceLevels`); the server sweep
+ * steps through them with `dynamicPricingStep`.
  */
 export const DYNAMIC_PRICING = Object.freeze({
   levels: 5,
@@ -75,7 +76,7 @@ const levelOf = (
 
 /**
  * The five levels of a bag worth `originalPrice`, starting at `startPrice`
- * (the merchant's own price, kept exactly) and spread evenly down to
+ * (the merchant's own price, to the millime) and spread evenly down to
  * `deepestDiscount` percent off. All in whole millimes.
  *
  * Level i's exact price is `start x (4 - i) / 4 + deepest x i / 4`, rounded up

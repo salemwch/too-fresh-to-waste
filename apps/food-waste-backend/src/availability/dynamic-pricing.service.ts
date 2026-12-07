@@ -116,7 +116,16 @@ export class DynamicPricingService {
     }
     const written = await this.offersService.writeDynamicPricingStep(
       offer._id,
-      { level, checkpoint, price: offer.pricing.discountedPrice },
+      {
+        level,
+        checkpoint,
+        price: offer.pricing.discountedPrice,
+        stock: {
+          totalQuantity: offer.totalQuantity,
+          reservedQuantity: offer.reservedQuantity,
+          soldQuantity: offer.soldQuantity,
+        },
+      },
       { ...step, price, originalPrice: offer.pricing.originalPrice },
     );
     if (!written) {
