@@ -113,11 +113,12 @@ price.
 - [x] **Card field.** `priceReduced` on every offer card the API sends (lists,
       search, map, favourites); `price-reduced-projection.spec.ts` fails on a
       card pipeline that projects `pricing` without the start price.
-- [ ] **Consent on a shop save.** BLOCKED on open question 7: no app can save a
-      shop yet. Once one can, a successful save calls
-      `favoriteBackPrompt.request(returnFocus)`, as an offer save does
-      (`FavoriteBackConsentHost` applies the same once / not-now / granted
-      rules).
+- [ ] **Follow shop (mobile).** A "Follow shop" toggle on the map's shop sheet
+      and on the offer screen beside the favourite heart. Accept: follows and
+      unfollows through the existing favourites API (`ESTABLISHMENT`),
+      signed-out and offline behave as the offer heart does, a successful follow
+      offers the consent sheet under the offer-save rules (once / not-now /
+      granted), en / fr / ar and RTL, tests red first.
 
 ## Decisions
 
@@ -261,6 +262,16 @@ Lenses 1 (edge cases) and 4 (verification gaps) ran; lenses 2 (deletions) and 3
   unreachable by construction (written by `dayDynamicPricing`, checked at
   publish) and only skip that offer.
 
+### 2026-12-07 (owner) - follow a shop
+
+- **Add a "Follow shop" control** (closes open question 7): on the shop sheet
+  opened from the map, and on the offer screen beside the favourite button.
+  Following a shop is what makes someone a shop fan for the "Price reduced"
+  notice. Wording "Follow shop" / "Following" (owner offered "Save shop" or
+  "Follow shop"; "follow" says news will come). Mobile only: web has no customer
+  screens.
+- **Push approved** by the owner the same day.
+
 ## Open questions
 
 1. ~~Default deepest discount~~ - decided 2026-12-06 (70 %).
@@ -270,7 +281,8 @@ Lenses 1 (edge cases) and 4 (verification gaps) ran; lenses 2 (deletions) and 3
 4. ~~A starting price that varies by history~~ - decided 2026-12-06 (v2).
 5. ~~Pricing stats~~ - decided 2026-12-06 (read what each order paid).
 6. ~~Card label~~ - decided 2026-12-06 ("Price reduced" while below start).
-7. **BLOCKING (owner): no app can save a shop.** The "Price reduced" notice goes
+7. ~~No app can save a shop~~ - decided 2026-12-07 (Follow shop, mobile). Was:
+   **BLOCKING (owner): no app can save a shop.** The "Price reduced" notice goes
    to people who saved the shop (`FavoriteType.ESTABLISHMENT`), but mobile
    writes only offer favourites (`useFavoriteToggle`) and web has no favourites.
    So today the notice reaches nobody; the card label and the price drops work.
