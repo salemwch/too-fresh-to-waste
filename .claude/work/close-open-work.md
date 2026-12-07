@@ -129,8 +129,14 @@ is closed with the reason; only the owner can do it, it moves to
       nothing before). `offer-counts-integrity.integration.spec.ts`: 9 cases red
       on the old code, every open, fulfilled and ended status, a mutant counting
       fulfilled orders caught.
-- [ ] `ProSubscriptionGuard`: the shop the request is about, and the plan's
-      status and expiry, not only the tier.
+- [x] `ProSubscriptionGuard`: the shop the request is about, and the plan's
+      status and expiry, not only the tier. Done 2026-12-07: every shop the
+      request reads (`resolveEstablishmentScope`, the routes' own rule) must be
+      Pro, `paid` and before `subscriptionExpiresAt`; quick-stats and the
+      merchant reviews list now narrow to a named shop as the other Pro routes
+      do, so the guard and the figures read the same shops.
+      `pro-subscription.guard.integration.spec.ts` (22 cases, 10 red on the old
+      guard, 5 mutants caught) and two route cases red without the narrowing.
 - [ ] Query-parameter sanitization that holds under Express 5
       (`query-parameter-sanitization.md`).
 - [ ] Privacy opt-outs applied: analytics, marketing, location history.
@@ -183,6 +189,14 @@ is closed with the reason; only the owner can do it, it moves to
   import orders. `REVIEWABLE_ORDER_STATUSES` is now the fulfilled set itself
   (its spec already pinned them equal); `order-status-sets.spec.ts` in shared
   pins all of them and that open, fulfilled and ended split every status.
+
+- 2026-12-07: an owner with a Pro shop and a Standard one is refused on a Pro
+  page that names no shop (it would read both) and let in by naming the Pro one.
+  Rejected: letting them in on any Pro shop and filtering the figures route by
+  route (five scope paths to keep in step, and a missed one shows Standard
+  figures). A trial never included Pro (no tier); a tier left on a trial, a
+  suspended or an ended period no longer counts. Organization billing (Wave 4)
+  may change who pays per shop; this rule then follows it.
 
 ## Open questions
 

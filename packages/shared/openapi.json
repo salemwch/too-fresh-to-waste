@@ -12653,6 +12653,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "establishmentId",
+            "required": false,
+            "in": "query",
+            "description": "One of your establishments (default: all of them)",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {

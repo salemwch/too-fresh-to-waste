@@ -23,6 +23,7 @@ import { getModelToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import mongoose, { Connection, Types } from 'mongoose';
 
+import { LIVE_PRO_PLAN } from '../../../test/helpers/pro-plan';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { createAppValidationPipe } from '../../common/errors/validation-pipe';
@@ -123,10 +124,10 @@ describe('Review analytics answer only about the caller (real MongoDB, HTTP)', (
     base = await app.getUrl();
 
     await establishmentModel.collection.insertMany([
-      { _id: establishmentA1, ownerId: merchantA, name: 'Boulangerie A1', subscriptionTier: 'pro' },
-      { _id: establishmentA2, ownerId: merchantA, name: 'Boulangerie A2', subscriptionTier: 'pro' },
-      { _id: establishmentB, ownerId: merchantB, name: 'Pizzeria B', subscriptionTier: 'pro' },
-      { _id: establishmentC, ownerId: merchantC, name: 'Patisserie C', subscriptionTier: 'pro' },
+      { _id: establishmentA1, ownerId: merchantA, name: 'Boulangerie A1', ...LIVE_PRO_PLAN },
+      { _id: establishmentA2, ownerId: merchantA, name: 'Boulangerie A2', ...LIVE_PRO_PLAN },
+      { _id: establishmentB, ownerId: merchantB, name: 'Pizzeria B', ...LIVE_PRO_PLAN },
+      { _id: establishmentC, ownerId: merchantC, name: 'Patisserie C', ...LIVE_PRO_PLAN },
       { _id: establishmentD, ownerId: new Types.ObjectId(), name: 'Epicerie D' },
     ] as never[]);
     await userModel.collection.insertOne({
@@ -332,6 +333,15 @@ describe('Review analytics answer only about the caller (real MongoDB, HTTP)', (
           code: 'PRO_PLAN_REQUIRED',
         });
       }
+    });
+
+    it('a merchant who names one of theirs lists that one only, as the plan check judged', async () => {
+      const named = await merchantReviews(merchant(merchantA), establishmentA2);
+      const foreign = await merchantReviews(merchant(merchantA), establishmentB);
+
+      expect(named).toEqual({ status: 200, ids: [establishmentA2.toHexString()], total: 2 });
+      // Another merchant's id is ignored: their own list, never B's.
+      expect(foreign.ids.sort()).toEqual([establishmentA1, establishmentA2].map(String).sort());
     });
 
     it('a merchant still lists every establishment they own', async () => {

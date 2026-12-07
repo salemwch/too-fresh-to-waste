@@ -13,10 +13,11 @@ The ledger's design is in
 Controller `sustainability` (`controllers/sustainability.controller.ts`),
 `JwtAuthGuard` + `RolesGuard` + `ProSubscriptionGuard`, roles `MERCHANT` and
 `LOCATION_MANAGER`. `ProSubscriptionGuard` answers 403 `PRO_PLAN_REQUIRED`
-unless the establishment's `subscriptionTier` is `pro` (a location manager's
-assigned establishment, otherwise the one owned by the caller). A
-`LOCATION_MANAGER` is always pinned to their assigned establishment, whatever
-`establishmentId` the query carries.
+unless every establishment the request reads holds a Pro plan in force (the Pro
+tier, paid, its period not ended): a location manager's assigned establishment,
+otherwise the caller's own, narrowed to the one `establishmentId` names among
+them. A `LOCATION_MANAGER` is always pinned to their assigned establishment,
+whatever `establishmentId` the query carries.
 
 | Route                                       | Guard note        | Service                                        | Notes                                                                                                                                     |
 | ------------------------------------------- | ----------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |

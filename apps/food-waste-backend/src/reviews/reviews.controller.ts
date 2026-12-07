@@ -250,7 +250,9 @@ export class ReviewsController {
    * The reviews of the establishments the caller works on: every one a
    * merchant owns, or the one a location manager is assigned to (the new-review
    * email links managers here, and ProGate lets them in when that establishment
-   * is Pro). An `establishmentId` in the query never widens that set.
+   * is Pro). An `establishmentId` in the query narrows a merchant's set to
+   * that one of theirs, and never widens it: the set `ProSubscriptionGuard`
+   * checks, so a Standard shop's reviews never come back in a Pro owner's list.
    */
   @Get('merchant/reviews')
   @UseGuards(RolesGuard, ProSubscriptionGuard)
@@ -265,8 +267,10 @@ export class ReviewsController {
       throw new BadRequestException(appError('AUTH_REQUIRED'));
     }
     try {
-      // Owned establishments for a merchant, the assigned one for a manager.
-      const establishmentIds = (await this.reviewsService.resolveAnalyticsScope(req.user)) ?? [];
+      // Owned establishments for a merchant (the one named among them, as
+      // ProSubscriptionGuard checks), the assigned one for a manager.
+      const establishmentIds =
+        (await this.reviewsService.resolveAnalyticsScope(req.user, queryDto.establishmentId)) ?? [];
 
       if (establishmentIds.length === 0) {
         const limit = queryDto.limit ?? 10;

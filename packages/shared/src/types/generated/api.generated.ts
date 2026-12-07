@@ -24419,6 +24419,8 @@ export interface operations {
       query?: {
         period?: 'today' | 'week' | 'month' | 'quarter';
         category?: string;
+        /** @description One of your establishments (default: all of them) */
+        establishmentId?: string;
       };
       header?: never;
       path?: never;
