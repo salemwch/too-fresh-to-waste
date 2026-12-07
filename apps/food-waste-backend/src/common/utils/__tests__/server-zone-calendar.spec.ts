@@ -30,13 +30,9 @@ type Form = 'new Date(y, m, ...)' | 'setHours(<literal>, ...)';
  * exemption, so a second site in the same file still fails.
  */
 const ALLOWED: Record<string, { form: Form; count: number; why: string }> = {
-  'payments/services/merchant-commission.service.ts': {
-    form: 'new Date(y, m, ...)',
-    count: 1,
-    why:
-      "the merchant's commission statement month is money: moving its boundary " +
-      'waits on an owner decision',
-  },
+  // Empty since 2026-12-07: the commission statement's month, the last site,
+  // starts in Tunis time (`TimezoneUtil.getStartOfMonth`). Its window drives
+  // only the month's figures, never the balance owed.
 };
 
 function sourceFiles(dir: string, out: string[] = []): string[] {

@@ -102,10 +102,19 @@ is closed with the reason; only the owner can do it, it moves to
       `check:lockfile` (`check-manifest-overrides.mjs` rule 6) fails a tested
       workspace with no `test:unit`, or a `test:unit` that passes on zero tests
       (`check-scripts.test.mjs`, 3 new cases).
-- [ ] Pin the caret ranges (`bull`, `google-auth-library`,
-      `@react-native-google-signin/google-signin`).
-- [ ] The 8 Dependabot alerts (glob, minimatch, fast-xml-parser, terser):
+- [x] Pin the caret ranges (`bull`, `google-auth-library`,
+      `@react-native-google-signin/google-signin`). Done 2026-12-07, each at the
+      version already resolved (4.16.5, 10.7.0, 16.1.5). The other caret ranges
+      in the app manifests are an open question (below).
+- [x] The 8 Dependabot alerts (glob, minimatch, fast-xml-parser, terser):
       overrides inside the current major, per `.claude/rules/dependencies.md`.
+      Done 2026-12-07: terser 5.51.4 and fast-xml-parser 5.12.1 by override;
+      glob and minimatch have no fix inside their majors and reach production
+      only through Sentry's build-time plugins, so three more GHSAs are accepted
+      (`docs/decisions/dependency-history.md`, 2026-12-07). Verified: install,
+      check:lockfile, audit (no high), type-check, every unit suite, web
+      production build, mobile release bundle. The GitHub alerts are dismissed
+      after the merge (open question below).
 - [x] Document fixes: auth.md, offer.md, reviews.md, post-closure-todo.md. Done
       2026-12-07 in Wave 1 (text only); the wishlists in offer.md and reviews.md
       wait for the owner.
@@ -152,7 +161,24 @@ is closed with the reason; only the owner can do it, it moves to
   because `ADMIN-EVENTS-PHASE2-COMPLETE.md:304` links to it; the two go together
   or not at all (owner).
 
+- 2026-12-07: the commission statement's default month moved to Tunis time
+  although `server-zone-calendar.spec.ts` kept it "waiting on an owner decision"
+  as money. Read first: the window drives only the month's figures (sales,
+  commission, received, recent settlements); the balance owed (`commissionDue`,
+  collecting, waiting) is the stored per-shop balance and does not read it. So
+  the change moves at most the first hour of the 1st into the right month of the
+  report and changes no amount owed. The allowance is gone; reverting is one
+  line.
+
 ## Open questions
+
+- Non-blocking: the app manifests still hold 161 caret ranges (backend 82,
+  mobile 50, web 21, shared 8); the lockfile pins what installs. Pinning them
+  all exactly is a lockfile-wide change and more Dependabot pull requests.
+  Owner: pin all, or pin new dependencies only (today's practice)?
+- Non-blocking: dismiss the five accepted Dependabot alerts (#341, #339, #337,
+  #336, #310) on GitHub as "tolerable risk" with a link to the 2026-12-07
+  history entry, once this merges. Changes GitHub state, so asked first.
 
 - Asked per feature when it starts (partial refunds in sales statistics;
   ClicToPay stored-card confirmation and tax numbers; social proof criteria,

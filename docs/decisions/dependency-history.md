@@ -1155,3 +1155,63 @@ The lockfile was regenerated with the pinned pnpm 10.17.0, which drops 80
 `libc: [glibc]` lines a newer pnpm wrote; those hunks were left out, so the diff
 holds only the five packages and `websocket-extensions` (0.1.4 to 0.3.0, pulled
 by websocket-driver 0.8).
+
+## The 8 open Dependabot alerts: two fixed in their lines, three accepted (2026-12-07)
+
+Open on 2026-12-07: glob #341 / #337 / #336, minimatch #339 / #310, terser #340,
+fast-xml-parser #338 / #316, all moderate or low.
+
+| Package         | Was    | Advisories                               | Now (resolved) | How                    |
+| --------------- | ------ | ---------------------------------------- | -------------- | ---------------------- |
+| terser          | 5.46.0 | GHSA-6jpm-p5cq-9q44 (5.51.3)             | 5.51.4         | new override `^5.51.3` |
+| fast-xml-parser | 5.7.2  | GHSA-7cfw-w2rf-f3jc, GHSA-474x-hrwr-fgx4 | 5.12.1         | override to `^5.12.1`  |
+
+Both stay in their major and inside the ranges their consumers declare
+(`metro-minify-terser` `^5.15.0`, `terser-webpack-plugin` `^5.31.1`,
+`@google-cloud/storage` `^5.3.4`). terser is Metro's minifier, so every mobile
+release bundle runs it: proved by `check:release-bundle`, and the web production
+build. fast-xml-parser reaches backend production through `firebase-admin` ->
+`@google-cloud/storage`, which no backend code calls (Supabase holds the files).
+5.12 brings three packages new to the tree, `anynum`, `is-unsafe` and
+`xml-naming`, with `@nodable/entities` 2 -> 3, `strnum` and
+`path-expression-matcher` inside their lines: all published by fast-xml-parser's
+own maintainer (NaturalIntelligence), checked with `npm view`.
+
+**Already accepted, never dismissed.** GHSA-3g3m-2fjr-6pw4 (#336, glob 9 / 10;
+13 is at the fixed 13.0.7) and GHSA-g3hv-75wg-m249 (#310, minimatch 8 / 9 / 10)
+went into `ignoreGhsas` on 2026-11-07 (the two entries above); their alerts were
+to be dismissed with a pointer here and were not.
+
+**Accepted.** No release inside the majors in use fixes these (`npm view`,
+2026-12-07: glob 13 ends at 13.0.7, minimatch 10 at 10.2.6):
+
+- GHSA-c6wh-w8c3-cv3g (#341, glob <= 14.0.5): an absolute `ignore` pattern is
+  skipped when `root` / `cwd` contains braces.
+- GHSA-qxr8-q827-836c (#337, glob 13.0.5 - 14.0.5): `ignore` patterns are not
+  held to `braceExpandMax`.
+- GHSA-c859-jr93-m5j4 (#339, minimatch 7.4.0 - 11.0.7): `minimatch.escape()`
+  output can match more or less than the literal.
+
+`pnpm why -P` in each app: backend production has no glob or minimatch. Web and
+mobile reach glob 13.0.7 / minimatch 10.2.6 only through Sentry's bundler
+plugins (`@sentry/bundler-plugin-core` 5.3.0, `@sentry/bundler-plugins`
+10.73.0), run by `next build` and the release bundle to find source maps. Their
+one glob call takes `ignore` from our `sourcemaps.ignore` option, and neither
+calls `escape()`. Our build roots (`C:\WFA`, Vercel's `/vercel/path0`, the
+Docker `/app`) have no braces. So no input from outside reaches any of the
+three, and nothing they touch ships to a user. Fixing them means glob 14 and
+minimatch 11 under consumers declaring `^13` and `^10`: the cross-major case.
+
+Added to `pnpm.auditConfig.ignoreGhsas`. Re-check when `@sentry/nextjs` or
+`@sentry/react-native` resolves glob >= 14.0.6, if glob 13 or minimatch 10 gets
+a backport, or the day any code passes outside input to glob or minimatch. The
+five accepted alerts are dismissed on GitHub ("tolerable risk", pointing here)
+once this merges.
+
+**Lockfile.** Any manifest edit now makes pnpm 10.17.0 re-resolve optional
+peers: mobile's `ts-node` (under Jest) and `terser-webpack-plugin` contexts lose
+`@swc/core`, an optional peer they use only in swc mode, which mobile does not
+run. The resolved package set changes only in the rows above (compared from the
+`packages:` section before and after). The pins of `bull`, `google-auth-library`
+and `@react-native-google-signin/google-signin` (caret to the version already
+resolved) are in the same lockfile change.
