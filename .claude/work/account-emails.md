@@ -92,8 +92,7 @@ to do if it was not them. Two-step on / off is already sent
 
 ## Open questions
 
-- Non-blocking: a welcome for merchants, with copy about their dashboard and
-  first bag. Not built; the owner decides whether it is wanted.
+- Answered (owner, 2026-12-08): no welcome email for merchants.
 
 - Blocking for the locked email only: what "account locked" means. Nothing
   writes `accountLockedUntil` (read in `auth.service.ts:543`, `:672` and
