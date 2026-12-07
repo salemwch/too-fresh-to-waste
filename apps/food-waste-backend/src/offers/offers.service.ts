@@ -124,7 +124,7 @@ import {
 } from './utils/orderable.util';
 import { validatedOfferPricing, type OfferPricing } from './utils/offer-pricing.util';
 import { paidPriceStages } from './utils/paid-price.stages';
-import { PRICE_REDUCED_PROJECTION } from './utils/price-reduced.util';
+import { isPriceReduced, PRICE_REDUCED_PROJECTION } from './utils/price-reduced.util';
 import { pickupMinutes } from './utils/pickup-time.util';
 import {
   Offer,
@@ -2043,9 +2043,15 @@ export class OffersService {
    *   offers from favourites, notifications and deep links.
    * - The creator's personal email and phone are shown only to the creator
    *   and to staff. The establishment's business contact stays.
+   * - `priceReduced` says what the cards say (`isPriceReduced`), so the offer
+   *   screen shows the same "Price reduced" label.
    */
-  async findById(id: string, viewer?: OfferViewer): Promise<OfferDocument> {
-    const { offer, store } = await this.loadOfferWithStore(id);
+  async findById(
+    id: string,
+    viewer?: OfferViewer,
+  ): Promise<OfferDocument & { priceReduced: boolean }> {
+    const { offer: stored, store } = await this.loadOfferWithStore(id);
+    const offer = Object.assign(stored, { priceReduced: isPriceReduced(stored) });
     // Looked up once, and only when a rule below needs it.
     let worksOnIt: boolean | undefined;
     const works = async (): Promise<boolean> => {

@@ -22,9 +22,10 @@
  * and expired, the statuses a customer may ask for), GET /favorites and
  * GET /offers/my-offers, and answer `false` there.
  *
- * Routes that never send `priceReduced`: GET /offers/:id and the PATCH
- * /offers/:id family send the stored offer (with its raw `dynamicPricing`),
- * not a card; `/offers/my-offers/shortcuts` sends shortcut rows.
+ * GET /offers/:id sends the stored offer, not a card, with the same flag
+ * (the offer screen shows the label too). Routes that never send
+ * `priceReduced`: the PATCH /offers/:id family sends the offer document it
+ * wrote; `/offers/my-offers/shortcuts` sends shortcut rows.
  *
  *   pnpm --filter @foodwaste/backend test:db:local src/offers/__tests__/offer-card-price-reduced
  */
@@ -450,6 +451,18 @@ describe('Offer cards say whether the price is reduced (real MongoDB, HTTP)', ()
       const cards = (await getData(path, true)) as Json[];
 
       expect(flagsOf(cards, byId)).toEqual(expected('today', [key]));
+    },
+  );
+
+  it.each(
+    CASE_KEYS.flatMap(key => (['consumer', 'merchant'] as const).map(as => [key, as] as const)),
+  )(
+    'GET /offers/:id (%s, as %s): the offer screen says whether its price is reduced',
+    async (key, as) => {
+      const id = offerId.get(`today.${key}`)?.toHexString();
+      const offer = (await getData(`/offers/${String(id)}`, false, as)) as Json;
+
+      expect(flagsOf([offer], byId)).toEqual(expected('today', [key]));
     },
   );
 

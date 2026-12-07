@@ -543,6 +543,14 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
                 </Text>
               </View>
             )}
+            {/* The card's label (DESIGN.md 13.4), from the server's `priceReduced`. */}
+            {offer.priceReduced === true && (
+              <View style={styles.priceReducedBadge} testID='offer-price-reduced'>
+                <Text variant='label.medium' numberOfLines={1} style={styles.priceReducedText}>
+                  {t('offers.priceReduced')}
+                </Text>
+              </View>
+            )}
           </View>
 
           {/* Mounted only while saved: its read is for a saved offer. */}

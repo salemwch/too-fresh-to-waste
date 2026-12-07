@@ -1428,6 +1428,15 @@ acceptable and often better.
   `distanceMeters` ("8.8 كم" in Arabic). Guarded by `OfferCard.rowHeight`,
   `OfferCard.pickupLine` and `offerCarouselCardHeights` tests (all three
   carousels from one table) and `utils/__tests__/pickupDay.test.ts`.
+- **"Price reduced"** (dynamic pricing, `.claude/work/dynamic-pricing.md`): a
+  label, never a third price. Shown only when the server sends
+  `priceReduced: true` (below the day's start price, on sale, not priced by
+  hand); a client never works it out from the prices. One look everywhere:
+  `label.medium` in `onPrimary` on a `primary` fill, radius `sm`, padding `xs`
+  by 4px - the rating badge's colours. On the mobile card it is a start badge;
+  on the mobile offer screen it sits in the price row after the saving pill, and
+  that row wraps at large font sizes. Web shows it on the merchant's own offer
+  card.
 - **RTL:** media stays in flow order; badges pin with `start`/`end`, never
   `left`/`right`.
 

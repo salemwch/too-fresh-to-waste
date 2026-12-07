@@ -304,6 +304,15 @@ Lens 3 falsified seven claims; each fixed in the code or in the claim:
   `packages/shared`, every status not ended), instead of "not ended": an order
   with no status or an unknown one counts as unpaid, as the old allow-list did.
 
+### 2026-12-07 (owner) - "Price reduced" on the offer screen
+
+- **`GET /offers/:id` sends `priceReduced`** (`OffersService.findById`, the
+  cards' `isPriceReduced`), and the mobile offer screen shows the card's label
+  in the price row (DESIGN.md 13.4), so someone the notice brings to the bag
+  sees why. Rejected: the client working it out from `dynamicPricing` (a second
+  copy of the rule). The shared `Offer` type carries it as optional: the PATCH
+  answers still send the bare document.
+
 ## Open questions
 
 1. ~~Default deepest discount~~ - decided 2026-12-06 (70 %).
@@ -333,7 +342,5 @@ Lens 3 falsified seven claims; each fixed in the code or in the claim:
    lists, steps and refusals that clear nothing, slow read, slow and lost Redis;
    4 mutants killed). Lenses 2 and 3 ran the same day; their findings are fixed
    above.
-9. **Non-blocking: `GET /offers/:id` has no `priceReduced`.** It sends the
-   stored offer, not a card, and no screen shows the label there today. Add it
-   (or compute it on the client from `dynamicPricing`) if the offer screen ever
-   shows "Price reduced".
+9. ~~`GET /offers/:id` has no `priceReduced`~~ - decided 2026-12-07 (owner): the
+   field and the label on the mobile offer screen.
