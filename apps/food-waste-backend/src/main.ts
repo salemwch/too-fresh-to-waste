@@ -34,6 +34,7 @@ import {
   sentryReleaseName,
 } from './common/utils/release-identity';
 import { applyFormBodies } from './common/decorators/api-form-body.decorator';
+import { applyExpressSettings } from './common/utils/express-settings.util';
 import { RedisService } from './redis/redis.service';
 import { RedisIoAdapter } from './websocket/adapters/redis-io.adapter';
 import { SecureIoAdapter } from './websocket/adapters/secure-io.adapter';
@@ -157,32 +158,9 @@ async function bootstrap() {
   const appConfigService = app.get(ConfigService);
   const metricsService = app.get(PrometheusMetricsService);
 
-  /*
-   * Resolve req.ip from X-Forwarded-For rather than the socket address.
-   *
-   * This was `1`, meaning "trust exactly one hop". Render routes through more
-   * than one internal proxy, so req.ip settled on an RFC1918 address belonging
-   * to the platform instead of the caller — visible in production as
-   * AuthSecurityService blocking 10.27.19.6 and 10.25.61.250.
-   *
-   * Every IP-keyed defence was therefore aimed at the load balancer: rate
-   * limits counted all users behind a proxy as one caller, and a single
-   * abusive client could get that proxy blocked, locking out everyone sharing
-   * it. A self-inflicted outage, triggerable by anyone.
-   *
-   * Naming the private ranges instead of a hop count makes Express walk back
-   * through the chain and stop at the first address that is not internal —
-   * correct no matter how many hops the platform adds, and not dependent on a
-   * number that changes without notice. A spoofed X-Forwarded-For cannot beat
-   * it either: Render appends the real peer address at the edge, so the
-   * rightmost public entry is the one it observed.
-   */
-  const expressApp = app.getHttpAdapter().getInstance();
-  expressApp.set('trust proxy', ['loopback', 'linklocal', 'uniquelocal']);
-
-  // Don't advertise the framework (Express) in response headers — trivially
-  // helps automated CMS/framework-fingerprinting scanners.
-  expressApp.disable('x-powered-by');
+  // Trust proxy, no x-powered-by, and the `simple` query parser that keeps
+  // MongoDB operators out of query values: see applyExpressSettings.
+  applyExpressSettings(app.getHttpAdapter().getInstance());
 
   app.useGlobalFilters(new AllExceptionsFilter());
   app.useGlobalInterceptors(new TransformInterceptor());
@@ -358,7 +336,7 @@ async function bootstrap() {
 
   /**
    * MIDDLEWARE EXECUTION ORDER (Critical for Security):
-   * 1. GlobalSanitizationMiddleware (from AppModule.configure) - sanitizes ALL input
+   * 1. GlobalSanitizationMiddleware (from AppModule.configure) - strips markup from the body
    * 2. Helmet - security headers
    * 3. CORS - cross-origin validation
    * 4. ValidationPipe - validates sanitized data

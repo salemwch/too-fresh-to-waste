@@ -61,9 +61,11 @@ Specs: `guards/query-complexity.guard.spec.ts`,
   visitor's address behind the Vercel proxy, checked with a constant-time
   compare of `TRUSTED_PROXY_SECRET`), `CorrelationIdMiddleware`,
   `GlobalSanitizationMiddleware`.
-- `GlobalSanitizationMiddleware` strips markup from every input. The exception
-  is `PLAIN_TEXT_BODY_FIELDS` (today the careers `letter`): kept as typed, so
-  every consumer must escape it on output.
+- `GlobalSanitizationMiddleware` strips markup from every request body (not the
+  query or the route parameters: Express 5 does not let a middleware rewrite
+  them; `global-sanitization-http.spec.ts`). The exception is
+  `PLAIN_TEXT_BODY_FIELDS` (today the careers `letter`): kept as typed, so every
+  consumer must escape it on output.
 - Registered in `main.ts`: `TransformInterceptor` (the response envelope),
   `RequestLoggingInterceptor`, `MetricsInterceptor`.
 - Specs: `middleware/__tests__/client-ip.middleware.spec.ts`,

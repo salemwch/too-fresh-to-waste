@@ -1,5 +1,5 @@
 ---
-status: draft
+status: in-progress
 scope: backend
 gate:
   pnpm --filter @foodwaste/backend check:all && pnpm --filter @foodwaste/backend
@@ -44,6 +44,21 @@ middleware.
    or remove its dead query branch. No replacement middleware.
 
 ## Decisions
+
+- 2026-12-07, step 4: the parser is now set explicitly (`query parser` `simple`)
+  in `applyExpressSettings` (`common/utils/express-settings.util.ts`), which
+  also holds `trust proxy` and `x-powered-by`, moved out of `main.ts` so a test
+  applies the real settings. `express-settings.spec.ts` observes them over HTTP;
+  `extended`, a hop count for `trust proxy` and `x-powered-by` left on each fail
+  it.
+- 2026-12-07, step 5: proved over HTTP that the middleware's query and
+  route-parameter branches never reached a controller on Express 5 (the
+  controller received `<b>7</b>`, `<i>x</i>` and `k[$ne]` as sent, while the
+  body lost its markup). Removed them rather than documenting dead code;
+  `global-sanitization-http.spec.ts` passes unchanged against the old
+  middleware, so the removal changes no behaviour. The docs that said "all
+  inputs" (security rule 4, common README, reviews and search docs, `main.ts`)
+  now say bodies.
 
 ## Open questions
 

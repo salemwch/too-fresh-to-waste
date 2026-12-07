@@ -676,11 +676,10 @@ All endpoints protected by JWT authentication except:
 
 ### Input Sanitization
 
-All inputs sanitized via:
-
-- `GlobalSanitizationMiddleware` (XSS prevention)
-- `class-validator` decorators in DTOs
-- MongoDB query sanitization
+- `GlobalSanitizationMiddleware` strips markup from request bodies
+- `class-validator` DTOs check the body and the query
+- Query values are strings or lists of strings, never objects (the `simple`
+  query parser, `applyExpressSettings`), so none carries a MongoDB operator
 
 ### Rate Limiting
 
