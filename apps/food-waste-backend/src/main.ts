@@ -297,8 +297,8 @@ async function bootstrap() {
       referrerPolicy: {
         policy: 'strict-origin-when-cross-origin',
       },
-      // Permissions Policy (formerly Feature-Policy)
-      // Note: Helmet doesn't directly support this, handled in SecurityMiddleware
+      // No Permissions-Policy: the API answers JSON, where it governs nothing.
+      // The web app sets its own (apps/web/next.config.js).
     }),
   );
 

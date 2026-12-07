@@ -282,12 +282,13 @@ export class UsersController {
   }
 
   /**
-   * Update password for the authenticated user (no current password required)
+   * Update password for the authenticated user: the current password is
+   * required (`UpdatePasswordDto`) and checked by the service.
    */
   @Patch('me/password')
   @ApiOperation({
     summary: 'Update password',
-    description: 'Set a new password for the authenticated user.',
+    description: 'Set a new password for the authenticated user, given the current one.',
   })
   @ApiResponse({ status: 200, description: 'Password updated successfully' })
   @ApiResponse({ status: 400, description: 'Password does not meet policy requirements' })

@@ -84,8 +84,8 @@ text-4xl = 32px  |  text-5xl = 36px |  text-6xl = 42px   |  text-7xl = 48px
 - Headings/brand: `font-heading` (Comfortaa) - the only display face on
   marketing. See "One accent, one display face" below.
 - Mono: `font-mono`
-- Arabic: `Noto Sans Arabic` sits in both stacks, so Arabic resolves per
-  character with no locale conditional.
+- Arabic: `Noto Sans Arabic` sits in both stacks; RTL pages put it first
+  (`lib/font-stacks.ts`, DESIGN.md §3.1).
 
 ### Border Radius
 

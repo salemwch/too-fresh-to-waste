@@ -767,7 +767,7 @@ export interface paths {
     head?: never;
     /**
      * Update password
-     * @description Set a new password for the authenticated user.
+     * @description Set a new password for the authenticated user, given the current one.
      */
     patch: operations['UsersController_updatePassword_api/v1'];
     trace?: never;

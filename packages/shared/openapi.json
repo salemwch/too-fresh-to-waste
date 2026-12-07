@@ -1307,7 +1307,7 @@
     },
     "/api/v1/users/me/password": {
       "patch": {
-        "description": "Set a new password for the authenticated user.",
+        "description": "Set a new password for the authenticated user, given the current one.",
         "operationId": "UsersController_updatePassword_api/v1",
         "parameters": [],
         "requestBody": {

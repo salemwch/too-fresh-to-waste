@@ -126,6 +126,7 @@ import { validatedOfferPricing, type OfferPricing } from './utils/offer-pricing.
 import { paidPriceStages } from './utils/paid-price.stages';
 import { isPriceReduced, PRICE_REDUCED_PROJECTION } from './utils/price-reduced.util';
 import { pickupMinutes } from './utils/pickup-time.util';
+import { urgentWindowOf } from './utils/urgent-window.util';
 import {
   Offer,
   OfferDocument,
@@ -4571,9 +4572,9 @@ export class OffersService {
    * - Default: 1 hour (vs 24 hours for admin expiring endpoint)
    * - Includes merchant profileImage for card display
    *
-   * @param hoursUntilExpiry - Hours until expiry threshold (default: 1)
+   * @param hoursUntilExpiry - Hours until expiry threshold (default: 1, kept within 1-24)
    * @param page - Page number (1-indexed)
-   * @param limit - Items per page (max 100)
+   * @param limit - Items per page (kept within 1-100)
    * @returns Paginated urgent offers with total count, sorted by soonest expiring first
    */
   async getUrgentOffers(
@@ -4584,7 +4585,8 @@ export class OffersService {
     userLocation?: { latitude: number; longitude: number },
     establishmentTypes?: readonly string[] | string,
   ): Promise<{ data: OfferCardDto[]; total: number }> {
-    const safeLimit = Math.min(limit, 100);
+    // Bounded before either reaches the key: see `urgent-window.util.ts`.
+    const window = urgentWindowOf(hoursUntilExpiry, limit);
 
     /*
      * Normalised once, used for BOTH the key and the query. Deriving them
@@ -4608,12 +4610,12 @@ export class OffersService {
      */
     const cached = await this.cacheService.getOrSetInNamespace<CachedOfferPage>(
       URGENT_LIST,
-      `${hoursUntilExpiry}:${page}:${safeLimit}${cacheSegment}`,
+      `${window.hoursUntilExpiry}:${page}:${window.limit}${cacheSegment}`,
       async () => {
         const shared = await this.fetchExpiringOffers(
-          hoursUntilExpiry,
+          window.hoursUntilExpiry,
           page,
-          safeLimit,
+          window.limit,
           typeFilter,
         );
         return shared;

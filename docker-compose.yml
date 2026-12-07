@@ -165,15 +165,14 @@ services:
     container_name: foodwaste-redis
     restart: unless-stopped
     ports:
-      # Loopback only - see the mongodb note. Chosen over parameterising
-      # the Redis credential because it removes the exposure without
-      # changing a credential value.
+      # Loopback only - see the mongodb note. The password comes from the
+      # root .env (REDIS_PASSWORD), like the MongoDB one.
       - "127.0.0.1:6379:6379"
     # noeviction, as Bull requires: under an allkeys-* policy a full Redis
     # deletes queued job keys silently. The API logs the policy at startup.
     command: >
       redis-server
-      --requirepass redis_dev_password
+      --requirepass ${REDIS_PASSWORD:?set it in .env at the repo root - see .env.example}
       --maxmemory 256mb
       --maxmemory-policy noeviction
       --appendonly yes
@@ -279,7 +278,7 @@ services:
       # Redis
       REDIS_HOST: redis
       REDIS_PORT: 6379
-      REDIS_PASSWORD: redis_dev_password
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set it in .env at the repo root - see .env.example}
       REDIS_TLS: "false"
 
       # JWT (Development only - NEVER use these in production)

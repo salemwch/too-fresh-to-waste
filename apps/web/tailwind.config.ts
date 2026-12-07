@@ -112,9 +112,10 @@ const config: Config = {
          * headings and body sit in the same family of shapes instead of pairing
          * a serif against a sans and reading as two designs.
          *
-         * Noto Sans Arabic sits in both stacks rather than behind a locale
-         * conditional: neither Latin face carries Arabic glyphs, so the browser
-         * falls through per character and Arabic resolves on its own.
+         * Noto Sans Arabic sits in both stacks: neither Latin face carries
+         * Arabic glyphs. The order follows the page direction
+         * (lib/font-stacks.ts, DESIGN.md 3.1): Noto first on RTL pages, so
+         * Arabic text and its digits and punctuation share one face.
          *
          * Every variable here must be defined on <html> for every locale. A
          * var() pointing at an undefined custom property makes the whole

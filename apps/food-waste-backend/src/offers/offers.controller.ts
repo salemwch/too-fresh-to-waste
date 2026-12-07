@@ -41,6 +41,7 @@ import { SearchOffersDto } from './DTO/search-offers.dto';
 import { UpdateOfferDto } from './DTO/update-offer.dto';
 import { OffersService } from './offers.service';
 import { OfferStatus } from './schemas/offer.schema';
+import { urgentWindowOf } from './utils/urgent-window.util';
 import { strictValidation } from '../common/pipes/validation-pipes';
 
 import { appError } from '../common/errors';
@@ -363,7 +364,8 @@ export class OffersController {
       data: result.data,
       meta: {
         total: result.total,
-        hoursUntilExpiry,
+        // The window the service applied, not the one asked for.
+        hoursUntilExpiry: urgentWindowOf(hoursUntilExpiry, limit).hoursUntilExpiry,
       },
     };
   }

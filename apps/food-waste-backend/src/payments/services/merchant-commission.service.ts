@@ -20,6 +20,7 @@ import {
 } from '../schemas/commission-ledger.schema';
 
 import { appError } from '../../common/errors';
+import { TimezoneUtil } from '../../common/utils/timezone.util';
 import type { MerchantCommissionStatementDto } from '../dto/merchant-commission-statement.dto';
 import { CommissionService } from './commission.service';
 
@@ -174,9 +175,10 @@ export class MerchantCommissionService {
     to?: Date,
   ): Promise<MerchantCommissionStatement> {
     // Default window is the current calendar month - the unit a merchant
-    // actually reconciles against, and the one their own books use.
+    // actually reconciles against, and the one their own books use - in Tunis
+    // time, whatever zone the server runs in.
     const now = new Date();
-    const start = from ?? new Date(now.getFullYear(), now.getMonth(), 1);
+    const start = from ?? TimezoneUtil.getStartOfMonth(now);
     const end = to ?? now;
 
     // A merchant with no establishment yet has an empty month, not an error.

@@ -30,6 +30,8 @@ const USER = 'us er+1';
 const USER_ENCODED = 'us%20er%2B1';
 const PASSWORD = 'p@ss:w/rd.*';
 const PASSWORD_ENCODED = 'p%40ss%3Aw%2Frd.*';
+/** The docker-compose Redis password, from the same root .env. */
+const REDIS_PW = 'r3d!s pw';
 
 const dirs = [];
 function tempDir() {
@@ -42,12 +44,16 @@ afterEach(() => {
   while (dirs.length > 0) rmSync(dirs.pop(), { recursive: true, force: true });
 });
 
-/** An env file as the root .env holds the credentials (quoted, CRLF). */
-function envFile(user, password) {
+/**
+ * An env file as the root .env holds the credentials (quoted, CRLF). `redis`
+ * null leaves out REDIS_PASSWORD.
+ */
+function envFile(user, password, redis = REDIS_PW) {
   const file = join(tempDir(), '.env');
+  const redisLine = redis === null ? '' : `REDIS_PASSWORD="${redis}"\r\n`;
   writeFileSync(
     file,
-    `OTHER=1\r\nMONGO_ROOT_USERNAME="${user}"\r\nMONGO_ROOT_PASSWORD=${password}\r\n`,
+    `OTHER=1\r\nMONGO_ROOT_USERNAME="${user}"\r\nMONGO_ROOT_PASSWORD=${password}\r\n${redisLine}`,
   );
   return posix(file);
 }
@@ -141,12 +147,13 @@ const withPath = (dir, names) => {
 };
 
 /** What a stand-in prints: every form of both credentials, the way a driver error could. */
-const LEAKS = 'echo "uri=$MONGO_TEST_URI"; echo "raw $FIXTURE_USER: $FIXTURE_PASSWORD"';
+const LEAKS =
+  'echo "uri=$MONGO_TEST_URI"; echo "raw $FIXTURE_USER: $FIXTURE_PASSWORD"; echo "redis $REDIS_PASSWORD"';
 const FIXTURE = { FIXTURE_USER: USER, FIXTURE_PASSWORD: PASSWORD };
 
 /** @param {string} output */
 function assertMasked(output) {
-  for (const secret of [PASSWORD, PASSWORD_ENCODED, `${USER}:`, `${USER_ENCODED}:`]) {
+  for (const secret of [PASSWORD, PASSWORD_ENCODED, `${USER}:`, `${USER_ENCODED}:`, REDIS_PW]) {
     assert.ok(!output.includes(secret), `"${secret}" reached the output:\n${output}`);
   }
 }
@@ -204,6 +211,46 @@ describe('local-db-env.sh', () => {
     for (const secret of [USER, PASSWORD, USER_ENCODED, PASSWORD_ENCODED]) {
       assert.ok(!argv.includes(secret), `"${secret}" was on a command line`);
     }
+  });
+
+  it('takes the Redis password from the same env file', () => {
+    const { status, output } = bash(`. "${LIB}"; load_local_db_env && echo "$REDIS_PASSWORD"`, {
+      ENV_FILE: envFile(USER, PASSWORD),
+      REDIS_TEST_PASSWORD: '',
+    });
+
+    assert.equal(status, 0, output);
+    assert.equal(output.trim(), REDIS_PW);
+  });
+
+  it('lets REDIS_TEST_PASSWORD point the suites at another Redis', () => {
+    const { status, output } = bash(`. "${LIB}"; load_local_db_env && echo "$REDIS_PASSWORD"`, {
+      ENV_FILE: envFile(USER, PASSWORD),
+      REDIS_TEST_PASSWORD: 'other',
+    });
+
+    assert.equal(status, 0, output);
+    assert.equal(output.trim(), 'other');
+  });
+
+  it('refuses an env file with no Redis password, naming it', () => {
+    const { status, output } = bash(`. "${LIB}"; load_local_db_env`, {
+      ENV_FILE: envFile(USER, PASSWORD, null),
+      REDIS_TEST_PASSWORD: '',
+    });
+
+    assert.equal(status, 2);
+    assert.match(output, /REDIS_PASSWORD missing in/);
+  });
+
+  it('masks the Redis password too', () => {
+    const { status, output } = bash(`. "${LIB}"; load_local_db_env && printf '%s\n' "$MASKS"`, {
+      ENV_FILE: envFile(USER, PASSWORD),
+      REDIS_TEST_PASSWORD: '',
+    });
+
+    assert.equal(status, 0, output);
+    assert.ok(output.split('\n').includes(REDIS_PW), output);
   });
 
   it('refuses an env file with no username, rather than masking every colon', () => {
@@ -284,7 +331,7 @@ describe('test-db-local.sh against the wrong Redis', () => {
     assert.match(output, /WRONGPASS/);
     assert.match(
       output,
-      /foodwaste-redis is running on \d+: its --requirepass and REDIS_TEST_PASSWORD differ/,
+      /foodwaste-redis is running on \d+: its --requirepass and REDIS_PASSWORD differ/,
     );
     assert.ok(!output.includes('docker stop foodwaste-redis'), output);
   });

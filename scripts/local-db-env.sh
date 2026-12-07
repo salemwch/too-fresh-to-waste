@@ -35,22 +35,29 @@ local_db_masks() {
 }
 
 # load_local_db_env: sets MASKS and exports MONGO_TEST_URI and REDIS_PASSWORD,
-# from $ENV_FILE. Returns 2, having said why, when the file or a credential is
-# missing.
+# from $ENV_FILE (REDIS_PASSWORD is the docker-compose Redis's password;
+# REDIS_TEST_PASSWORD overrides it, for another Redis). Returns 2, having said
+# why, when the file or a credential is missing.
 load_local_db_env() {
   [ -f "$ENV_FILE" ] || { echo "local-db-env: $ENV_FILE not found" >&2; return 2; }
-  local user password user_encoded password_encoded
+  local user password user_encoded password_encoded redis_password
   user=$(read_env MONGO_ROOT_USERNAME)
   password=$(read_env MONGO_ROOT_PASSWORD)
   user_encoded=$(encode "$user")
   password_encoded=$(encode "$password")
+  redis_password="${REDIS_TEST_PASSWORD:-$(read_env REDIS_PASSWORD)}"
   MASKS=$(local_db_masks "$user" "$password" "$user_encoded" "$password_encoded")
   [ -n "$user_encoded" ] && [ -n "$password_encoded" ] || {
     echo "local-db-env: MONGO_ROOT_USERNAME / MONGO_ROOT_PASSWORD missing in $ENV_FILE" >&2
     return 2
   }
+  [ -n "$redis_password" ] || {
+    echo "local-db-env: REDIS_PASSWORD missing in $ENV_FILE (the docker-compose Redis's password)" >&2
+    return 2
+  }
+  MASKS=$(printf '%s\n%s' "$MASKS" "$redis_password")
   export MONGO_TEST_URI="mongodb://${user_encoded}:${password_encoded}@localhost:27017/admin?replicaSet=rs0&directConnection=true"
-  export REDIS_PASSWORD="${REDIS_TEST_PASSWORD:-redis_dev_password}"
+  export REDIS_PASSWORD="$redis_password"
   return 0
 }
 
@@ -76,7 +83,7 @@ ensure_local_redis() {
   echo "local-db-env: the suites' Redis is not usable: $why" >&2
   holder=$(docker ps --filter "publish=$port" --format '{{.Names}}' 2>/dev/null | head -1)
   if [ "$holder" = foodwaste-redis ]; then
-    echo "  foodwaste-redis is running on $port: its --requirepass and REDIS_TEST_PASSWORD differ" >&2
+    echo "  foodwaste-redis is running on $port: its --requirepass and REDIS_PASSWORD differ" >&2
   elif [ -n "$holder" ]; then
     echo "  port $port is held by '$holder', not this project's Redis:" >&2
     echo "  docker stop $holder && docker start foodwaste-redis" >&2

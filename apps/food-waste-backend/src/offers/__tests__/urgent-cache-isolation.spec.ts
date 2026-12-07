@@ -303,3 +303,36 @@ describe('the filter does not make the cache per-user', () => {
     expect([...cache.store.keys()][0]).not.toContain('user-');
   });
 });
+
+// ============================================================================
+// The window and page size are bounded before they reach the key
+// ============================================================================
+
+describe('an out-of-range window or page size', () => {
+  it.each([
+    ['a window past a day', 24, 10, 5000, 10],
+    ['a zero window', 1, 10, 0, 10],
+    ['a page past 100', 1, 100, 1, 999],
+    ['a negative page', 1, 1, 1, -4],
+  ])('shares the bounded entry: %s', async (_label, hours, limit, askedHours, askedLimit) => {
+    const { service, cache, fetchExpiring } = buildService();
+
+    await service.getUrgentOffers(hours, 1, limit, 'u');
+    await service.getUrgentOffers(askedHours, 1, askedLimit, 'u');
+
+    // One fetch: the second request read the first one's entry.
+    expect(fetchExpiring).toHaveBeenCalledTimes(1);
+    expect(fetchExpiring).toHaveBeenCalledWith(hours, 1, limit, undefined);
+    expect(new Set(cache.keys).size).toBe(1);
+  });
+
+  it('opens no new entry for each window a caller invents', async () => {
+    const { service, cache } = buildService();
+
+    for (const hours of [25, 48, 100, 9999]) {
+      await service.getUrgentOffers(hours, 1, 10, 'u');
+    }
+
+    expect(new Set(cache.keys)).toEqual(new Set(['24:1:10']));
+  });
+});

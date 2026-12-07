@@ -86,7 +86,7 @@ services:
       # Matches --requirepass in docker-compose.yml. Left as the literal on
       # purpose: parameterising the Redis credential is a separate decision,
       # recorded as a follow-up rather than made here.
-      REDIS_HOSTS: local:redis:6379:0:redis_dev_password
+      REDIS_HOSTS: local:redis:6379:0:${REDIS_PASSWORD:?set it in .env at the repo root - see .env.example}
       # redis-commander ships with no auth. Without these two it is an open
       # Redis browser for anyone who can reach the port.
       HTTP_USER: ${REDIS_COMMANDER_USERNAME:?set it in .env at the repo root - see .env.example}

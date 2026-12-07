@@ -20,8 +20,8 @@ MONGO_PORT=${MONGO_PORT:-27017}
 export REDIS_HOST="${REDIS_HOST:-127.0.0.1}"
 export REDIS_PORT="${REDIS_PORT:-6379}"
 # Empty on CI (its Redis has none). Locally, the docker-compose Redis needs
-# one: REDIS_TEST_PASSWORD=redis_dev_password, or every Redis suite fails
-# NOAUTH. A separate name on purpose: a REDIS_PASSWORD already exported in the
+# one: REDIS_TEST_PASSWORD=<REDIS_PASSWORD of the root .env>, or every Redis
+# suite fails NOAUTH. A separate name on purpose: a REDIS_PASSWORD already exported in the
 # shell (another environment's) is never passed to the test Redis.
 export REDIS_PASSWORD="${REDIS_TEST_PASSWORD:-}"
 export NODE_ENV=test

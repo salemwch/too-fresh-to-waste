@@ -66,10 +66,6 @@ Specs: `guards/query-complexity.guard.spec.ts`,
   every consumer must escape it on output.
 - Registered in `main.ts`: `TransformInterceptor` (the response envelope),
   `RequestLoggingInterceptor`, `MetricsInterceptor`.
-- `middleware/query-performance.middleware.ts` (slow Mongoose operation
-  tracking, `SLOW_QUERY_THRESHOLD_MS`, `ENABLE_QUERY_MONITORING`) has no
-  importer outside `common/`; `security.middleware.ts` and
-  `sanitization.middleware.ts` likewise (a grep of `src/` found none).
 - Specs: `middleware/__tests__/client-ip.middleware.spec.ts`,
   `global-sanitization.middleware.spec.ts`,
   `interceptors/__tests__/api-response-examples.spec.ts`.
@@ -130,8 +126,7 @@ Names only (read here, defaults live with each reader):
 
 - `NODE_ENV`, `PROCESS_ROLE`, `MIN_ANDROID_VERSION_CODE` (default `0`)
 - `SENTRY_DSN`, `SENTRY_TRACES_SAMPLE_RATE`, `SENTRY_PROFILES_SAMPLE_RATE`
-- `LOG_LEVEL`, `LOGS_DIR`, `PERF_LOGGING`, `SLOW_QUERY_THRESHOLD_MS`,
-  `ENABLE_QUERY_MONITORING`
+- `LOG_LEVEL`, `LOGS_DIR`, `PERF_LOGGING`
 - `TRUSTED_PROXY_SECRET`
 - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_STORAGE_BUCKET`,
   `SUPABASE_PRIVATE_BUCKET`, `SUPABASE_MAX_FILE_SIZE_MB`
