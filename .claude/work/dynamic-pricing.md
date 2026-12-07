@@ -113,7 +113,7 @@ price.
 - [x] **Card field.** `priceReduced` on every offer card the API sends (lists,
       search, map, favourites); `price-reduced-projection.spec.ts` fails on a
       card pipeline that projects `pricing` without the start price.
-- [ ] **Follow shop (mobile).** A "Follow shop" toggle on the map's shop sheet
+- [x] **Follow shop (mobile).** A "Follow shop" toggle on the map's shop sheet
       and on the offer screen beside the favourite heart. Accept: follows and
       unfollows through the existing favourites API (`ESTABLISHMENT`),
       signed-out and offline behave as the offer heart does, a successful follow
@@ -261,6 +261,23 @@ Lenses 1 (edge cases) and 4 (verification gaps) ran; lenses 2 (deletions) and 3
   rule); malformed `levels` or a level the offer rule later refuses are
   unreachable by construction (written by `dayDynamicPricing`, checked at
   publish) and only skip that offer.
+
+### 2026-12-07 (claims review)
+
+Lens 3 falsified seven claims; each fixed in the code or in the claim:
+
+- **The push now agrees with the card on a price set by hand**: the notice's
+  offer check treats a stopped offer as not reduced (`startPriceOf`), so a drop
+  planned before the shop set a price is skipped `price_not_reduced`. This also
+  keeps the push's 2-decimal price exact (levels 1-4 only).
+- **The discovery caches are purged only when the price moved**, as claimed; a
+  held level moved the level and purged them anyway.
+- **The step write holds the stock it was judged on** (total, reserved, sold): a
+  booking or bags added between the read and the write fail it, and the next run
+  judges again. Before, only level, price and fifth were held.
+- Comments corrected: the preview and the sweep share `dynamicPriceLevels` (not
+  both functions); the sweep reads every five minutes; level 0 is the merchant's
+  price to the millime.
 
 ### 2026-12-07 (owner) - follow a shop
 

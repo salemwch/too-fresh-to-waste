@@ -2006,7 +2006,26 @@ the customer pays, worked out.
 - **A stored price no chip gives** (a Surprise Bag priced before the chips) is
   shown and sent exactly as stored, with no chip picked and a line saying so,
   until the merchant picks one. The form never changes a price by itself.
-- **Under it:** what the form adds (the value promise, the price guidance).
+- **Under it:** what the form adds (the value promise, the price guidance, and
+  on a Surprise Bag the dynamic pricing switch with its five levels).
+
+### 13.22 Follow shop button (mobile)
+
+Following a shop is what makes someone hear "Price reduced" for its bags
+(`.claude/work/dynamic-pricing.md`, owner 2026-12-07). `FollowShopButton`, one
+component in two places: the offer screen's top bar beside the heart, and a row
+under the header of the map's shop sheet.
+
+- **Anatomy:** the `Button` atom, `tertiary`, `md`, a 16px storefront icon
+  (filled in `primary` once followed) and the label "Follow shop" / "Following".
+  Hit area grown to 44. No new value.
+- **Behaviour:** a switch that practically cannot fail (§14, performance "Answer
+  at once"): flips on the tap, saves behind, rolls back with a toast on failure;
+  disabled only while its save runs; no spinner. Signed out and offline behave
+  as the heart does. The first follow offers the notification consent sheet,
+  under the same rules as a first saved offer.
+- **Accessibility:** a label naming the shop, a hint, and `selected` when
+  followed, in en / fr / ar; logical start/end only.
 
 ---
 

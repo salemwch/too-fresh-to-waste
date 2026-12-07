@@ -65,6 +65,8 @@ export const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
   },
+  /** The end of the top bar: "Follow shop", then the heart. */
+  topNavEnd: { flexDirection: 'row', alignItems: 'center', gap: sp.sm },
   roundButton: {
     width: ROUND_BUTTON,
     height: ROUND_BUTTON,

@@ -1,6 +1,7 @@
 /**
- * "An offer was just saved, online": the one signal the first-save consent
- * sheet waits for. `useFavoriteToggle` raises it; `FavoriteBackConsentHost`,
+ * "An offer was just saved, or a shop followed, online": the one signal the
+ * first-save consent sheet waits for. `useFavoriteWrite` raises it (the heart
+ * and "Follow shop"); `FavoriteBackConsentHost`,
  * mounted once in the signed-in tree, listens and decides whether to ask
  * (consumers only, and only when the server says `promptEligible`).
  *

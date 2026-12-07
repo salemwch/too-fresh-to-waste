@@ -1248,7 +1248,20 @@
     "removeFromFavorites": "Remove from Favorites",
     "offlineNotSaved": "Could not save while offline",
     "offlineNotSavedHint": "Try again when you are back online.",
-    "offerFallback": "Offer"
+    "offerFallback": "Offer",
+    "followShop": {
+      "follow": "Follow shop",
+      "following": "Following",
+      "a11yFollow": "Follow {{name}}",
+      "a11yFollowing": "Following {{name}}",
+      "a11yHintFollow": "Get a notice when this shop lowers a price",
+      "a11yHintUnfollow": "Stops the notices from this shop",
+      "followed": "Shop followed",
+      "unfollowed": "Shop unfollowed",
+      "failed": "Could not update the shop you follow",
+      "gone": "This shop is no longer available",
+      "goneHint": "It was removed, so it cannot be followed."
+    }
   },
   "search": {
     "searchPlaceholder": "Search for offers...",

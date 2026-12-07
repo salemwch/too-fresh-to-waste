@@ -7,11 +7,17 @@
  * no intent (a bare toggle) and are left to the server's answer.
  */
 
+import { FavoriteType } from '../types';
+
 import type { QueueItem } from '@/services/OfflineWriteQueue';
 
 type QueuedFavorite = QueueItem<'FAVORITE_TOGGLE'>;
 
-/** The queue id of an offer's favourite write: one per offer, last intent wins. */
+/**
+ * The queue id of an item's favourite write: one per item, last intent wins.
+ * Keyed by the id alone (an offer's and a shop's ids are distinct ObjectIds),
+ * so the ids of writes already queued on devices keep matching.
+ */
 export const favoriteQueueId = (offerId: string): string => `FAVORITE_TOGGLE:${offerId}`;
 
 /** `ids` with `itemId` in or out, as a new array; the same array if already so. */
@@ -34,14 +40,18 @@ export function withFavoritesBeingSet(
   return shown;
 }
 
-/** The server's ids with every queued intent applied over them. */
+/**
+ * The server's ids with every queued intent of this type applied over them
+ * (offers by default: the heart's id set; a followed shop's id is not an offer).
+ */
 export function withQueuedFavorites(
   serverIds: readonly string[],
   queued: readonly QueuedFavorite[],
+  type: FavoriteType = FavoriteType.OFFER,
 ): readonly string[] {
   return queued.reduce(
     (ids, item) =>
-      item.payload.isFavorite === undefined
+      item.payload.isFavorite === undefined || item.payload.favoriteType !== type
         ? ids
         : withFavorite(ids, item.payload.offerId, item.payload.isFavorite),
     serverIds,

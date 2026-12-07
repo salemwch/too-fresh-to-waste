@@ -16,7 +16,7 @@ import FastImage from 'react-native-fast-image';
 
 import { Text, Icon } from '@/design-system/components/atoms';
 import { useTheme } from '@/design-system/providers';
-import { FavoriteOfferCard } from '@/features/favorites';
+import { FavoriteOfferCard, FollowShopButton } from '@/features/favorites';
 import { useFloatingTabBarInset } from '@/navigation/hooks/useFloatingTabBarInset';
 
 import { establishmentTypeLabelKey } from '../../utils/establishmentTypeLabel';
@@ -255,6 +255,17 @@ export const EstablishmentBottomSheet: React.FC<EstablishmentBottomSheetProps> =
           </Pressable>
         </View>
 
+        {/* ── Follow shop (owner, 2026-12-07): its "Price reduced" notices ── */}
+        {item?._id ? (
+          <View style={styles.followRow}>
+            <FollowShopButton
+              shopId={item._id}
+              shopName={item.name}
+              testID='est-sheet-follow-shop'
+            />
+          </View>
+        ) : null}
+
         {/* ── Offer count ────────────────────────────────────────── */}
         {(item?.activeOfferCount ?? 0) > 0 && (
           <View style={styles.countRow}>
@@ -355,6 +366,11 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  followRow: {
+    flexDirection: 'row',
+    paddingHorizontal: sp.md,
+    paddingBottom: sp.sm,
   },
   /* ── Content ───────────────────────────────────────────────── */
   countRow: {

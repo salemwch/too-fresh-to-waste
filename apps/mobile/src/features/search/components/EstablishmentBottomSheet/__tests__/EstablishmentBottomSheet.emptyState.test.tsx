@@ -39,6 +39,9 @@ jest.mock('@/features/favorites', () => {
   return {
     FavoriteOfferCard: ({ testID }: { testID?: string }) =>
       mockReact.createElement(mockRN.View, { testID }),
+    // Its own suite: FollowShopButton.test.tsx and the sheet's follow test.
+    FollowShopButton: ({ testID }: { testID?: string }) =>
+      mockReact.createElement(mockRN.View, { testID }),
   };
 });
 

@@ -1273,7 +1273,20 @@
     "removeFromFavorites": "Retirer des favoris",
     "offlineNotSaved": "Impossible d’enregistrer hors ligne",
     "offlineNotSavedHint": "Réessayez une fois de nouveau en ligne.",
-    "offerFallback": "Offre"
+    "offerFallback": "Offre",
+    "followShop": {
+      "follow": "Suivre la boutique",
+      "following": "Suivie",
+      "a11yFollow": "Suivre {{name}}",
+      "a11yFollowing": "Vous suivez {{name}}",
+      "a11yHintFollow": "Recevez un avis quand cette boutique baisse un prix",
+      "a11yHintUnfollow": "Arrête les avis de cette boutique",
+      "followed": "Boutique suivie",
+      "unfollowed": "Boutique plus suivie",
+      "failed": "Échec de la mise à jour du suivi",
+      "gone": "Cette boutique n’est plus disponible",
+      "goneHint": "Elle a été retirée et ne peut pas être suivie."
+    }
   },
   "search": {
     "searchPlaceholder": "Rechercher des offres...",
