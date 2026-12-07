@@ -15239,8 +15239,18 @@
             "in": "query",
             "description": "Sort field",
             "schema": {
-              "example": "createdAt",
-              "type": "string"
+              "default": "createdAt",
+              "type": "string",
+              "enum": [
+                "createdAt",
+                "updatedAt",
+                "lastLoginAt",
+                "email",
+                "firstName",
+                "lastName",
+                "role",
+                "status"
+              ]
             }
           },
           {
@@ -15626,8 +15636,9 @@
             "in": "query",
             "description": "Sort field",
             "schema": {
-              "example": "createdAt",
-              "type": "string"
+              "default": "createdAt",
+              "type": "string",
+              "enum": ["createdAt", "updatedAt", "name", "status"]
             }
           },
           {
@@ -19153,7 +19164,15 @@
             "in": "query",
             "schema": {
               "default": "-createdAt",
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "-createdAt",
+                "createdAt",
+                "currentStock",
+                "-currentStock",
+                "expiryDate",
+                "-expiryDate"
+              ]
             }
           }
         ],
@@ -19749,7 +19768,8 @@
             "in": "query",
             "schema": {
               "default": "-addedAt",
-              "type": "string"
+              "type": "string",
+              "enum": ["-addedAt", "addedAt"]
             }
           },
           {

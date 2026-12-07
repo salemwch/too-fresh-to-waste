@@ -1,6 +1,7 @@
 import { Transform, Type } from 'class-transformer';
 import {
   IsOptional,
+  IsIn,
   IsEnum,
   IsMongoId,
   IsString,
@@ -9,6 +10,23 @@ import {
   Min,
   Max,
 } from 'class-validator';
+
+/** The fields the report list can be sorted by; each becomes a `$sort` field name. */
+export const REPORT_SORT_KEYS = ['createdAt', 'updatedAt', 'priority', 'status', 'type'] as const;
+
+export type ReportSortKey = (typeof REPORT_SORT_KEYS)[number];
+
+/** The fields the moderation action list can be sorted by. */
+export const MODERATION_ACTION_SORT_KEYS = [
+  'createdAt',
+  'updatedAt',
+  'severity',
+  'status',
+  'actionType',
+  'expiresAt',
+] as const;
+
+export type ModerationActionSortKey = (typeof MODERATION_ACTION_SORT_KEYS)[number];
 
 import { ReportType, ReportReason, ReportStatus, ReportPriority } from '../schemas/report.schema';
 
@@ -67,8 +85,8 @@ export class ReportQueryDto {
   limit?: number = 20;
 
   @IsOptional()
-  @IsString({ message: 'Sort field must be a string' })
-  sortBy?: string = 'createdAt';
+  @IsIn(REPORT_SORT_KEYS)
+  sortBy?: ReportSortKey = 'createdAt';
 
   @IsOptional()
   @IsEnum(['asc', 'desc'], { message: 'Sort order must be asc or desc' })
@@ -119,8 +137,8 @@ export class ModerationActionQueryDto {
   limit?: number = 20;
 
   @IsOptional()
-  @IsString({ message: 'Sort field must be a string' })
-  sortBy?: string = 'createdAt';
+  @IsIn(MODERATION_ACTION_SORT_KEYS)
+  sortBy?: ModerationActionSortKey = 'createdAt';
 
   @IsOptional()
   @IsEnum(['asc', 'desc'], { message: 'Sort order must be asc or desc' })

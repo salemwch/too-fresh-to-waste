@@ -26182,7 +26182,15 @@ export interface operations {
         /** @description Last login date from (ISO string) */
         lastLoginAfter?: string;
         /** @description Sort field */
-        sortBy?: string;
+        sortBy?:
+          | 'createdAt'
+          | 'updatedAt'
+          | 'lastLoginAt'
+          | 'email'
+          | 'firstName'
+          | 'lastName'
+          | 'role'
+          | 'status';
         /** @description Sort order */
         sortOrder?: string;
         /** @description Page number */
@@ -26410,7 +26418,7 @@ export interface operations {
         /** @description Filter by active status */
         isActive?: boolean;
         /** @description Sort field */
-        sortBy?: string;
+        sortBy?: 'createdAt' | 'updatedAt' | 'name' | 'status';
         /** @description Sort order */
         sortOrder?: string;
         /** @description Page number */
@@ -28619,7 +28627,13 @@ export interface operations {
         expiringInDays?: number;
         page?: number;
         limit?: number;
-        sortBy?: string;
+        sortBy?:
+          | '-createdAt'
+          | 'createdAt'
+          | 'currentStock'
+          | '-currentStock'
+          | 'expiryDate'
+          | '-expiryDate';
       };
       header?: never;
       path?: never;
@@ -29122,7 +29136,7 @@ export interface operations {
         isActive?: boolean;
         page?: number;
         limit?: number;
-        sortBy?: string;
+        sortBy?: '-addedAt' | 'addedAt';
         /** @description Filter by establishment type (e.g., restaurant, bakery) */
         establishmentType?:
           | 'restaurant'

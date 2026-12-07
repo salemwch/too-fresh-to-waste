@@ -14,6 +14,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsOptional,
+  IsIn,
   IsString,
   IsBoolean,
   IsEnum,
@@ -25,6 +26,15 @@ import {
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
+
+/**
+ * The sorts the favourites list takes, as Mongoose sort strings (`-` is
+ * newest first). `.sort()` reads a string as space-separated field names, so
+ * only these exact values reach it.
+ */
+export const FAVORITE_SORT_KEYS = ['-addedAt', 'addedAt'] as const;
+
+export type FavoriteSortKey = (typeof FAVORITE_SORT_KEYS)[number];
 
 import { EstablishmentType } from '../../common/enums';
 import { ListVisibility } from '../schemas/favorite-list.schema';
@@ -210,10 +220,10 @@ export class FavoritesFilterDto implements FavoritesFilterInput {
   @Max(100)
   limit!: number;
 
-  @ApiProperty({ required: false, default: '-addedAt' })
+  @ApiProperty({ required: false, enum: FAVORITE_SORT_KEYS, default: '-addedAt' })
   @IsOptional()
-  @IsString()
-  sortBy!: string;
+  @IsIn(FAVORITE_SORT_KEYS)
+  sortBy!: FavoriteSortKey;
 
   @ApiProperty({
     enum: EstablishmentType,

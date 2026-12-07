@@ -19,6 +19,8 @@ import {
   IsIn,
 } from 'class-validator';
 
+import { ORDER_SORT_KEYS, type OrderSortKey } from '../constants/order-sort-keys.constant';
+
 import {
   SanitizeObjectId,
   SanitizeText,
@@ -286,8 +288,8 @@ export class OrderQueryDto implements OrderQueryInput {
   search?: string | undefined;
 
   @IsOptional()
-  @IsString()
-  sortBy?: string | undefined;
+  @IsIn(ORDER_SORT_KEYS)
+  sortBy?: OrderSortKey | undefined;
 
   @IsOptional()
   @IsString()

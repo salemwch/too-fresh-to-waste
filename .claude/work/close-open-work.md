@@ -137,8 +137,9 @@ is closed with the reason; only the owner can do it, it moves to
       do, so the guard and the figures read the same shops.
       `pro-subscription.guard.integration.spec.ts` (22 cases, 10 red on the old
       guard, 5 mutants caught) and two route cases red without the narrowing.
-- [ ] Query-parameter sanitization that holds under Express 5
-      (`query-parameter-sanitization.md`).
+- [x] Query-parameter sanitization that holds under Express 5
+      (`query-parameter-sanitization.md`). Done 2026-12-07: the last eight list
+      sorts allowlisted; `sort-key-allowlists.spec.ts`.
 - [ ] Privacy opt-outs applied: analytics, marketing, location history
       (`privacy-opt-outs.md`, draft: marketing already works through the
       notification preferences; location and analytics wait on the owner's

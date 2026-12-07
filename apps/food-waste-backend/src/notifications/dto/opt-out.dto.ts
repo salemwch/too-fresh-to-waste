@@ -5,6 +5,7 @@ import {
   IsBoolean,
   IsEnum,
   IsOptional,
+  IsIn,
   IsPhoneNumber,
   IsIP,
   IsMongoId,
@@ -15,6 +16,11 @@ import {
   Min,
   Max,
 } from 'class-validator';
+
+/** The fields the opt-out list can be sorted by; each becomes a `.sort()` field name. */
+export const OPT_OUT_SORT_KEYS = ['createdAt', 'updatedAt', 'optedOutAt', 'phoneNumber'] as const;
+
+export type OptOutSortKey = (typeof OPT_OUT_SORT_KEYS)[number];
 import { Types } from 'mongoose';
 
 import { OptOutReason, OptOutScope, OptOutStatus } from '../schemas/opt-out-record.schema';
@@ -293,12 +299,12 @@ export class OptOutQueryDto {
 
   @ApiPropertyOptional({
     description: 'Sort field',
-    enum: ['createdAt', 'updatedAt', 'optedOutAt', 'phoneNumber'],
+    enum: OPT_OUT_SORT_KEYS,
     default: 'createdAt',
   })
   @IsOptional()
-  @IsString()
-  sortBy?: 'createdAt' | 'updatedAt' | 'optedOutAt' | 'phoneNumber';
+  @IsIn(OPT_OUT_SORT_KEYS)
+  sortBy?: OptOutSortKey;
 
   @ApiPropertyOptional({
     description: 'Sort order',

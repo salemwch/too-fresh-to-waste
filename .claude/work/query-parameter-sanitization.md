@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 scope: backend
 gate:
   pnpm --filter @foodwaste/backend check:all && pnpm --filter @foodwaste/backend
@@ -108,6 +108,19 @@ exists. What does (each read in the code before fixing):
   for one kind of mistake). The field-error shape stays for `QueryNumber` (its
   bounds are params the copy names); page, limit and days keep their single
   codes.
+
+- 2026-12-07, the remaining sorts: eight more list DTOs put `sortBy` into a sort
+  as any text (admin users and shops, orders, favourites, inventory, reports,
+  moderation actions, SMS opt-outs). Each now checks it with `@IsIn` against a
+  list beside its DTO; the customer and admin order lists share
+  `orders/constants/order-sort-keys.constant.ts`. No client sends a key outside
+  them (web and mobile read). Two `sortBy` reach no sort and are listed as such
+  in the spec, not changed: `AggregationOptionsDto` (nothing reads it) and
+  `PaymentQueryDto` (the payment list always sorts by `createdAt` for its
+  cursor). `common/dto/__tests__/sort-key-allowlists.spec.ts`: the global pipe
+  on every list DTO (114 cases, 65 red on the old DTOs) and a source scan that
+  fails on a new `sortBy` without `@IsIn` / `@IsEnum` or a plain
+  `@Query('sortBy')`. `openapi.json` rebuilt for the four documented ones.
 
 ## Open questions
 
