@@ -15,6 +15,10 @@ module.exports = {
   // Root-level and packages TypeScript
   'packages/**/*.{ts,tsx,js,jsx}': ['prettier --write'],
 
+  // Repository scripts: CI's `lint:scripts` fails on their formatting, and
+  // nothing formatted them before it (PR #224).
+  'scripts/**/*.{js,mjs,cjs}': ['prettier --write'],
+
   // JSON files
   '**/*.{json,jsonc}': ['prettier --write'],
 

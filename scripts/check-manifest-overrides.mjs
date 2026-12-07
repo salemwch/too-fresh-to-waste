@@ -219,9 +219,7 @@ if (missingUnitGates.length > 0) {
   failed = true;
   console.error('Workspaces whose tests pre-push never runs:\n');
   for (const f of missingUnitGates) console.error(`  ${f}`);
-  console.error(
-    '\nAdd a test:unit (pre-push runs `turbo run test:unit` for changed packages).\n',
-  );
+  console.error('\nAdd a test:unit (pre-push runs `turbo run test:unit` for changed packages).\n');
 }
 
 if (shadowedBuildSettings.length > 0) {
@@ -253,5 +251,5 @@ console.log(
     `${Object.keys(overrides).filter(k => !k.includes('>') && !k.includes('@')).length} ` +
     `plain-name overrides; all ${Object.keys(overrides).length} override ranges are bounded; ` +
     `no test:ci or test:unit passes on zero tests; every tested workspace has a test:unit; ` +
-      `build-script settings only in pnpm-workspace.yaml${nodeSummary}`,
+    `build-script settings only in pnpm-workspace.yaml${nodeSummary}`,
 );
