@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { Suspense, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations, useLocale } from 'next-intl';
 import { Lock, LoaderCircle, CircleCheck, CircleAlert, ArrowLeft } from 'lucide-react';
@@ -25,11 +25,45 @@ const titleClass = 'text-xl font-bold text-foreground sm:text-2xl lg:text-3xl';
 const inputClass =
   'h-11 rounded-xl border-input bg-secondary/50 ps-3xl pe-6xl text-md md:text-base sm:h-12';
 
+/** The emailed link's token, read when the form is sent: only the submit needs its value. */
+function resetTokenFromUrl(): string {
+  return new URLSearchParams(window.location.search).get('token') ?? '';
+}
+
+/**
+ * The form, or, when the URL carries no token, the invalid-link state: the
+ * only part of the page that reads the URL while rendering. On a prerendered
+ * route `useSearchParams` client-renders everything up to its Suspense
+ * boundary; when the whole page sat inside it, the server sent two empty
+ * panels and the hero image (the LCP element) was requested only after
+ * hydration (web-performance finding 20). The server now sends the form,
+ * which is what every emailed link (it always carries a token) shows.
+ */
+function ResetLinkGate({ form }: { form: ReactNode }) {
+  const t = useTranslations('auth');
+  if (useSearchParams().get('token')) return form;
+  return (
+    /* ── No token in the URL: nothing this form could do would work ── */
+    <div className='flex flex-col items-center gap-lg py-2xl text-center'>
+      <div className='flex h-14 w-14 items-center justify-center rounded-full bg-destructive/10'>
+        <CircleAlert className='h-7 w-7 text-destructive' aria-hidden='true' />
+      </div>
+      <div>
+        <h2 className={titleClass} style={{ fontFamily: 'var(--font-serif)' }}>
+          {t('resetLinkInvalidTitle')}
+        </h2>
+        <p className='mt-sm text-sm text-muted-foreground'>{t('resetLinkInvalidMessage')}</p>
+      </div>
+      <Button asChild className='h-11 rounded-xl px-xl text-sm font-semibold'>
+        <Link href='/forgot-password'>{t('requestNewResetLink')}</Link>
+      </Button>
+    </div>
+  );
+}
+
 export function ResetPasswordForm() {
   const t = useTranslations('auth');
   const locale = useLocale();
-  const searchParams = useSearchParams();
-  const token = searchParams.get('token') ?? '';
   const router = useRouter();
   const pathname = usePathname();
   const focusRequest = useFocusRequest();
@@ -82,7 +116,7 @@ export function ResetPasswordForm() {
 
     setIsLoading(true);
     try {
-      await authService.resetPassword({ token, newPassword: password });
+      await authService.resetPassword({ token: resetTokenFromUrl(), newPassword: password });
       setIsSuccess(true);
       // The token is spent: out of the URL (and its history entry), so a
       // reload or a language switch, which keeps the query string, does not
@@ -136,6 +170,113 @@ export function ResetPasswordForm() {
     </Link>
   );
 
+  /** The form, drawn by the server too: every emailed link carries a token. */
+  const form = (
+    <>
+      <div>
+        <h2 className={titleClass} style={{ fontFamily: 'var(--font-serif)' }}>
+          {t('resetPasswordTitle')}
+        </h2>
+        <p className='mt-xs text-sm text-muted-foreground'>{t('resetPasswordDescription')}</p>
+      </div>
+
+      <form onSubmit={handleSubmit} className='space-y-lg sm:space-y-xl'>
+        {/* New password */}
+        <div className='space-y-sm'>
+          <label htmlFor='password' className='text-sm font-medium text-muted-foreground'>
+            {t('newPassword')}
+            <span className='text-destructive'>*</span>
+          </label>
+          <div className='relative'>
+            <Lock
+              className='absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground pointer-events-none'
+              aria-hidden='true'
+            />
+            <Input
+              id='password'
+              type={showPassword ? 'text' : 'password'}
+              className={inputClass}
+              value={password}
+              onChange={e => setPassword(e.target.value)}
+              required
+              disabled={isLoading}
+              autoComplete='new-password'
+              {...describedBy('password')}
+            />
+            <PasswordVisibilityToggle
+              shown={showPassword}
+              onToggle={() => setShowPassword(v => !v)}
+              controls='password'
+            />
+          </div>
+          <PasswordStrengthIndicator password={password} />
+          {fieldMessage('password')}
+        </div>
+
+        {/* Confirm password */}
+        <div className='space-y-sm'>
+          <label htmlFor='confirmPassword' className='text-sm font-medium text-muted-foreground'>
+            {t('confirmPassword')}
+            <span className='text-destructive'>*</span>
+          </label>
+          <div className='relative'>
+            <Lock
+              className='absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground pointer-events-none'
+              aria-hidden='true'
+            />
+            <Input
+              id='confirmPassword'
+              type={showConfirm ? 'text' : 'password'}
+              className={inputClass}
+              value={confirmPassword}
+              onChange={e => setConfirmPassword(e.target.value)}
+              required
+              disabled={isLoading}
+              autoComplete='new-password'
+              {...describedBy('confirmPassword')}
+            />
+            <PasswordVisibilityToggle
+              shown={showConfirm}
+              onToggle={() => setShowConfirm(v => !v)}
+              controls='confirmPassword'
+            />
+          </div>
+          {fieldMessage('confirmPassword')}
+        </div>
+
+        {formError && (
+          <AuthFormError
+            id={FORM_ERROR_ID}
+            message={formError.message}
+            reference={formError.reference}
+          >
+            {formError.tokenRejected && requestNewLink}
+          </AuthFormError>
+        )}
+
+        {/* Submit */}
+        <Button
+          type='submit'
+          className='h-11 w-full rounded-xl text-sm font-semibold sm:h-12'
+          disabled={isLoading}
+        >
+          {isLoading && <LoaderCircle className='me-sm h-4 w-4 animate-spin' />}
+          {t('resetPasswordButton')}
+        </Button>
+
+        {/* Back to login */}
+        <button
+          type='button'
+          onClick={backToLogin}
+          className='flex min-h-6 w-full items-center justify-center gap-1.5 text-sm text-muted-foreground hover:text-foreground'
+        >
+          <ArrowLeft className='h-3.5 w-3.5 rtl:-scale-x-100' aria-hidden='true' />
+          {t('backToLogin')}
+        </button>
+      </form>
+    </>
+  );
+
   return (
     <AuthSplitLayout back={{ href: '/login', label: t('backToLogin'), onNavigate: backToLogin }}>
       {isSuccess ? (
@@ -159,130 +300,10 @@ export function ResetPasswordForm() {
             {t('backToLogin')}
           </button>
         </div>
-      ) : !token ? (
-        /* ── No token in the URL: nothing this form could do would work ── */
-        <div className='flex flex-col items-center gap-lg py-2xl text-center'>
-          <div className='flex h-14 w-14 items-center justify-center rounded-full bg-destructive/10'>
-            <CircleAlert className='h-7 w-7 text-destructive' aria-hidden='true' />
-          </div>
-          <div>
-            <h2 className={titleClass} style={{ fontFamily: 'var(--font-serif)' }}>
-              {t('resetLinkInvalidTitle')}
-            </h2>
-            <p className='mt-sm text-sm text-muted-foreground'>{t('resetLinkInvalidMessage')}</p>
-          </div>
-          <Button asChild className='h-11 rounded-xl px-xl text-sm font-semibold'>
-            <Link href='/forgot-password'>{t('requestNewResetLink')}</Link>
-          </Button>
-        </div>
       ) : (
-        /* ── Form state ── */
-        <>
-          <div>
-            <h2 className={titleClass} style={{ fontFamily: 'var(--font-serif)' }}>
-              {t('resetPasswordTitle')}
-            </h2>
-            <p className='mt-xs text-sm text-muted-foreground'>{t('resetPasswordDescription')}</p>
-          </div>
-
-          <form onSubmit={handleSubmit} className='space-y-lg sm:space-y-xl'>
-            {/* New password */}
-            <div className='space-y-sm'>
-              <label htmlFor='password' className='text-sm font-medium text-muted-foreground'>
-                {t('newPassword')}
-                <span className='text-destructive'>*</span>
-              </label>
-              <div className='relative'>
-                <Lock
-                  className='absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground pointer-events-none'
-                  aria-hidden='true'
-                />
-                <Input
-                  id='password'
-                  type={showPassword ? 'text' : 'password'}
-                  className={inputClass}
-                  value={password}
-                  onChange={e => setPassword(e.target.value)}
-                  required
-                  disabled={isLoading}
-                  autoComplete='new-password'
-                  {...describedBy('password')}
-                />
-                <PasswordVisibilityToggle
-                  shown={showPassword}
-                  onToggle={() => setShowPassword(v => !v)}
-                  controls='password'
-                />
-              </div>
-              <PasswordStrengthIndicator password={password} />
-              {fieldMessage('password')}
-            </div>
-
-            {/* Confirm password */}
-            <div className='space-y-sm'>
-              <label
-                htmlFor='confirmPassword'
-                className='text-sm font-medium text-muted-foreground'
-              >
-                {t('confirmPassword')}
-                <span className='text-destructive'>*</span>
-              </label>
-              <div className='relative'>
-                <Lock
-                  className='absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground pointer-events-none'
-                  aria-hidden='true'
-                />
-                <Input
-                  id='confirmPassword'
-                  type={showConfirm ? 'text' : 'password'}
-                  className={inputClass}
-                  value={confirmPassword}
-                  onChange={e => setConfirmPassword(e.target.value)}
-                  required
-                  disabled={isLoading}
-                  autoComplete='new-password'
-                  {...describedBy('confirmPassword')}
-                />
-                <PasswordVisibilityToggle
-                  shown={showConfirm}
-                  onToggle={() => setShowConfirm(v => !v)}
-                  controls='confirmPassword'
-                />
-              </div>
-              {fieldMessage('confirmPassword')}
-            </div>
-
-            {formError && (
-              <AuthFormError
-                id={FORM_ERROR_ID}
-                message={formError.message}
-                reference={formError.reference}
-              >
-                {formError.tokenRejected && requestNewLink}
-              </AuthFormError>
-            )}
-
-            {/* Submit */}
-            <Button
-              type='submit'
-              className='h-11 w-full rounded-xl text-sm font-semibold sm:h-12'
-              disabled={isLoading}
-            >
-              {isLoading && <LoaderCircle className='me-sm h-4 w-4 animate-spin' />}
-              {t('resetPasswordButton')}
-            </Button>
-
-            {/* Back to login */}
-            <button
-              type='button'
-              onClick={backToLogin}
-              className='flex min-h-6 w-full items-center justify-center gap-1.5 text-sm text-muted-foreground hover:text-foreground'
-            >
-              <ArrowLeft className='h-3.5 w-3.5 rtl:-scale-x-100' aria-hidden='true' />
-              {t('backToLogin')}
-            </button>
-          </form>
-        </>
+        <Suspense fallback={form}>
+          <ResetLinkGate form={form} />
+        </Suspense>
       )}
     </AuthSplitLayout>
   );

@@ -11,7 +11,7 @@ import { mobileAppLink } from '@/lib/mobile-app-link';
 import { useFailureCopy, type FailureCopy } from '@/lib/use-failure-copy';
 import { authService } from '@/services/auth.service';
 import { UserRole } from '@foodwaste/shared';
-import { AuthSplitFallback, AuthSplitLayout } from '@/components/auth/auth-split-layout';
+import { AuthSplitLayout } from '@/components/auth/auth-split-layout';
 import { AuthFormError } from '@/components/auth/auth-form-error';
 import { useFocusRequest } from '@/components/auth/use-focus-request';
 import { FailureReference } from '@/components/failure-reference';
@@ -102,7 +102,23 @@ function ResendVerification() {
   );
 }
 
-function VerifyEmailInner() {
+/**
+ * The link being checked: what every emailed link (it always carries a
+ * token) shows first, so it is also what the server sends before the token
+ * has been read.
+ */
+function VerifyingState() {
+  const t = useTranslations('auth');
+  return (
+    <div className='flex flex-col items-center gap-lg text-center' aria-busy='true'>
+      <LoaderCircle className='h-12 w-12 animate-spin text-primary' aria-hidden='true' />
+      <h2 className='text-2xl font-semibold text-foreground'>{t('verifyEmailTitle')}</h2>
+    </div>
+  );
+}
+
+/** The outcome of the link: the only part of the page that reads the URL. */
+function VerifyEmailOutcome() {
   const t = useTranslations('auth');
   const locale = useLocale();
   const searchParams = useSearchParams();
@@ -187,13 +203,8 @@ function VerifyEmailInner() {
   }, [succeeded, urlCarriesLink, router, pathname]);
 
   return (
-    <AuthSplitLayout back={{ href: '/', label: t('goHome') }}>
-      {state === 'loading' && (
-        <div className='flex flex-col items-center gap-lg text-center' aria-busy='true'>
-          <LoaderCircle className='h-12 w-12 animate-spin text-primary' aria-hidden='true' />
-          <h2 className='text-2xl font-semibold text-foreground'>{t('verifyEmailTitle')}</h2>
-        </div>
-      )}
+    <>
+      {state === 'loading' && <VerifyingState />}
 
       {state === 'success-consumer' && (
         <div className='flex flex-col items-center gap-lg text-center'>
@@ -250,14 +261,24 @@ function VerifyEmailInner() {
           </Link>
         </div>
       )}
-    </AuthSplitLayout>
+    </>
   );
 }
 
+/*
+ * The layout, the hero (the LCP element) and the way home do not depend on
+ * the link, so they are in the server HTML. On a prerendered route
+ * `useSearchParams` client-renders everything up to its Suspense boundary:
+ * when the whole page sat inside it, the server sent two empty panels and the
+ * hero was requested only after hydration (web-performance finding 20).
+ */
 export default function VerifyEmailPage() {
+  const t = useTranslations('auth');
   return (
-    <Suspense fallback={<AuthSplitFallback />}>
-      <VerifyEmailInner />
-    </Suspense>
+    <AuthSplitLayout back={{ href: '/', label: t('goHome') }}>
+      <Suspense fallback={<VerifyingState />}>
+        <VerifyEmailOutcome />
+      </Suspense>
+    </AuthSplitLayout>
   );
 }

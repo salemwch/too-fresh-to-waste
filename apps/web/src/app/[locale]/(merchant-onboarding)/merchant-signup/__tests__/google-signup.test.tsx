@@ -250,6 +250,25 @@ describe('Google path', () => {
     expect(mockRegister).not.toHaveBeenCalled();
   });
 
+  it("sends the shared link's referral code, read from the URL when the form is sent", async () => {
+    mockGoogleMerchantSignup.mockResolvedValue(SIGNED_IN);
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: {
+        ...originalLocation,
+        href: 'http://localhost/en/merchant-signup',
+        search: '?ref=FRIEND7',
+      },
+    });
+    await reachGoogleFinish();
+    await screen.findByText('+216 71 123 456');
+
+    click(m.createAccount);
+
+    await waitFor(() => expect(mockGoogleMerchantSignup).toHaveBeenCalledTimes(1));
+    expect(mockGoogleMerchantSignup.mock.calls[0][0]).toMatchObject({ referralCode: 'FRIEND7' });
+  });
+
   it('asks for the phone only when the listing has none, and waits for eight digits', async () => {
     mockGetPlacePhone.mockResolvedValue(listing(null));
     mockGoogleMerchantSignup.mockResolvedValue(SIGNED_IN);

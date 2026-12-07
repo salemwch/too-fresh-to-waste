@@ -1,13 +1,11 @@
 'use client';
 
-import { Suspense } from 'react';
 import { ForgotPasswordForm } from '@/components/auth/forgot-password-form';
-import { AuthSplitFallback } from '@/components/auth/auth-split-layout';
 
+/**
+ * No Suspense boundary: the form never reads the URL, so nothing here bails
+ * out of server rendering and the whole page is in the server HTML.
+ */
 export default function ForgotPasswordPage() {
-  return (
-    <Suspense fallback={<AuthSplitFallback />}>
-      <ForgotPasswordForm />
-    </Suspense>
-  );
+  return <ForgotPasswordForm />;
 }
