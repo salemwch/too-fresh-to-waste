@@ -82,9 +82,12 @@ edge (`X-Vercel-Cache: HIT`, ~100 ms after TLS). The cost is in the browser.
       | `/fr/locations/tunis` | 67 → 75 | 4.33 → 4.40 | 720 → 366  |                  |
       | `/fr/food-waste-facts`| 66 → 71 | 4.56 → 4.61 | 596 → 452  |                  |
 
-- [ ] Owner decisions (see Open questions): function region, `inlineCss`, GA
-      consent model
-- [ ] Next: per-page translation namespaces (finding 9)
+- [x] Owner decisions (see Open questions): function region, `inlineCss`, GA
+      consent model - done in code (audit 2026-12-07: answered 2026-10-19
+      (`web-performance.md:173`, `:576-579`))
+- [x] Next: per-page translation namespaces (finding 9) - done in code (audit
+      2026-12-07: `apps/web/src/i18n/marketing-namespaces.ts`,
+      `marketing-messages.test.tsx`)
 
 ## Decisions
 
@@ -118,6 +121,15 @@ edge (`X-Vercel-Cache: HIT`, ~100 ms after TLS). The cost is in the browser.
   FCP -150 to -305 ms on 4 of 5 pages, LCP -277 to -577 ms on 3, +66/+106 ms on
   2; cost +55 KB gz of HTML on every page (styles are inlined and duplicated in
   the RSC payload) and an experimental flag. Owner's call.
+- Bundle baseline refreshed 2026-12-07 (finding 20 commit). `check:bundle`
+  failed on `/merchant/dashboard` (+26.9 KB) and `/merchant/offers` (+26.5 KB)
+  against the baseline of `e19407fc` (2026-12-05). The finding 20 change touches
+  only auth pages and `components/auth`, which no merchant route imports; the
+  growth is the merchant features merged since (offer window F `13d4309a`, the
+  surprise-bag fields `2ac189bc`, dynamic pricing `0fc507d5`). No dependency was
+  added to `apps/web` or `packages/shared` since `e19407fc` (their
+  `package.json` diff is two `test:unit` scripts), so the growth is the app's
+  own feature code and the baseline is rewritten, not the code changed.
 
 ## Findings added during the work
 
@@ -417,12 +429,30 @@ shared chunk accounting for 1.3-1.9 s of it.
       609). Tests: `login/__tests__/page.ssr.test.tsx` (the old page fails 3 of
       4), `page.test.tsx` (every role, callback, refused callbacks, notice),
       `lib/__tests__/login-callback.test.ts` (the old regex fails 5 of 21).
-- [ ] Finding 20: the same split for the five pages listed there, one at a time,
-      each with an SSR test like login's. Next piece of work; not in this PR.
-- [ ] `priority` on `next/image` is deprecated in Next 16 in favour of `preload`
+- [x] Finding 20 (2026-12-07): each page has a `page.ssr.test.tsx` like login's
+      (`useSearchParams` throws as in prerendering). `merchant-signup`: `?ref=`
+      read on submit (`referralCodeFromUrl`), no Suspense left; the server HTML
+      holds the hero + preload, the choice (or the email path's first step) and
+      no client-render boundary (old page: 6 of 6 fail). Referral tests added to
+      `google-signup` and `manual-business` (break the read: both fail).
+      `verify-email`: layout and hero outside, only the outcome in
+      `<Suspense fallback={<VerifyingState />}>`, the state every emailed link
+      shows first (old page: 4 of 5 fail). `reset-password`: the page has no
+      Suspense; `ResetLinkGate` alone reads the token, its fallback is the form
+      itself, the token is read on submit; the form's state stays outside the
+      boundary (old page: 4 of 5 fail). `email-verified` and
+      `accept-invitation`: no change. Their fallbacks (dashboard skeleton, busy
+      spinner) are already what the usual URL shows first, neither has a hero,
+      and accept-invitation's chrome is the (card) Server Component layout;
+      their SSR tests pin that (green from the start; a `null` fallback fails
+      each). Trade-off: a URL with no token now paints the form / "verifying"
+      until hydration, then the invalid state, where it used to paint empty
+      panels.
+- [x] `priority` on `next/image` is deprecated in Next 16 in favour of `preload`
       (`image.md`); 10 `<Image priority>` uses remain (login's hero changed
       here; "31" was a count of the word, corrected by the claims review).
-      Mechanical; separate change.
+      Mechanical; separate change. - done in code (audit 2026-12-07: no
+      `<Image priority>` left in `apps/web/src` (`open-work-2026-11-12.md:132`))
 
 ### Decisions (2026-10-27)
 

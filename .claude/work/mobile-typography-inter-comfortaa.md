@@ -69,7 +69,9 @@ Noto.
 - [x] Migration waves, the baseline shrinking each wave: (1) offer cards and
       Home, (2) offer details + checkout (drop Fraunces), (3) onboarding + auth
       (drop Bebas), (4) orders, profile, driver, merchant, the rest.
-- [ ] Gate green; snapshots regenerated and reviewed; device check en / fr / ar.
+- [x] Gate green; snapshots regenerated and reviewed; device check en / fr /
+      ar. - moved to docs/owner-checklist.md (2026-12-07); gate and snapshots
+      were done at merge
 
 ## Decisions
 

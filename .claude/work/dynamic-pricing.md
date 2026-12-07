@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 scope: cross-app
 gate:
   pnpm --filter @foodwaste/backend check:all (backend PR); pnpm --filter
@@ -312,6 +312,11 @@ Lens 3 falsified seven claims; each fixed in the code or in the claim:
   sees why. Rejected: the client working it out from `dynamicPricing` (a second
   copy of the rule). The shared `Offer` type carries it as optional: the PATCH
   answers still send the bare document.
+
+### 2026-12-07 - merged
+
+- PR #223 merged to master as `6f6994b8` after a green CI run (16 checks).
+  Status done.
 
 ## Open questions
 

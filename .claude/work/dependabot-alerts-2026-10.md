@@ -49,7 +49,9 @@ Clear the 45 open Dependabot security alerts on `master` (2 critical, 16 high,
 - [x] Gate: type-check, backend check:ts, all three test suites, web build
 - [x] Ruby: constraints resolve and CocoaPods / fastlane load (Docker, Ruby 3.3)
 - [x] PR #103 merged (264b6e15); 50 alerts closed, production deploys healthy
-- [ ] Second wave (9 alerts raised by the post-merge scan) - this branch
+- [x] ~~Second wave (9 alerts raised by the post-merge scan) - this branch~~ -
+      retired 2026-12-07: that wave is gone; the alerts open today are Wave 2 of
+      `close-open-work.md`
 
 ## Decisions
 

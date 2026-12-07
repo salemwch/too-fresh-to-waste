@@ -41,6 +41,7 @@ import type {
   CancelOrderInput,
   OrderQueryInput,
 } from '@foodwaste/shared';
+import { LATITUDE, LONGITUDE } from '../../common/constants/coordinates.constant';
 
 /**
  * Business Logic: Order items with sanitization and quantity constraints
@@ -75,13 +76,13 @@ class PickupTimeSlotDto {
 
 class DeliveryCoordinatesDto {
   @IsNumber()
-  @Min(-90)
-  @Max(90)
+  @Min(LATITUDE.min)
+  @Max(LATITUDE.max)
   lat!: number;
 
   @IsNumber()
-  @Min(-180)
-  @Max(180)
+  @Min(LONGITUDE.min)
+  @Max(LONGITUDE.max)
   lng!: number;
 }
 

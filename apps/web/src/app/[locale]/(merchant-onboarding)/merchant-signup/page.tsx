@@ -1,7 +1,6 @@
 'use client';
 
-import { useState, useCallback, useEffect, useRef, Suspense } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ChevronLeft, Mail, Lock, LoaderCircle, CircleAlert } from 'lucide-react';
 import { Button, Input, Label } from '@foodwaste/ui';
@@ -167,7 +166,18 @@ const said = (message: string, reference: string | null = null): FailureCopy => 
   reference,
 });
 
-function MerchantSignupInner() {
+/**
+ * The referral code of a shared link (`?ref=`), read when the form is sent:
+ * it is needed only then. Reading it while rendering (`useSearchParams`) made
+ * this prerendered page wait for its Suspense boundary, so the server HTML
+ * was a spinner and the hero image, the LCP element, was requested only after
+ * hydration (web-performance finding 20).
+ */
+function referralCodeFromUrl(): string | null {
+  return new URLSearchParams(window.location.search).get('ref');
+}
+
+export default function MerchantSignupPage() {
   const t = useTranslations('merchantSignup');
   const failureCopy = useFailureCopy();
   const locale = useLocale();
@@ -179,8 +189,6 @@ function MerchantSignupInner() {
   const googleOffered = googleSignupOpen && isGoogleSignInConfigured();
   const queryClient = useQueryClient();
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const referralCode = searchParams.get('ref');
 
   /** `null` until the merchant chooses; the choice follows the switches until then. */
   const [chosenPath, setChosenPath] = useState<SignupPath | null>(null);
@@ -522,6 +530,7 @@ function MerchantSignupInner() {
     clearErrors();
 
     try {
+      const referralCode = referralCodeFromUrl();
       const payload: RegisterRequest = {
         email: formData.email.trim().toLowerCase(),
         password: formData.password,
@@ -546,7 +555,6 @@ function MerchantSignupInner() {
     isSubmitting,
     manualBusiness,
     phone,
-    referralCode,
     register,
     showFailure,
   ]);
@@ -558,6 +566,7 @@ function MerchantSignupInner() {
       setIsSubmitting(true);
       clearErrors();
       try {
+        const referralCode = referralCodeFromUrl();
         const response = await authService.googleMerchantSignup({
           idToken,
           phoneNumber: toE164(phone),
@@ -591,7 +600,6 @@ function MerchantSignupInner() {
       locale,
       manualBusiness,
       phone,
-      referralCode,
       showFailure,
     ],
   );
@@ -992,19 +1000,5 @@ function MerchantSignupInner() {
         </div>
       </div>
     </div>
-  );
-}
-
-export default function MerchantSignupPage() {
-  return (
-    <Suspense
-      fallback={
-        <div className='flex h-[100dvh] items-center justify-center bg-background'>
-          <LoaderCircle className='h-10 w-10 animate-spin text-primary' />
-        </div>
-      }
-    >
-      <MerchantSignupInner />
-    </Suspense>
   );
 }

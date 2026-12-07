@@ -15,7 +15,13 @@ fi
 # a run since January, and pre-commit's lint-staged only sees staged files — so
 # an error introduced in one commit stays invisible in every later one.
 echo "Running lint + type-check + unit tests for changed packages..."
-pnpm turbo run lint type-check test:unit --filter=...[origin/master]
+# Lint and type-check two packages at a time; then the unit tests one package
+# at a time on five Jest workers (JEST_MAX_WORKERS, read by
+# packages/jest-config/base.js and passed through by turbo.json). Two test runs
+# at once would be ten workers, next to the eleven that crashed the laptop. A
+# change to packages/shared puts every app in scope.
+pnpm turbo run lint type-check --filter=...[origin/master] --concurrency=2
+JEST_MAX_WORKERS=5 pnpm turbo run test:unit --filter=...[origin/master] --concurrency=1
 
 # Dead exports and files, as CI's verify runs it. A miss here used to cost a
 # whole CI run (about 30 Actions minutes) to learn what this says in seconds.

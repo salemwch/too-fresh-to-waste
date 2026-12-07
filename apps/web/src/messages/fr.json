@@ -2124,7 +2124,9 @@
         "reserve": "Réserver",
         "cancel": "Libérer",
         "reserved": "Quantité réservée avec succès",
-        "cancelled": "Réservation annulée avec succès"
+        "cancelled": "Réservation annulée avec succès",
+        "reserveFailed": "Les paniers n'ont pas pu être réservés. Veuillez réessayer.",
+        "cancelFailed": "La réservation n'a pas pu être libérée. Veuillez réessayer."
       },
       "status": {
         "active": "Active",

@@ -494,9 +494,7 @@ export class UsersService implements IUsersService {
     limit = 10,
     includeDeleted = false,
   ): Promise<{ users: User[]; total: number; pagination: IPaginationMeta }> {
-    // ✅ OPTIMIZATION: Limit max page size to prevent DOS
-    const safeLimit = Math.min(limit, 100);
-    const skip = (page - 1) * safeLimit;
+    const skip = (page - 1) * limit;
 
     // Build query to exclude soft deleted users by default
     const query = includeDeleted ? {} : { deletedAt: null };
@@ -508,7 +506,7 @@ export class UsersService implements IUsersService {
           '-password -emailVerificationToken -phoneVerificationCode -passwordResetToken -privacySettings.consentRecords -auditLog',
         )
         .skip(skip)
-        .limit(safeLimit)
+        .limit(limit)
         .sort({ createdAt: -1 })
         .lean() // ✅ OPTIMIZATION: 50% memory reduction, 10-15% faster
         .exec(),
@@ -520,9 +518,9 @@ export class UsersService implements IUsersService {
       total,
       pagination: {
         page,
-        limit: safeLimit,
-        totalPages: Math.ceil(total / safeLimit),
-        hasNext: page < Math.ceil(total / safeLimit),
+        limit,
+        totalPages: Math.ceil(total / limit),
+        hasNext: page < Math.ceil(total / limit),
         hasPrev: page > 1,
       },
     };

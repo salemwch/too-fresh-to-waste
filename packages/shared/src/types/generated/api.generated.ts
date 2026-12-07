@@ -767,7 +767,7 @@ export interface paths {
     head?: never;
     /**
      * Update password
-     * @description Set a new password for the authenticated user.
+     * @description Set a new password for the authenticated user, given the current one.
      */
     patch: operations['UsersController_updatePassword_api/v1'];
     trace?: never;
@@ -11881,11 +11881,6 @@ export interface components {
        * @example 15.99
        */
       maxPrice?: number;
-      /**
-       * @description Only include active entries
-       * @example true
-       */
-      onlyActive?: boolean;
     };
     ComprehensiveSearchDto: {
       /** @description Search parameters (location, radius, etc.) */
@@ -15888,10 +15883,10 @@ export interface operations {
   'AdminAuthController_getLockedAccounts_api/v1': {
     parameters: {
       query?: {
-        /** @description Page number (default: 1) */
-        page?: number;
-        /** @description Results per page (default: 20) */
+        /** @description Results per page, from 1. Above 100, 100 are returned. */
         limit?: number;
+        /** @description Page number, from 1. */
+        page?: number;
       };
       header?: never;
       path?: never;
@@ -16007,7 +16002,12 @@ export interface operations {
   };
   'UsersController_findAll_api/v1': {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Results per page, from 1. Above 100, 100 are returned. */
+        limit?: number;
+        /** @description Page number, from 1. */
+        page?: number;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -17544,9 +17544,11 @@ export interface operations {
   };
   'EstablishmentsController_findAll_api/v1': {
     parameters: {
-      query: {
-        page: number;
-        limit: number;
+      query?: {
+        /** @description Results per page, from 1. Above 100, 100 are returned. */
+        limit?: number;
+        /** @description Page number, from 1. */
+        page?: number;
       };
       header?: never;
       path?: never;
@@ -17650,9 +17652,11 @@ export interface operations {
   };
   'EstablishmentsController_getPendingEstablishments_api/v1': {
     parameters: {
-      query: {
-        page: number;
-        limit: number;
+      query?: {
+        /** @description Results per page, from 1. Above 100, 100 are returned. */
+        limit?: number;
+        /** @description Page number, from 1. */
+        page?: number;
       };
       header?: never;
       path?: never;
@@ -17899,9 +17903,11 @@ export interface operations {
   };
   'OffersController_findAll_api/v1': {
     parameters: {
-      query: {
-        page: number;
-        limit: number;
+      query?: {
+        /** @description Results per page, from 1. Above 100, 100 are returned. */
+        limit?: number;
+        /** @description Page number, from 1. */
+        page?: number;
       };
       header?: never;
       path?: never;
@@ -17968,11 +17974,13 @@ export interface operations {
   'OffersController_getPickupTodayOffers_api/v1': {
     parameters: {
       query: {
-        page: number;
-        limit: number;
         latitude: number;
         longitude: number;
         maxDistance: number;
+        /** @description Results per page, from 1. Above 100, 100 are returned. */
+        limit?: number;
+        /** @description Page number, from 1. */
+        page?: number;
       };
       header?: never;
       path?: never;
@@ -17994,11 +18002,13 @@ export interface operations {
   'OffersController_getPickupTomorrowOffers_api/v1': {
     parameters: {
       query: {
-        page: number;
-        limit: number;
         latitude: number;
         longitude: number;
         maxDistance: number;
+        /** @description Results per page, from 1. Above 100, 100 are returned. */
+        limit?: number;
+        /** @description Page number, from 1. */
+        page?: number;
       };
       header?: never;
       path?: never;
@@ -18019,8 +18029,9 @@ export interface operations {
   };
   'OffersController_getFeaturedOffers_api/v1': {
     parameters: {
-      query: {
-        limit: number;
+      query?: {
+        /** @description Results per page, from 1. Above 100, 100 are returned. */
+        limit?: number;
       };
       header?: never;
       path?: never;
@@ -18040,9 +18051,10 @@ export interface operations {
     parameters: {
       query: {
         hoursUntilExpiry: number;
-        limit: number;
         latitude: number;
         longitude: number;
+        /** @description Results per page, from 1. Above 100, 100 are returned. */
+        limit?: number;
       };
       header?: never;
       path?: never;
@@ -18067,7 +18079,8 @@ export interface operations {
         longitude: number;
         latitude: number;
         maxDistance: number;
-        limit: number;
+        /** @description Results per page, from 1. Above 100, 100 are returned. */
+        limit?: number;
       };
       header?: never;
       path?: never;
@@ -18085,8 +18098,9 @@ export interface operations {
   };
   'OffersController_getRecommendedOffers_api/v1': {
     parameters: {
-      query: {
-        limit: number;
+      query?: {
+        /** @description Results per page, from 1. Above 100, 100 are returned. */
+        limit?: number;
       };
       header?: never;
       path?: never;
@@ -18114,9 +18128,7 @@ export interface operations {
   };
   'OffersController_getMyOffers_api/v1': {
     parameters: {
-      query: {
-        page: number;
-        limit: number;
+      query?: {
         /** @description Filter by offer status */
         status?: 'draft' | 'active' | 'sold_out' | 'expired' | 'cancelled' | 'suspended' | 'paused';
         /** @description Words to find in the title or description, in any order */
@@ -18129,6 +18141,10 @@ export interface operations {
         sortOrder?: 'asc' | 'desc';
         /** @description Narrow to one of your shops; a shop you do not work on gives an empty list */
         establishmentId?: string;
+        /** @description Results per page, from 1. Above 100, 100 are returned. */
+        limit?: number;
+        /** @description Page number, from 1. */
+        page?: number;
       };
       header?: never;
       path?: never;
@@ -18172,9 +18188,11 @@ export interface operations {
   };
   'OffersController_getOffersByEstablishment_api/v1': {
     parameters: {
-      query: {
-        page: number;
-        limit: number;
+      query?: {
+        /** @description Results per page, from 1. Above 100, 100 are returned. */
+        limit?: number;
+        /** @description Page number, from 1. */
+        page?: number;
       };
       header?: never;
       path: {
@@ -19583,10 +19601,6 @@ export interface operations {
       query?: {
         /** @description Filter by order status */
         status?: string;
-        /** @description Results per page (default: 10, max: 50) */
-        limit?: number;
-        /** @description Page number (default: 1) */
-        page?: number;
       };
       header?: never;
       path?: never;
@@ -19668,12 +19682,12 @@ export interface operations {
   'OrdersController_getMyOrders_api/v1': {
     parameters: {
       query?: {
-        /** @description Page number (default: 1). Ignored when cursor is provided. */
-        page?: number;
-        /** @description Results per page (default: 10, max: 50) */
-        limit?: number;
         /** @description ISO date cursor for cursor-based pagination. When provided, returns orders created before this timestamp. */
         cursor?: string;
+        /** @description Results per page, from 1. Above 50, 50 are returned. */
+        limit?: number;
+        /** @description Page number, from 1. */
+        page?: number;
       };
       header?: never;
       path?: never;
@@ -19700,12 +19714,12 @@ export interface operations {
   'OrdersController_getMerchantOrders_api/v1': {
     parameters: {
       query?: {
-        /** @description Page number (default: 1) */
-        page?: number;
-        /** @description Results per page (default: 10, max: 50) */
-        limit?: number;
         /** @description Filter by establishment ID (enterprise owners only; ignored for location managers) */
         establishmentId?: string;
+        /** @description Results per page, from 1. Above 50, 50 are returned. */
+        limit?: number;
+        /** @description Page number, from 1. */
+        page?: number;
       };
       header?: never;
       path?: never;
@@ -19810,10 +19824,10 @@ export interface operations {
   'OrdersController_getMerchantCustomerLocations_api/v1': {
     parameters: {
       query?: {
-        /** @description Max locations (default: 5) */
-        limit?: number;
         /** @description ISO 8601 date — filter orders from this date */
         startDate?: string;
+        /** @description Results per page, from 1. Above 100, 100 are returned. */
+        limit?: number;
       };
       header?: never;
       path?: never;
@@ -19839,9 +19853,11 @@ export interface operations {
   };
   'OrdersController_getPendingOrders_api/v1': {
     parameters: {
-      query: {
-        page: number;
-        limit: number;
+      query?: {
+        /** @description Results per page, from 1. Above 100, 100 are returned. */
+        limit?: number;
+        /** @description Page number, from 1. */
+        page?: number;
       };
       header?: never;
       path?: never;
@@ -20652,6 +20668,7 @@ export interface operations {
   'SubscriptionController_verifyPayment_api/v1': {
     parameters: {
       query: {
+        /** @description The payment reference from the provider redirect */
         paymentRef: string;
       };
       header?: never;
@@ -20727,9 +20744,11 @@ export interface operations {
   'OrganizationsController_findAll_api/v1': {
     parameters: {
       query: {
-        page: number;
-        limit: number;
         status: string;
+        /** @description Results per page, from 1. Above 100, 100 are returned. */
+        limit?: number;
+        /** @description Page number, from 1. */
+        page?: number;
       };
       header?: never;
       path?: never;
@@ -21067,9 +21086,11 @@ export interface operations {
   'ReviewsController_getMyReviews_api/v1': {
     parameters: {
       query: {
-        page: number;
-        limit: number;
         status: string;
+        /** @description Results per page, from 1. Above 100, 100 are returned. */
+        limit?: number;
+        /** @description Page number, from 1. */
+        page?: number;
       };
       header?: never;
       path?: never;
@@ -21217,9 +21238,11 @@ export interface operations {
   };
   'ReviewsController_getPendingReviews_api/v1': {
     parameters: {
-      query: {
-        page: number;
-        limit: number;
+      query?: {
+        /** @description Results per page, from 1. Above 100, 100 are returned. */
+        limit?: number;
+        /** @description Page number, from 1. */
+        page?: number;
       };
       header?: never;
       path?: never;
@@ -21238,9 +21261,11 @@ export interface operations {
   };
   'ReviewsController_getFlaggedReviews_api/v1': {
     parameters: {
-      query: {
-        page: number;
-        limit: number;
+      query?: {
+        /** @description Results per page, from 1. Above 100, 100 are returned. */
+        limit?: number;
+        /** @description Page number, from 1. */
+        page?: number;
       };
       header?: never;
       path?: never;
@@ -21786,8 +21811,9 @@ export interface operations {
   'LoyaltyController_getLeaderboard_api/v1': {
     parameters: {
       query: {
-        limit: string;
         offset: string;
+        /** @description Results per page, from 1. Above 100, 100 are returned. */
+        limit?: number;
       };
       header?: never;
       path?: never;
@@ -22325,9 +22351,11 @@ export interface operations {
   };
   'VotingAdminController_listCycles_api/v1': {
     parameters: {
-      query: {
-        page: number;
-        limit: number;
+      query?: {
+        /** @description Results per page, from 1. Above 100, 100 are returned. */
+        limit?: number;
+        /** @description Page number, from 1. */
+        page?: number;
       };
       header?: never;
       path?: never;
@@ -22547,10 +22575,12 @@ export interface operations {
   'VotingAdminController_listPrizeClaims_api/v1': {
     parameters: {
       query: {
-        page: number;
-        limit: number;
         status: string;
         source: string;
+        /** @description Results per page, from 1. Above 100, 100 are returned. */
+        limit?: number;
+        /** @description Page number, from 1. */
+        page?: number;
       };
       header?: never;
       path?: never;
@@ -22699,8 +22729,10 @@ export interface operations {
   'MonthlyBagGoalAdminController_getHistory_api/v1': {
     parameters: {
       query?: {
-        page?: number;
+        /** @description Results per page, from 1. Above 100, 100 are returned. */
         limit?: number;
+        /** @description Page number, from 1. */
+        page?: number;
       };
       header?: never;
       path?: never;
@@ -22719,8 +22751,9 @@ export interface operations {
   };
   'LeaderboardController_getLeaderboard_api/v1': {
     parameters: {
-      query: {
-        limit: string;
+      query?: {
+        /** @description Results per page, from 1. Above 100, 100 are returned. */
+        limit?: number;
       };
       header?: never;
       path?: never;
@@ -23347,9 +23380,28 @@ export interface operations {
   'ProximitySearchController_searchEstablishments_api/v1': {
     parameters: {
       query: {
-        establishmentTypes: string[];
         minRating: number;
-        onlyActive: boolean;
+        /** @description One value, a comma-separated list, or the key repeated; unknown values are ignored. */
+        establishmentTypes?: (
+          | 'restaurant'
+          | 'bakery'
+          | 'pastry_shop'
+          | 'cafe'
+          | 'fast_food'
+          | 'buffet_restaurant'
+          | 'sushi_restaurant'
+          | 'takeaway'
+          | 'grocery_store'
+          | 'supermarket'
+          | 'fruit_vegetables'
+          | 'butcher_shop'
+          | 'beverage_shop'
+          | 'pet_store'
+          | 'flower_plant'
+          | 'hotel'
+          | 'wholesaler'
+          | 'other'
+        )[];
       };
       header?: never;
       path?: never;
@@ -23421,8 +23473,28 @@ export interface operations {
   'ProximitySearchController_searchMapEstablishments_api/v1': {
     parameters: {
       query: {
-        establishmentTypes: string[];
         minRating: number;
+        /** @description One value, a comma-separated list, or the key repeated; unknown values are ignored. */
+        establishmentTypes?: (
+          | 'restaurant'
+          | 'bakery'
+          | 'pastry_shop'
+          | 'cafe'
+          | 'fast_food'
+          | 'buffet_restaurant'
+          | 'sushi_restaurant'
+          | 'takeaway'
+          | 'grocery_store'
+          | 'supermarket'
+          | 'fruit_vegetables'
+          | 'butcher_shop'
+          | 'beverage_shop'
+          | 'pet_store'
+          | 'flower_plant'
+          | 'hotel'
+          | 'wholesaler'
+          | 'other'
+        )[];
       };
       header?: never;
       path?: never;
@@ -23453,9 +23525,22 @@ export interface operations {
   'ProximitySearchController_searchOffers_api/v1': {
     parameters: {
       query: {
-        offerCategories: string[];
         maxPrice: number;
-        onlyActive: boolean;
+        /** @description One value, a comma-separated list, or the key repeated; unknown values are ignored. */
+        offerCategories?: (
+          | 'pizza'
+          | 'bakery'
+          | 'pasta'
+          | 'dessert'
+          | 'breakfast'
+          | 'lunch'
+          | 'dinner'
+          | 'sandwich'
+          | 'salad'
+          | 'soup'
+          | 'sushi'
+          | 'burger'
+        )[];
       };
       header?: never;
       path?: never;
@@ -23608,13 +23693,14 @@ export interface operations {
   };
   'ProximitySearchController_getNearbyEstablishments_api/v1': {
     parameters: {
-      query: {
-        offerId: string;
-        /** @description Search radius in meters (default: 2000) */
+      query?: {
+        /** @description Search radius in meters */
         radius?: number;
       };
       header?: never;
-      path?: never;
+      path: {
+        offerId: string;
+      };
       cookie?: never;
     };
     requestBody?: never;
@@ -23688,18 +23774,35 @@ export interface operations {
   'ProximitySearchController_quickSearch_api/v1': {
     parameters: {
       query: {
-        /** @description Search center latitude */
-        latitude: number;
-        /** @description Search center longitude */
-        longitude: number;
+        /** @description One value, a comma-separated list, or the key repeated; unknown values are ignored. */
+        categories?: (
+          | 'restaurant'
+          | 'bakery'
+          | 'pastry_shop'
+          | 'cafe'
+          | 'fast_food'
+          | 'buffet_restaurant'
+          | 'sushi_restaurant'
+          | 'takeaway'
+          | 'grocery_store'
+          | 'supermarket'
+          | 'fruit_vegetables'
+          | 'butcher_shop'
+          | 'beverage_shop'
+          | 'pet_store'
+          | 'flower_plant'
+          | 'hotel'
+          | 'wholesaler'
+          | 'other'
+        )[];
+        /** @description Max results */
+        limit?: number;
         /** @description Search radius in meters */
         radius: number;
-        /** @description Max results (default: 20) */
-        limit?: number;
-        /** @description Comma-separated categories */
-        categories?: string;
-        /** @description Only active establishments */
-        onlyActive?: boolean;
+        /** @description Search center longitude */
+        longitude: number;
+        /** @description Search center latitude */
+        latitude: number;
       };
       header?: never;
       path?: never;
@@ -24419,6 +24522,8 @@ export interface operations {
       query?: {
         period?: 'today' | 'week' | 'month' | 'quarter';
         category?: string;
+        /** @description One of your establishments (default: all of them) */
+        establishmentId?: string;
       };
       header?: never;
       path?: never;
@@ -25553,21 +25658,7 @@ export interface operations {
   'ModerationLogController_getModerationLogs_api/v1': {
     parameters: {
       query?: {
-        /** @description Number of items per page (max 100) */
-        limit?: unknown;
-        /** @description Page number for pagination */
-        page?: unknown;
-        /** @description Filter automated vs manual actions */
-        isAutomated?: boolean;
-        /** @description End date for filtering (ISO format) */
-        endDate?: unknown;
-        /** @description Start date for filtering (ISO format) */
-        startDate?: unknown;
-        /** @description Filter by target ID */
-        targetId?: unknown;
-        /** @description Filter by user who performed the action */
-        performedBy?: unknown;
-        /** @description Filter by log category */
+        level?: 'info' | 'warning' | 'error' | 'critical';
         category?:
           | 'report_handling'
           | 'user_action'
@@ -25575,8 +25666,23 @@ export interface operations {
           | 'system_event'
           | 'appeal_process'
           | 'bulk_action';
-        /** @description Filter by log level */
-        level?: 'info' | 'warning' | 'error' | 'critical';
+        /** @description Who performed the action (user id) */
+        performedBy?: string;
+        /** @description The target of the action (id) */
+        targetId?: string;
+        isAutomated?: boolean;
+        /** @description Entries carrying any of these tags */
+        tags?: string[];
+        sortBy?: 'createdAt' | 'level' | 'category' | 'action';
+        sortOrder?: 'asc' | 'desc';
+        /** @description ISO 8601 date or date-time. */
+        endDate?: string;
+        /** @description ISO 8601 date or date-time. */
+        startDate?: string;
+        /** @description Results per page, from 1. Above 100, 100 are returned. */
+        limit?: number;
+        /** @description Page number, from 1. */
+        page?: number;
       };
       header?: never;
       path?: never;
@@ -25602,8 +25708,9 @@ export interface operations {
   };
   'ModerationLogController_getUserModerationHistory_api/v1': {
     parameters: {
-      query: {
-        limit: number;
+      query?: {
+        /** @description Results per page, from 1. Above 50, 50 are returned. */
+        limit?: number;
       };
       header?: never;
       path: {
@@ -25640,10 +25747,10 @@ export interface operations {
   'ModerationLogController_getModerationStatistics_api/v1': {
     parameters: {
       query?: {
-        /** @description Start date for statistics (ISO format) */
-        startDate?: string;
-        /** @description End date for statistics (ISO format) */
+        /** @description ISO 8601 date or date-time. */
         endDate?: string;
+        /** @description ISO 8601 date or date-time. */
+        startDate?: string;
       };
       header?: never;
       path?: never;
@@ -25669,10 +25776,13 @@ export interface operations {
   };
   'ModerationLogController_getMyModerationActivity_api/v1': {
     parameters: {
-      query: {
-        limit: number;
-        startDate: string;
-        endDate: string;
+      query?: {
+        /** @description ISO 8601 date or date-time. */
+        endDate?: string;
+        /** @description ISO 8601 date or date-time. */
+        startDate?: string;
+        /** @description Results per page, from 1. Above 100, 100 are returned. */
+        limit?: number;
       };
       header?: never;
       path?: never;
@@ -25850,7 +25960,7 @@ export interface operations {
       query?: {
         /** @description Hours to look back (default: 24) */
         hours?: number;
-        /** @description Max number of activities (default: 100) */
+        /** @description Results per page, from 1. Above 1000, 1000 are returned. */
         limit?: number;
       };
       header?: never;
@@ -26213,7 +26323,7 @@ export interface operations {
   'UserManagementController_getUserActivity_api/v1': {
     parameters: {
       query?: {
-        /** @description Number of days to look back (default: 30) */
+        /** @description Number of days, from 1 to 365. */
         days?: number;
       };
       header?: never;
@@ -26257,7 +26367,7 @@ export interface operations {
   'EstablishmentManagementController_getPendingApprovals_api/v1': {
     parameters: {
       query?: {
-        /** @description Maximum number of results (default: 50) */
+        /** @description Results per page, from 1. Above 100, 100 are returned. */
         limit?: number;
       };
       header?: never;
@@ -26664,7 +26774,7 @@ export interface operations {
   'SystemConfigController_getConfigHistory_api/v1': {
     parameters: {
       query?: {
-        /** @description Maximum number of results (default: 20) */
+        /** @description Results per page, from 1. Above 100, 100 are returned. */
         limit?: number;
       };
       header?: never;
@@ -27242,8 +27352,6 @@ export interface operations {
   'CommissionManagementController_listMerchants_api/v1': {
     parameters: {
       query?: {
-        page?: number;
-        limit?: number;
         search?: string;
         city?: string;
         minDue?: number;
@@ -27253,8 +27361,13 @@ export interface operations {
         neverSettled?: boolean;
         from?: string;
         to?: string;
-        sortBy?: string;
         sortOrder?: 'asc' | 'desc';
+        sortBy?:
+          'commissionDue' | 'gmv' | 'accrued' | 'collected' | 'effectiveRate' | 'lastSettlementAt';
+        /** @description Results per page, from 1. Above 100, 100 are returned. */
+        limit?: number;
+        /** @description Page number, from 1. */
+        page?: number;
       };
       header?: never;
       path?: never;
@@ -27294,8 +27407,10 @@ export interface operations {
   'CommissionManagementController_getLedger_api/v1': {
     parameters: {
       query?: {
-        page?: number;
+        /** @description Results per page, from 1. Above 200, 200 are returned. */
         limit?: number;
+        /** @description Page number, from 1. */
+        page?: number;
       };
       header?: never;
       path: {
@@ -27335,8 +27450,10 @@ export interface operations {
   'PaymentManagementController_getPayouts_api/v1': {
     parameters: {
       query?: {
-        page?: number;
+        /** @description Results per page, from 1. Above 100, 100 are returned. */
         limit?: number;
+        /** @description Page number, from 1. */
+        page?: number;
       };
       header?: never;
       path?: never;
@@ -27414,8 +27531,10 @@ export interface operations {
   'LeaderboardManagementController_getTopUsers_api/v1': {
     parameters: {
       query?: {
-        page?: number;
+        /** @description Results per page, from 1. Above 100, 100 are returned. */
         limit?: number;
+        /** @description Page number, from 1. */
+        page?: number;
       };
       header?: never;
       path?: never;
@@ -27435,6 +27554,7 @@ export interface operations {
   'LeaderboardManagementController_getTopMerchants_api/v1': {
     parameters: {
       query?: {
+        /** @description Results per page, from 1. Above 100, 100 are returned. */
         limit?: number;
       };
       header?: never;
@@ -28935,7 +29055,7 @@ export interface operations {
     parameters: {
       query: {
         establishmentId: string;
-        /** @description Number of days ahead to check (default: 3) */
+        /** @description Number of days, from 1 to 365. */
         days?: number;
       };
       header?: never;

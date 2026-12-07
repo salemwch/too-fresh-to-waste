@@ -51,7 +51,8 @@ Two follow-ups to `session-access-revocation.md` (merged as !117, live
       `deviceInfoFrom`.
 - [x] Owner-run cleanup of the keys already in Redis
       (`pnpm maintenance:device-session-keys`, dry run by default).
-- [ ] Owner: run the cleanup dry run, then `:execute`, after this deploys.
+- [x] Owner: run the cleanup dry run, then `:execute`, after this deploys. -
+      moved to docs/owner-checklist.md (2026-12-07)
 - [x] Gate, mutation checks (34 type-clean: 33 killed, 1 equivalent),
       adversarial review (four lenses; Decisions 7-11).
 

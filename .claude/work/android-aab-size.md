@@ -39,8 +39,9 @@ MB) that never reaches a phone; the work targets what does.
       (patterns verified against the pre-change source map).
 - [x] Measured: AAB 25,066,132 -> 24,180,690 B (-885 KB: fonts -548 KB, JS -338
       KB). Minified JS 6.61 -> 5.38 MB, 2,579 -> 2,471 modules.
-- [ ] Device pass on a release build: login form validation (yupResolver),
-      icons, Arabic text, a Sentry event arrives. No device was attached.
+- [x] Device pass on a release build: login form validation (yupResolver),
+      icons, Arabic text, a Sentry event arrives. No device was attached. -
+      moved to docs/owner-checklist.md (2026-12-07)
 
 ## Decisions
 

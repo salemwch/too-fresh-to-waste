@@ -1023,9 +1023,7 @@ export class OrdersService {
     userRole?: UserRole,
     assignedEstablishmentId?: string,
   ): Promise<{ orders: OrderLean[]; total: number }> {
-    // ✅ OPTIMIZATION: Limit max page size to prevent DOS
-    const safeLimit = Math.min(limit, 100);
-    const skip = (page - 1) * safeLimit;
+    const skip = (page - 1) * limit;
     const managerScope =
       userRole === UserRole.LOCATION_MANAGER
         ? await resolveEstablishmentScope(this.establishmentModel, {
@@ -1047,7 +1045,7 @@ export class OrdersService {
       { $match: query },
       { $sort: sort },
       { $skip: skip },
-      { $limit: safeLimit },
+      { $limit: limit },
       { $project: projectStage },
       ...this.buildCustomerLookup(),
       ...this.buildEstablishmentLookupForOrder(),
@@ -1227,7 +1225,6 @@ export class OrdersService {
     limit: number = 20,
     cursor?: string,
   ): Promise<{ orders: OrderLean[]; hasMore: boolean; nextCursor: string | null }> {
-    const safeLimit = Math.min(limit, 50);
     const query: Record<string, unknown> = {
       customerId: new Types.ObjectId(customerId),
     };
@@ -1241,7 +1238,7 @@ export class OrdersService {
     const pipeline: PipelineStage[] = [
       { $match: query },
       { $sort: { createdAt: -1 as const } },
-      { $limit: safeLimit + 1 },
+      { $limit: limit + 1 },
       { $project: projectStage },
       ...this.buildCustomerLookup(),
       ...this.buildEstablishmentLookupForOrder(),
@@ -1249,7 +1246,7 @@ export class OrdersService {
     ];
 
     const orders = (await this.orderModel.aggregate(pipeline).exec()) as OrderLean[];
-    const hasMore = orders.length > safeLimit;
+    const hasMore = orders.length > limit;
     if (hasMore) {
       orders.pop();
     }

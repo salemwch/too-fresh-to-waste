@@ -118,6 +118,12 @@ Terraform, no Kubernetes, no new CI.
     current Redis stay; Render now points at the new Atlas database. Nothing in
     this plan was implemented. Resume from here at launch: re-check the cost
     table and the Google docs facts first, since both can change.
+14. **2026-12-07 - Retired.** The owner stays on Render (hosting budget 2026-12:
+    Render Starter plus Key Value). Every task and infrastructure step below is
+    closed as retired; none was built (no `REDIS_TLS_CA`, no
+    `TRUSTED_PROXY_IPS`, no `cloudbuild.yaml`, no Cloud Run runbook). The file
+    is kept as the record of the costed alternative; reopen as a new spec if the
+    hosting decision changes.
 
 ## Cost estimate (approximate, verify in the pricing calculator)
 
@@ -133,33 +139,62 @@ Terraform, no Kubernetes, no new CI.
 
 Code (agent, after approval):
 
-- [ ] T1 `REDIS_TLS_CA` in `redis.config.ts` + `env.validation.ts` +
+- [x] ~~T1 `REDIS_TLS_CA` in `redis.config.ts` + `env.validation.ts` +
       `.env.example`; accepts real newlines and `\n`-escaped PEM. Tests in
       `redis.config.spec.ts`: CA present -> `ca` set on all client builders;
-      absent -> unchanged; TLS off -> ignored.
-- [ ] T2 `TRUSTED_PROXY_IPS` as a pure, tested function used by `main.ts:181`;
+      absent -> unchanged; TLS off -> ignored.~~ - retired 2026-12-07: owner
+      stays on Render (hosting budget 2026-12, "Closed (2026-12-06 audit)" in
+      this file); nothing of it was built
+- [x] ~~T2 `TRUSTED_PROXY_IPS` as a pure, tested function used by `main.ts:181`;
       empty -> exactly today's list; invalid entry -> boot fails (env
-      validation).
-- [ ] T3 `cloudbuild.yaml`.
-- [ ] T4 `docs/deploy/cloud-run-runbook.md` with every gcloud command in order,
-      including rollback.
-- [ ] T5 Gate passes; Docker image builds; adversarial review.
+      validation).~~ - retired 2026-12-07: owner stays on Render (hosting budget
+      2026-12, "Closed (2026-12-06 audit)" in this file); nothing of it was
+      built
+- [x] ~~T3 `cloudbuild.yaml`.~~ - retired 2026-12-07: owner stays on Render
+      (hosting budget 2026-12, "Closed (2026-12-06 audit)" in this file);
+      nothing of it was built
+- [x] ~~T4 `docs/deploy/cloud-run-runbook.md` with every gcloud command in
+      order, including rollback.~~ - retired 2026-12-07: owner stays on Render
+      (hosting budget 2026-12, "Closed (2026-12-06 audit)" in this file);
+      nothing of it was built
+- [x] ~~T5 Gate passes; Docker image builds; adversarial review.~~ - retired
+      2026-12-07: owner stays on Render (hosting budget 2026-12, "Closed
+      (2026-12-06 audit)" in this file); nothing of it was built
 
 Infra (owner runs the runbook):
 
-- [ ] I1 Enable APIs, Artifact Registry, service account
-- [ ] I2 VPC subnet /26 in europe-west9, Memorystore instance (decision 3)
-- [ ] I3 Secrets created, versions pinned
-- [ ] I4 Build + deploy `tftw-backend`; `/health/liveness` 200 on the run.app
-      URL before ingress is restricted
-- [ ] I5 LB + cert + DNS for `api.toofreshtowaste.com`
-- [ ] I6 **Proof of decision 7:** one failed login from a known IP -> the
-      AuthSecurityService log shows that IP, not the LB IP
-- [ ] I7 Vercel `NEXT_PUBLIC_API_URL` / `NEXT_PUBLIC_WS_URL` point at
+- [x] ~~I1 Enable APIs, Artifact Registry, service account~~ - retired
+      2026-12-07: owner stays on Render (hosting budget 2026-12, "Closed
+      (2026-12-06 audit)" in this file); nothing of it was built
+- [x] ~~I2 VPC subnet /26 in europe-west9, Memorystore instance (decision 3)~~ -
+      retired 2026-12-07: owner stays on Render (hosting budget 2026-12, "Closed
+      (2026-12-06 audit)" in this file); nothing of it was built
+- [x] ~~I3 Secrets created, versions pinned~~ - retired 2026-12-07: owner stays
+      on Render (hosting budget 2026-12, "Closed (2026-12-06 audit)" in this
+      file); nothing of it was built
+- [x] ~~I4 Build + deploy `tftw-backend`; `/health/liveness` 200 on the run.app
+      URL before ingress is restricted~~ - retired 2026-12-07: owner stays on
+      Render (hosting budget 2026-12, "Closed (2026-12-06 audit)" in this file);
+      nothing of it was built
+- [x] ~~I5 LB + cert + DNS for `api.toofreshtowaste.com`~~ - retired 2026-12-07:
+      owner stays on Render (hosting budget 2026-12, "Closed (2026-12-06 audit)"
+      in this file); nothing of it was built
+- [x] ~~I6 **Proof of decision 7:** one failed login from a known IP -> the
+      AuthSecurityService log shows that IP, not the LB IP~~ - retired
+      2026-12-07: owner stays on Render (hosting budget 2026-12, "Closed
+      (2026-12-06 audit)" in this file); nothing of it was built
+- [x] ~~I7 Vercel `NEXT_PUBLIC_API_URL` / `NEXT_PUBLIC_WS_URL` point at
       `https://api.toofreshtowaste.com` (local `apps/web/.env` still has
-      `toofreshtowaste.onrender.com`); Konnect webhook URL; `CORS_ORIGINS`
-- [ ] I8 `audit:commission-cutoff` exits 0
-- [ ] I9 Suspend Render; after a week of green, delete `render.yaml` (ask first)
+      `toofreshtowaste.onrender.com`); Konnect webhook URL; `CORS_ORIGINS`~~ -
+      retired 2026-12-07: owner stays on Render (hosting budget 2026-12, "Closed
+      (2026-12-06 audit)" in this file); nothing of it was built
+- [x] ~~I8 `audit:commission-cutoff` exits 0~~ - retired 2026-12-07: owner stays
+      on Render (hosting budget 2026-12, "Closed (2026-12-06 audit)" in this
+      file); nothing of it was built
+- [x] ~~I9 Suspend Render; after a week of green, delete `render.yaml` (ask
+      first)~~ - retired 2026-12-07: owner stays on Render (hosting budget
+      2026-12, "Closed (2026-12-06 audit)" in this file); nothing of it was
+      built
 
 ## Open questions
 

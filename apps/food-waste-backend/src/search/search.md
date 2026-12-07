@@ -680,7 +680,11 @@ export class OffersModule {}
 
 ### Input Sanitization
 
-All inputs sanitized via `GlobalSanitizationMiddleware` (XSS prevention).
+Search text arrives in the query string, which no middleware rewrites: it is
+matched as escaped words (`RegexSecurityUtil`'s words search, which
+`search-registration.spec.ts` requires of every free-text search), never as a
+pattern, and a query value is never an object (the `simple` query parser,
+`applyExpressSettings`).
 
 ### Validation Rules
 

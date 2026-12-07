@@ -17,6 +17,7 @@ import {
 
 import { appError } from '../../common/errors';
 import { RegexSecurityUtil, type WordCondition } from '../../common/utils/regex-security.util';
+import type { SortOrder } from '../../common/constants/sort-order.constant';
 
 /** Stateless; module scope so specs building the class by prototype still have it. */
 const searchRegex = new RegexSecurityUtil();
@@ -38,8 +39,21 @@ export interface CommissionSummary {
   reconciled: boolean;
 }
 
-export type CommissionSortKey =
-  'commissionDue' | 'gmv' | 'accrued' | 'collected' | 'effectiveRate' | 'lastSettlementAt';
+/**
+ * The fields the merchant list can be sorted by. Each becomes a `$sort` field
+ * name, so the route checks the query against this list (`@OneOfQuery`); the
+ * type alone checks nothing at run time.
+ */
+export const COMMISSION_SORT_KEYS = [
+  'commissionDue',
+  'gmv',
+  'accrued',
+  'collected',
+  'effectiveRate',
+  'lastSettlementAt',
+] as const;
+
+export type CommissionSortKey = (typeof COMMISSION_SORT_KEYS)[number];
 
 export interface CommissionQuery {
   page?: number;
@@ -54,7 +68,7 @@ export interface CommissionQuery {
   from?: string;
   to?: string;
   sortBy?: CommissionSortKey;
-  sortOrder?: 'asc' | 'desc';
+  sortOrder?: SortOrder;
 }
 
 // ─── Service ─────────────────────────────────────────────────────────────────
@@ -147,8 +161,9 @@ export class CommissionManagementService {
   async listMerchants(
     query: CommissionQuery,
   ): Promise<{ data: CommissionMerchantRow[]; total: number; page: number; limit: number }> {
-    const page = Math.max(query.page ?? 1, 1);
-    const limit = Math.min(Math.max(query.limit ?? 20, 1), 100);
+    // The route reads page and limit with @PageQuery / @LimitQuery: whole, from 1, at most 100.
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
     const sortBy = query.sortBy ?? 'commissionDue';
     const sortOrder = query.sortOrder === 'asc' ? 1 : -1;
 
@@ -506,16 +521,14 @@ export class CommissionManagementService {
       throw new NotFoundException(appError('ESTABLISHMENT_NOT_FOUND'));
     }
 
-    const safeLimit = Math.min(Math.max(limit, 1), 200);
-    const safePage = Math.max(page, 1);
     const filter = { establishmentId: new Types.ObjectId(establishmentId) };
 
     const [rows, total] = await Promise.all([
       this.ledgerModel
         .find(filter)
         .sort({ createdAt: -1, _id: -1 })
-        .skip((safePage - 1) * safeLimit)
-        .limit(safeLimit)
+        .skip((page - 1) * limit)
+        .limit(limit)
         .lean(),
       this.ledgerModel.countDocuments(filter),
     ]);
@@ -540,8 +553,8 @@ export class CommissionManagementService {
         createdAt: (row as unknown as { createdAt?: Date }).createdAt?.toISOString() ?? null,
       })),
       total,
-      page: safePage,
-      limit: safeLimit,
+      page,
+      limit,
       establishmentName: establishment.name,
       commissionDue: this.round(establishment.commissionDue ?? 0),
       ...this.roundSplit(establishment.commissionDue ?? 0, establishment.commissionCollecting ?? 0),

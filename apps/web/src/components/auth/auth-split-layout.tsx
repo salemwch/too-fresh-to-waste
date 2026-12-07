@@ -19,20 +19,6 @@ import '../../app/[locale]/(merchant-onboarding)/merchant-signup/merchant-signup
  * no way to change language. The (auth) layout no longer draws that header
  * for them, and the switcher lives here, in the top bar beside the back link.
  */
-/**
- * The Suspense fallback of the split pages: the same two panels, empty, so the
- * page does not jump from a centred card to the full-screen layout when the
- * URL has been read.
- */
-export function AuthSplitFallback() {
-  return (
-    <div className='fixed inset-0 flex flex-col overflow-hidden lg:flex-row' aria-busy='true'>
-      <div className='relative flex flex-[1.1] lg:flex-1 bg-[hsl(174,72%,17%)]' />
-      <div className='flex flex-1 bg-background' />
-    </div>
-  );
-}
-
 export function AuthSplitLayout({
   back,
   children,

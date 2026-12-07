@@ -33,12 +33,17 @@ export const VerifyEmailScreen: React.FC<VerifyEmailScreenProps> = ({ navigation
   // Get email from route params OR Redux state (state-driven approach)
   const { email: routeEmail, token, status: routeStatus } = route.params;
   const { pendingVerificationEmail } = useAppSelector(state => state.auth);
+  // The address this device signed up with and is waiting to verify. Only a
+  // link for that address signs in; the route's `email` cannot decide it,
+  // since whoever writes a link writes its query string.
+  const ownPendingEmail =
+    typeof pendingVerificationEmail === 'string' && pendingVerificationEmail.trim() !== ''
+      ? pendingVerificationEmail.trim()
+      : null;
   const email =
     typeof routeEmail === 'string' && routeEmail.trim() !== ''
       ? routeEmail
-      : typeof pendingVerificationEmail === 'string' && pendingVerificationEmail.trim() !== ''
-        ? pendingVerificationEmail
-        : '';
+      : (ownPendingEmail ?? '');
 
   // State
   const [isResending, setIsResending] = useState(false);
@@ -52,25 +57,35 @@ export const VerifyEmailScreen: React.FC<VerifyEmailScreenProps> = ({ navigation
   const outlineButtonStyle = { backgroundColor: theme.colors.surface };
 
   /**
-   * Handle automatic verification when token is present
-   * Uses verifyEmailAsync for auto-login (user goes directly to Home)
+   * Verifies the link's token (R-MOB-1, `docs/security/csrf-design.md`).
+   *
+   * - This device signed up and is waiting: the token is verified bound to
+   *   that address (the backend refuses a token of any other account) and the
+   *   user is signed in; RootNavigator moves on to Home.
+   * - Otherwise (signed up elsewhere, or someone else's link): the address is
+   *   verified without signing in, and the user signs in themselves. Signing
+   *   in from any link would put this phone in the account of whoever sent it.
    */
   const handleAutoVerification = useCallback(async () => {
     setIsVerifying(true);
 
     try {
-      // ✅ AUTO-LOGIN: verifyEmailAsync stores tokens and sets AUTHENTICATED state
-      // RootNavigator will automatically navigate to Home screen
-      await dispatch(verifyEmailAsync({ email, token: token! })).unwrap();
-
+      if (ownPendingEmail !== null) {
+        await dispatch(verifyEmailAsync({ email: ownPendingEmail, token: token! })).unwrap();
+        setVerificationStatus('success');
+        return;
+      }
+      await authService.verifyEmailWithoutSignIn(token!);
       setVerificationStatus('success');
+      showSuccessToast(t('verifyEmail.verifiedTitle'), t('auth.emailVerifiedToastBody'));
+      navigation.navigate('Login');
     } catch {
       setVerificationStatus('error');
       setInlineError(t('verifyEmail.invalidOrExpired'));
     } finally {
       setIsVerifying(false);
     }
-  }, [dispatch, email, token, t]);
+  }, [dispatch, ownPendingEmail, token, t, navigation]);
 
   /**
    * Auto-verify when a token is present (Universal Link or manual entry).

@@ -60,7 +60,8 @@ for the owner.
 - [x] Gate (2026-10-17): `check:ts`; lint 0 errors; unit 207 suites / 3,383
       tests; `test:db` on a replica set with Redis 47 suites / 1,088 tests;
       `check:lockfile`.
-- [ ] Owner: decide the Render plan (Starter: 0.5 CPU, no spin-down).
+- [x] Owner: decide the Render plan (Starter: 0.5 CPU, no spin-down). - moved to
+      docs/owner-checklist.md (2026-12-07)
 - [x] Measure with k6 at Render's limits (2026-10-17,
       `docs/k6-test-results-2026-10-17.md`): concurrency 155/155 checks and
       19/19 invariants at 0.15 CPU; gate throughput 1.2 req/s at 0.15 CPU, 5.4

@@ -6,6 +6,7 @@ import { USER_AUDIT_LOG_MAX } from '../../common/constants/document-limits.const
 import { User, UserDocument } from '../schemas/user.schema';
 
 import { appError } from '../../common/errors';
+import { SEARCH_RADIUS_METERS } from '../../geolocation/constants/search-bounds.constant';
 export interface UserPreferences {
   theme: 'light' | 'dark' | 'auto';
   language: string;
@@ -309,7 +310,8 @@ export class UserPreferencesService {
     // Validate discovery preferences
     if (
       discoveryPrefs.maxDistance &&
-      (discoveryPrefs.maxDistance < 100 || discoveryPrefs.maxDistance > 50000)
+      (discoveryPrefs.maxDistance < SEARCH_RADIUS_METERS.min ||
+        discoveryPrefs.maxDistance > SEARCH_RADIUS_METERS.max)
     ) {
       throw new BadRequestException(appError('MAX_DISTANCE_RANGE'));
     }
@@ -483,7 +485,10 @@ export class UserPreferencesService {
     }
 
     // Validate max distance
-    if (preferences.discovery.maxDistance < 100 || preferences.discovery.maxDistance > 50000) {
+    if (
+      preferences.discovery.maxDistance < SEARCH_RADIUS_METERS.min ||
+      preferences.discovery.maxDistance > SEARCH_RADIUS_METERS.max
+    ) {
       throw new BadRequestException(appError('MAX_DISTANCE_RANGE'));
     }
 

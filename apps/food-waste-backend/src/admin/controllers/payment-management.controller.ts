@@ -1,12 +1,13 @@
 import { UserRole } from '@foodwaste/shared';
-import { Controller, Get, Query, UseGuards, ParseIntPipe, DefaultValuePipe } from '@nestjs/common';
-import { ApiOperation, ApiResponse, ApiTags, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
+import { Controller, Get, UseGuards } from '@nestjs/common';
+import { ApiOperation, ApiResponse, ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../auth/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { QueryOptimizer } from '../../common/utils/query-optimization.util';
 import { PaymentManagementService } from '../services/payment-management.service';
+import { PageQuery, LimitQuery } from '../../common/pipes/query-params.pipe';
 
 @ApiTags('Admin — Payment Management')
 @Controller('admin/payments')
@@ -30,11 +31,9 @@ export class PaymentManagementController {
   @Get('payouts')
   @ApiOperation({ summary: 'Merchant payout summaries (wallets)' })
   @ApiResponse({ status: 200, description: 'Payout summaries retrieved' })
-  @ApiQuery({ name: 'page', required: false, type: Number })
-  @ApiQuery({ name: 'limit', required: false, type: Number })
   async getPayouts(
-    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
-    @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit: number,
+    @PageQuery() page: number,
+    @LimitQuery({ default: 20, max: 100 }) limit: number,
   ) {
     const result = await this.paymentManagementService.getPayoutSummaries(page, limit);
     return {

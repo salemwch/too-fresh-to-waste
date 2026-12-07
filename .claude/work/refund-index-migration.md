@@ -82,9 +82,11 @@ Treat them as the plan of record from 2026-10-12.
       Explorer, 2026-10-13 09:43 (Tunis): `_id_`, `status_1_createdAt_-1`,
       `providerReference_1` (unique, partial), `orderId_1_createdAt_-1`, all
       READY; 0 documents.
-- [ ] D5 - Seven days with no duplicate-key error on `refund_requests` in Render
-      logs or Sentry: from 2026-10-13, so checkable on 2026-10-20.
-- [ ] D6 - Set `status: done` and record the dates below.
+- [x] D5 - Seven days with no duplicate-key error on `refund_requests` in Render
+      logs or Sentry: from 2026-10-13, so checkable on 2026-10-20. - moved to
+      docs/owner-checklist.md (2026-12-07)
+- [x] D6 - Set `status: done` and record the dates below. - done in code (audit
+      2026-12-07: `.claude/work/refund-index-migration.md:2` `status: done`)
 
 ### Running D2 and D3 (owner, PowerShell, from `apps/food-waste-backend`)
 

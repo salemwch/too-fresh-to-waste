@@ -5,7 +5,6 @@ import {
   HttpCode,
   HttpStatus,
   Patch,
-  Query,
   Request,
   UseGuards,
 } from '@nestjs/common';
@@ -21,6 +20,7 @@ import { LeaderboardService } from './leaderboard.service';
 import type { LeaderboardEntry, MerchantRankResponse } from './leaderboard.service';
 import { strictValidation } from '../common/pipes/validation-pipes';
 import { ObjectIdQuery } from '../common/pipes/object-id.pipe';
+import { LimitQuery } from '../common/pipes/query-params.pipe';
 
 class UpdateLeaderboardPreferenceDto {
   @IsBoolean()
@@ -39,11 +39,9 @@ export class LeaderboardController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Get top merchants ranked by meals saved' })
   async getLeaderboard(
-    @Query('limit') limit?: string,
+    @LimitQuery({ default: 50, max: 100 }) limit: number,
   ): Promise<{ message: string; data: LeaderboardEntry[] }> {
-    const data = await this.leaderboardService.getLeaderboard(
-      limit ? Math.min(Number(limit), 100) : 50,
-    );
+    const data = await this.leaderboardService.getLeaderboard(limit);
     return { message: 'Leaderboard retrieved successfully', data };
   }
 

@@ -49,8 +49,10 @@ decisions of 2026-10-25. One branch, one PR: `fix/review-durability-followups`.
       catch-up sweep); never clawed back.
 - [x] Moderators reach the admin review endpoints; the web page agrees.
 - [x] Rating breakdown keys `"1".."5"` everywhere; web reads both meanwhile.
-- [ ] Later release, once the API with whole-star keys is live on Render: remove
-      the `rating_<n>` fallback in `reviews-page.tsx` `starCount` and its test.
+- [x] Later release, once the API with whole-star keys is live on Render: remove
+      the `rating_<n>` fallback in `reviews-page.tsx` `starCount` and its
+      test. - done in code (audit 2026-12-07: no `rating_` left in
+      `apps/web/src`; removed 2026-11-14 (`open-work-2026-11-12.md:139`))
 - [x] One live review per order enforced by MongoDB (partial unique index, after
       a migration that resolves any duplicates).
 - [x] Merchant new-review email: at-least-once with dedupe (claim + sweep +
@@ -91,7 +93,9 @@ decisions of 2026-10-25. One branch, one PR: `fix/review-durability-followups`.
 - [x] One-sided parity tests read one shared source.
 - [x] `check:docs` green.
 - [x] Streak-caps adversarial review (four lenses) run and its findings closed.
-- [ ] `pnpm generate`; all gates green; four lenses on this branch.
+- [x] `pnpm generate`; all gates green; four lenses on this branch. - done in
+      code (audit 2026-12-07: `.claude/work/review-followups-2026-10.md:545`
+      closed note, 2026-10-25)
 
 ## Decisions
 

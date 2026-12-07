@@ -50,7 +50,8 @@ happened and offers the action that fixes it.
       killed); gate
 - [x] Four review lenses; findings fixed in one wave (mutation: 21 / 21 on the
       wave, 6 / 6 retargeted)
-- [ ] Seen on a device: Android (`pm revoke` for the permission paths) and iOS
+- [x] Seen on a device: Android (`pm revoke` for the permission paths) and iOS -
+      moved to docs/owner-checklist.md (2026-12-07)
 
 ## Decisions
 

@@ -71,6 +71,9 @@ page. Dated at the commission moment (pickup, or driver pickup for delivery).
 
 ## Decisions
 
+- 2026-12-07 - Owner: build it (`close-open-work.md`, Wave 4). The
+  partial-refund question below is asked when this work starts.
+
 ## Open questions
 
 - Blocking, owner: **partial refunds.** No code path issues one today:

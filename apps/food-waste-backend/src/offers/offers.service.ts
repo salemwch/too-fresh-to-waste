@@ -19,7 +19,7 @@ import {
   UpdateQuery,
 } from 'mongoose';
 
-import { UserRole, millimesOf, offerCategoriesOf } from '@foodwaste/shared';
+import { OPEN_ORDER_STATUSES, UserRole, millimesOf, offerCategoriesOf } from '@foodwaste/shared';
 import { CronLockName, CronLockTtl } from '../common/constants/cron-lock.constant';
 import { CronSchedule } from '../common/constants/cron-schedule.constant';
 import { CacheService } from '../common/services/cache.service';
@@ -126,6 +126,7 @@ import { validatedOfferPricing, type OfferPricing } from './utils/offer-pricing.
 import { paidPriceStages } from './utils/paid-price.stages';
 import { isPriceReduced, PRICE_REDUCED_PROJECTION } from './utils/price-reduced.util';
 import { pickupMinutes } from './utils/pickup-time.util';
+import { urgentWindowOf } from './utils/urgent-window.util';
 import {
   Offer,
   OfferDocument,
@@ -1515,9 +1516,7 @@ export class OffersService {
     workedOnEstablishments?: readonly string[],
   ): Promise<{ data: OfferCardDto[]; total: number }> {
     const userId = viewer.userId; // for isFavorite
-    // ✅ ENTERPRISE: DOS protection - limit max page size
-    const safeLimit = Math.min(limit, 100);
-    const skip = (page - 1) * safeLimit;
+    const skip = (page - 1) * limit;
     const query: MongoQuery = { isDeleted: { $ne: true } };
     const sort: MongoSort = {};
 
@@ -1774,7 +1773,7 @@ export class OffersService {
         { $sort: sort },
         // Pagination
         { $skip: skip },
-        { $limit: safeLimit },
+        { $limit: limit },
       ];
 
       const countPipeline: PipelineStage[] = [
@@ -1951,7 +1950,7 @@ export class OffersService {
         },
         { $sort: { distance: 1 } }, // Sort by distance (nearest first)
         { $skip: skip },
-        { $limit: safeLimit },
+        { $limit: limit },
       ];
 
       const countPipeline: PipelineStage[] = [
@@ -2009,7 +2008,7 @@ export class OffersService {
       { $match: query },
       { $sort: sort },
       { $skip: skip },
-      { $limit: safeLimit },
+      { $limit: limit },
       ...this.buildEstablishmentLookup(),
       ...this.buildMerchantLookup(),
     ];
@@ -3824,20 +3823,26 @@ export class OffersService {
    * the bags come back, so the status follows them (`writeWithStockSync`):
    * an offer the reservation sold out is on sale again.
    *
-   * Never more bags than are reserved, so the count never goes below zero
-   * (the offer would show bags it does not have): the write carries the
-   * check, so a reservation ending meanwhile is judged on the count as it is.
-   * QUANTITY_ABOVE_ZERO for a quantity of 0 or less (a negative one would
-   * add reservations), STOCK_RESERVATION_INVALID when fewer are reserved.
+   * `reservedQuantity` also counts the bags customers' open orders hold, so
+   * only what is left above them is the administrator's to release: releasing
+   * an order's bags would sell them twice. The orders are read in the same
+   * transaction as the write, and an order placed or ended meanwhile writes
+   * the same offer, so one of the two transactions retries on the other's
+   * result. Never more bags than are reserved, so the count never goes below
+   * zero. QUANTITY_ABOVE_ZERO for a quantity of 0 or less (a negative one
+   * would add reservations), RESERVATION_HELD_BY_ORDERS when orders hold the
+   * bags asked for, STOCK_RESERVATION_INVALID when fewer are reserved.
    */
   async cancelReservation(id: string, quantity: number): Promise<OfferDocument> {
     if (quantity <= 0) {
       throw new BadRequestException(appError('QUANTITY_ABOVE_ZERO'));
     }
+    let heldByOrders = 0;
     const written = await this.writeWithStockSync(async session => {
+      heldByOrders = await this.bagsHeldByOpenOrders(id, session);
       const offer = await this.offerModel
         .findOneAndUpdate(
-          { _id: new Types.ObjectId(id), reservedQuantity: { $gte: quantity } },
+          { _id: new Types.ObjectId(id), reservedQuantity: { $gte: quantity + heldByOrders } },
           { $inc: { reservedQuantity: -quantity } },
           { new: true, session },
         )
@@ -3846,14 +3851,54 @@ export class OffersService {
     });
 
     if (!written) {
-      const exists = await this.offerModel.exists({ _id: id });
-      throw exists
-        ? new BadRequestException(appError('STOCK_RESERVATION_INVALID'))
-        : new NotFoundException(appError('OFFER_NOT_FOUND'));
+      const offer = await this.offerModel.findById(id).select('reservedQuantity').lean().exec();
+      if (!offer) {
+        throw new NotFoundException(appError('OFFER_NOT_FOUND'));
+      }
+      const reserved = offer.reservedQuantity ?? 0;
+      throw new BadRequestException(
+        heldByOrders > 0 && quantity <= reserved
+          ? appError('RESERVATION_HELD_BY_ORDERS', {
+              releasable: Math.max(reserved - heldByOrders, 0),
+            })
+          : appError('STOCK_RESERVATION_INVALID'),
+      );
     }
     await this.afterStockSync(id, written.transitions, 'a cancelled reservation');
 
     return written.offer;
+  }
+
+  /**
+   * The bags of this offer that customers' open orders hold
+   * (`OPEN_ORDER_STATUSES`: placed and not yet fulfilled or ended), all of
+   * them inside `reservedQuantity`. Read through the shop's orders
+   * (`establishmentId, status` index), as `paidPriceStages` does.
+   */
+  private async bagsHeldByOpenOrders(id: string, session: ClientSession): Promise<number> {
+    const [row] = await this.offerModel
+      .aggregate<{ held: number }>([
+        { $match: { _id: new Types.ObjectId(id) } },
+        {
+          $lookup: {
+            from: 'orders',
+            localField: 'establishmentId',
+            foreignField: 'establishmentId',
+            let: { offerId: '$_id' },
+            pipeline: [
+              { $match: { status: { $in: OPEN_ORDER_STATUSES } } },
+              { $unwind: '$items' },
+              { $match: { $expr: { $eq: ['$items.offerId', '$$offerId'] } } },
+              { $group: { _id: null, held: { $sum: '$items.quantity' } } },
+            ],
+            as: 'open',
+          },
+        },
+        { $project: { _id: 0, held: { $ifNull: [{ $first: '$open.held' }, 0] } } },
+      ])
+      .session(session)
+      .exec();
+    return row?.held ?? 0;
   }
 
   /**
@@ -4018,8 +4063,7 @@ export class OffersService {
     maxDistanceMeters?: number,
     establishmentTypes?: readonly string[] | string,
   ): Promise<{ data: OfferCardDto[]; total: number }> {
-    const safeLimit = Math.min(limit, 100);
-    const skip = (page - 1) * safeLimit;
+    const skip = (page - 1) * limit;
 
     // Normalised through the same helper the cached urgent endpoint uses, so
     // the two endpoints cannot disagree about what a filter means.
@@ -4056,7 +4100,7 @@ export class OffersService {
         ...(this.buildMerchantLookup() as PipelineStage.FacetPipelineStage[]),
         { $sort: { availableUntil: 1 as const, createdAt: -1 as const } },
         { $skip: skip },
-        { $limit: safeLimit },
+        { $limit: limit },
       ],
       () => this.offerModel.countDocuments(offerQuery),
       typeMatch.length > 0,
@@ -4116,8 +4160,7 @@ export class OffersService {
     maxDistanceMeters?: number,
     establishmentTypes?: readonly string[] | string,
   ): Promise<{ data: OfferCardDto[]; total: number }> {
-    const safeLimit = Math.min(limit, 100);
-    const skip = (page - 1) * safeLimit;
+    const skip = (page - 1) * limit;
 
     // Normalised through the same helper the cached urgent endpoint uses, so
     // the two endpoints cannot disagree about what a filter means.
@@ -4156,7 +4199,7 @@ export class OffersService {
         ...(this.buildMerchantLookup() as PipelineStage.FacetPipelineStage[]),
         { $sort: { availableUntil: 1 as const, createdAt: -1 as const } },
         { $skip: skip },
-        { $limit: safeLimit },
+        { $limit: limit },
       ],
       () => this.offerModel.countDocuments(offerQuery),
       typeMatch.length > 0,
@@ -4210,6 +4253,8 @@ export class OffersService {
     limit: number = 10,
     userId?: string, // For isFavorite computation — applied after the cache, not inside it
   ): Promise<{ data: OfferCardDto[]; total: number }> {
+    // The routes already cap `limit` at 100; this keeps the shared cache to
+    // one key per page size a route can ask for, whoever calls the method.
     const safeLimit = Math.min(limit, 100);
 
     /*
@@ -4235,9 +4280,7 @@ export class OffersService {
   }
 
   private async fetchFeaturedOffers(page: number, limit: number): Promise<CachedOfferPage> {
-    // ✅ ENTERPRISE: DOS protection - limit max page size
-    const safeLimit = Math.min(limit, 100);
-    const skip = (page - 1) * safeLimit;
+    const skip = (page - 1) * limit;
 
     const now = new Date();
 
@@ -4259,7 +4302,7 @@ export class OffersService {
       ...this.buildMerchantLookup(),
       { $sort: { createdAt: -1 as const } },
       { $skip: skip },
-      { $limit: safeLimit },
+      { $limit: limit },
     ];
 
     const [offers, total] = await Promise.all([
@@ -4292,9 +4335,7 @@ export class OffersService {
     limit: number = 20,
     userId?: string, // NEW: For isFavorite computation
   ): Promise<{ data: OfferCardDto[]; total: number }> {
-    // ✅ ENTERPRISE: DOS protection - limit max page size
-    const safeLimit = Math.min(limit, 100);
-    const skip = (page - 1) * safeLimit;
+    const skip = (page - 1) * limit;
     const now = new Date();
 
     // ✅ CRITICAL FIX: $geoNear MUST be the FIRST stage in aggregation pipeline
@@ -4422,7 +4463,7 @@ export class OffersService {
           ...basePipeline,
           { $sort: { distance: 1 } }, // Sort by distance (nearest first)
           { $skip: skip },
-          { $limit: safeLimit },
+          { $limit: limit },
         ])
         .toArray(),
       establishmentModel
@@ -4571,9 +4612,9 @@ export class OffersService {
    * - Default: 1 hour (vs 24 hours for admin expiring endpoint)
    * - Includes merchant profileImage for card display
    *
-   * @param hoursUntilExpiry - Hours until expiry threshold (default: 1)
+   * @param hoursUntilExpiry - Hours until expiry threshold (default: 1, kept within 1-24)
    * @param page - Page number (1-indexed)
-   * @param limit - Items per page (max 100)
+   * @param limit - Items per page (kept within 1-100)
    * @returns Paginated urgent offers with total count, sorted by soonest expiring first
    */
   async getUrgentOffers(
@@ -4584,7 +4625,8 @@ export class OffersService {
     userLocation?: { latitude: number; longitude: number },
     establishmentTypes?: readonly string[] | string,
   ): Promise<{ data: OfferCardDto[]; total: number }> {
-    const safeLimit = Math.min(limit, 100);
+    // Bounded before either reaches the key: see `urgent-window.util.ts`.
+    const window = urgentWindowOf(hoursUntilExpiry, limit);
 
     /*
      * Normalised once, used for BOTH the key and the query. Deriving them
@@ -4608,12 +4650,12 @@ export class OffersService {
      */
     const cached = await this.cacheService.getOrSetInNamespace<CachedOfferPage>(
       URGENT_LIST,
-      `${hoursUntilExpiry}:${page}:${safeLimit}${cacheSegment}`,
+      `${window.hoursUntilExpiry}:${page}:${window.limit}${cacheSegment}`,
       async () => {
         const shared = await this.fetchExpiringOffers(
-          hoursUntilExpiry,
+          window.hoursUntilExpiry,
           page,
-          safeLimit,
+          window.limit,
           typeFilter,
         );
         return shared;
@@ -4653,9 +4695,6 @@ export class OffersService {
    * @returns Recommended offers array
    */
   async getRecommendedOffers(userId: string, limit: number = 20): Promise<OfferCardDto[]> {
-    // ✅ ENTERPRISE: DOS protection - limit max page size
-    const safeLimit = Math.min(limit, 100);
-
     // Step 1: Fetch establishment/category signals AND offer IDs in parallel (single round-trip).
     // Both query the favorites collection — running them concurrently halves the DB wait time.
     const [favoriteSignals, favoriteOfferIds] = await Promise.all([
@@ -4672,7 +4711,7 @@ export class OffersService {
         `User ${userId} has no favorites, returning featured offers`,
         'OffersService',
       );
-      const result = await this.getFeaturedOffers(1, safeLimit, userId);
+      const result = await this.getFeaturedOffers(1, limit, userId);
       return result.data;
     }
 
@@ -4802,7 +4841,7 @@ export class OffersService {
           urgencyScore: 1,
         },
       },
-      { $limit: safeLimit },
+      { $limit: limit },
     ];
 
     const offers = await this.offerModel.aggregate(pipeline).exec();

@@ -37,6 +37,7 @@ import {
 import { UpdateSystemConfigDto } from '../dto/system-config.dto';
 import { AdminOnlyGuard } from '../guards/admin-only.guard';
 import { type ConfigExportData, SystemConfigService } from '../services/system-config.service';
+import { LimitQuery } from '../../common/pipes/query-params.pipe';
 
 @ApiTags('Admin System Configuration')
 @Controller('admin/config')
@@ -107,14 +108,10 @@ export class SystemConfigController {
     description: 'Configuration history retrieved successfully',
     type: [SystemConfigResponseDto],
   })
-  @ApiQuery({
-    name: 'limit',
-    required: false,
-    type: Number,
-    description: 'Maximum number of results (default: 20)',
-  })
-  async getConfigHistory(@Query('limit') limit?: number): Promise<ISystemConfig[]> {
-    const result = await this.systemConfigService.getConfigHistory(limit ?? 20);
+  async getConfigHistory(
+    @LimitQuery({ default: 20, max: 100 }) limit: number,
+  ): Promise<ISystemConfig[]> {
+    const result = await this.systemConfigService.getConfigHistory(limit);
     return result;
   }
 

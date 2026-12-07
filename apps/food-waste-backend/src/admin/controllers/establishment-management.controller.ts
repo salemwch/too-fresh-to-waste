@@ -49,6 +49,7 @@ import { AdminOnlyGuard } from '../guards/admin-only.guard';
 import { toAuditLogItem } from '../mappers/audit-log-item.mapper';
 import { EstablishmentManagementService } from '../services/establishment-management.service';
 import { ObjectIdParam } from '../../common/pipes/object-id.pipe';
+import { LimitQuery } from '../../common/pipes/query-params.pipe';
 
 @ApiTags('Admin Establishment Management')
 @Controller('admin/establishments')
@@ -82,14 +83,10 @@ export class EstablishmentManagementController {
     description: 'Pending approvals retrieved successfully, oldest first',
     type: [AdminEstablishmentResponseDto],
   })
-  @ApiQuery({
-    name: 'limit',
-    required: false,
-    type: Number,
-    description: 'Maximum number of results (default: 50)',
-  })
-  async getPendingApprovals(@Query('limit') limit?: number): Promise<IEstablishment[]> {
-    const result = await this.establishmentManagementService.getPendingApprovals(limit ?? 50);
+  async getPendingApprovals(
+    @LimitQuery({ default: 50, max: 100 }) limit: number,
+  ): Promise<IEstablishment[]> {
+    const result = await this.establishmentManagementService.getPendingApprovals(limit);
     return result;
   }
 

@@ -44,7 +44,11 @@ a month, yearly 12x, VAT not separated.
 - [ ] `ProSubscriptionGuard`: read the caller's establishment (owner with
       several points picks the one in the request), and require a paid,
       unexpired plan, not only `subscriptionTier === 'pro'`.
-- [ ] Location manager reads their point's plan (read-only, no pay button).
+- [x] Location manager reads their point's plan (read-only, no pay button). -
+      done in code (audit 2026-12-07:
+      `apps/food-waste-backend/src/subscription/subscription.controller.ts:25-37`
+      (status read by MERCHANT and LOCATION_MANAGER, initiate MERCHANT only);
+      `apps/web/src/components/dashboard/merchant/trial-status-banner.tsx:24-43`)
 - [ ] Invoice / receipt shows HT, TVA 19%, TTC.
 
 ## Decisions
@@ -102,6 +106,11 @@ a month, yearly 12x, VAT not separated.
   Prices table above shows. The merchant plan dialog shows the price per day as
   decided on 2026-11-05. The table task here stays open for the pricing page and
   the organization prices.
+- 2026-12-07 - Owner: build organization billing (`close-open-work.md`, Wave 4).
+  ClicToPay replaces Konnect (owner 2026-12-02), so "one Konnect payment" in the
+  checkout task now reads "one ClicToPay payment". The provider confirmation
+  (merchant-initiated charges on a stored card) and the tax numbers for the
+  invoice are asked when the work starts.
 
 ## Open questions
 

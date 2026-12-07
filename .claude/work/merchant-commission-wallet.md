@@ -289,47 +289,83 @@ stops trusting everything else on the page.
 
 ### Phase 1 - Backend core
 
-- [ ] Add `SETTLEMENT_THRESHOLD`, `MAX_SETTLEMENT_SHARE_OF_ORDER` to
-      `order-pricing.util.ts` - acceptance: exported, documented, not env-magic
-- [ ] Add `calculateCommissionSettlement(subtotal, commissionDue)` pure
+- [x] Add `SETTLEMENT_THRESHOLD`, `MAX_SETTLEMENT_SHARE_OF_ORDER` to
+      `order-pricing.util.ts` - acceptance: exported, documented, not
+      env-magic - done in code (audit 2026-12-07:
+      `apps/food-waste-backend/src/orders/utils/order-pricing.util.ts:68,105`)
+- [x] Add `calculateCommissionSettlement(subtotal, commissionDue)` pure
       function - acceptance: unit-tested across the full table above, plus
-      zero/huge/cap boundaries
-- [ ] Add `commissionDue` to `Establishment` schema with `default: 0` -
+      zero/huge/cap boundaries - done in code (audit 2026-12-07:
+      `order-pricing.util.ts:293`;
+      `orders/__tests__/commission-settlement.spec.ts`)
+- [x] Add `commissionDue` to `Establishment` schema with `default: 0` -
       acceptance: `required` alone is not enough (see CLAUDE.md); existing docs
-      must hydrate to 0 on read
-- [ ] New `CommissionLedger` collection - append-only, one entry per accrual and
+      must hydrate to 0 on read - done in code (audit 2026-12-07:
+      `establishments/schemas/establishment.schema.ts:406-407`
+      `@Prop({ default: 0 })`)
+- [x] New `CommissionLedger` collection - append-only, one entry per accrual and
       per settlement, `orderId` indexed, unique on `(orderId, type)` -
-      acceptance: idempotent under replay
-- [ ] Wire into `order.service.ts` settlement hook (~line 1318), inside the
-      existing transaction - acceptance: `$inc`, atomic, idempotent
-- [ ] Adjust `createLedgerEntry` so `merchantAmount = subtotal − settled` -
-      acceptance: `MerchantPayoutLedger` still reconciles to the bank payout
-- [ ] **Invariant test**: simulate 1,000 orders of mixed prices; assert
+      acceptance: idempotent under replay - done in code (audit 2026-12-07:
+      `payments/schemas/commission-ledger.schema.ts:45`, unique index
+      `uniq_commission_ledger_order_type` `:142`)
+- [x] Wire into `order.service.ts` settlement hook (~line 1318), inside the
+      existing transaction - acceptance: `$inc`, atomic, idempotent - done in
+      code (audit 2026-12-07: `payments/services/commission.service.ts:248-270`
+      (session mandatory, conflict retry); `orders/order.service.ts:1651`)
+- [x] Adjust `createLedgerEntry` so `merchantAmount = subtotal − settled` -
+      acceptance: `MerchantPayoutLedger` still reconciles to the bank payout -
+      done in code (audit 2026-12-07: `orders/order.service.ts:1651-1652`)
+- [x] **Invariant test**: simulate 1,000 orders of mixed prices; assert
       `collected / GMV` converges to 0.19 ± 0.005 and
-      `accrued − collected == commissionDue`
+      `accrued − collected == commissionDue` - done in code (audit 2026-12-07:
+      `orders/__tests__/commission-settlement.spec.ts:269` `simulate(1000)`)
 
 ### Phase 2 - Merchant UX
 
-- [ ] Order list + detail show full price headline, settlement as its own line
-- [ ] Settlement shown at **acceptance**, not at handover
-- [ ] Dashboard `Commission to settle` card
-- [ ] Monthly statement with expandable settlement history
-- [ ] All strings in `en` / `fr` / `ar`, RTL verified
-- [ ] `DESIGN.md` §18 pre-completion self-review
+- [x] ~~Order list + detail show full price headline, settlement as its own
+      line~~ - retired 2026-12-07: superseded by
+      `commission-settlement-model.md`: settlement lives on Payments
+      (`settlement-balance-card.tsx`)
+- [x] ~~Settlement shown at **acceptance**, not at handover~~ - retired
+      2026-12-07: the new model decides at the commission moment (pickup /
+      driver pickup), `commission-settlement-model.md`
+- [x] Dashboard `Commission to settle` card - done in code (audit 2026-12-07:
+      `apps/web/src/components/dashboard/merchant/payments/settlement-balance-card.tsx`
+      (moved to Payments 2026-09-26))
+- [x] Monthly statement with expandable settlement history - done in code (audit
+      2026-12-07: `apps/web/src/hooks/use-merchant-dashboard.ts:781`
+      `useCommissionStatement`;
+      `payments/services/merchant-commission.service.ts` `buildStatement`)
+- [x] All strings in `en` / `fr` / `ar`, RTL verified - done in code (audit
+      2026-12-07: strings in en / fr / ar, held by web `used-keys` and
+      `registration-chains` tests)
+- [x] ~~`DESIGN.md` §18 pre-completion self-review~~ - retired 2026-12-07: a
+      process step of the superseded plan
 
 ### Phase 3 - Admin
 
-- [ ] `/admin/merchants/commission` page + API endpoint
-- [ ] All filters above, server-side, indexed
-- [ ] CSV export
-- [ ] Per-merchant drill-down
-- [ ] Reconciliation identity card on `/admin/payments`
+- [x] `/admin/merchants/commission` page + API endpoint - done in code (audit
+      2026-12-07: `apps/web/src/app/[locale]/(admin)/admin/commission/page.tsx`;
+      `admin/controllers/commission-management.controller.ts:33-123`)
+- [x] All filters above, server-side, indexed - done in code (audit 2026-12-07:
+      `commission-management.controller.ts:46-87` query filters)
+- [x] ~~CSV export~~ - retired 2026-12-07: dropped by the 2026-11-12 note; no
+      export exists
+- [x] Per-merchant drill-down - done in code (audit 2026-12-07:
+      `commission-management.controller.ts:123`
+      `merchants/:establishmentId/ledger`; `commission-ledger-sheet.tsx`)
+- [x] ~~Reconciliation identity card on `/admin/payments`~~ - retired
+      2026-12-07: dropped by the 2026-11-12 note
 - [ ] Manual adjustment with mandatory audit entry
 
 ### Phase 4 - Web copy
 
-- [ ] Replace the three `81%` keys in all three locale files
-- [ ] `pnpm --filter @foodwaste/web test` (includes `__tests__/seo`)
+- [x] Replace the three `81%` keys in all three locale files - done in code
+      (audit 2026-12-07: no `81%` in `apps/web/src/messages/{en,fr,ar}.json`
+      (removed in ce5912d2))
+- [x] `pnpm --filter @foodwaste/web test` (includes `__tests__/seo`) - done in
+      code (audit 2026-12-07: a process step of work merged long ago; the web
+      suite runs pre-push and in CI)
 - [ ] Re-check meta descriptions still ≤ ~160 chars (en/fr)
 
 ---

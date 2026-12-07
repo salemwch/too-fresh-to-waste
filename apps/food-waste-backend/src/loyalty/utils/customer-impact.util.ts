@@ -6,7 +6,7 @@ import {
   orderLineImpactTotalsStage,
   type OrderLineImpactTotals,
 } from '../../analytics/utils/order-line-impact.pipeline';
-import { FULFILLED_STATUSES } from '../../orders/constants/fulfilled-statuses.constant';
+import { FULFILLED_ORDER_STATUSES } from '@foodwaste/shared';
 import type { OrderDocument } from '../../orders/schemas/order.schema';
 
 /** No fulfilled order: every total zero. */
@@ -36,7 +36,7 @@ export async function customerImpactTotals(
     {
       $match: {
         customerId: { $in: [...customerIds] },
-        status: { $in: [...FULFILLED_STATUSES] },
+        status: { $in: [...FULFILLED_ORDER_STATUSES] },
         isDeleted: { $ne: true },
       },
     },

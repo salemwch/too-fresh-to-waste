@@ -44,7 +44,9 @@ export interface ProximitySearchOptions {
   offerCategories?: string[] | undefined;
   minRating?: number | undefined;
   maxPrice?: number | undefined;
-  onlyActive?: boolean | undefined;
+  // No `onlyActive`: every search lists ACTIVE shops only, whoever asks. The
+  // option used to widen it to every shop not REJECTED, and the public routes
+  // let any caller set it.
 }
 
 interface OfferEstablishmentLookupResult {
@@ -169,10 +171,7 @@ export class ProximitySearchService {
        * The geo predicate itself is NOT here — $geoNear owns it.
        */
       const matchConditions: FilterQuery<EstablishmentDocument> = {
-        status:
-          options.onlyActive !== false
-            ? EstablishmentStatus.ACTIVE
-            : { $ne: EstablishmentStatus.REJECTED },
+        status: EstablishmentStatus.ACTIVE,
         isActive: true,
       };
 
@@ -342,10 +341,7 @@ export class ProximitySearchService {
       );
 
       // First, get establishments within the search radius
-      const establishmentResults = await this.searchEstablishments(searchDto, {
-        ...options,
-        onlyActive: true,
-      });
+      const establishmentResults = await this.searchEstablishments(searchDto, options);
 
       if (establishmentResults.length === 0) {
         return [];
@@ -648,7 +644,8 @@ export class ProximitySearchService {
         limit: 10,
       };
 
-      return await this.searchEstablishments(searchDto, { onlyActive: true });
+      const nearby = await this.searchEstablishments(searchDto);
+      return nearby;
     } catch (error) {
       this.logger.error('Failed to get nearby establishments:', error);
       throw error;
@@ -670,10 +667,8 @@ export class ProximitySearchService {
         limit: 50,
       };
 
-      return await this.searchEstablishments(searchDto, {
-        onlyActive: true,
-        includeEstablishments: true,
-      });
+      const nearby = await this.searchEstablishments(searchDto);
+      return nearby;
     } catch (error) {
       this.logger.error('Failed to get establishments in delivery radius:', error);
       throw error;
@@ -702,10 +697,7 @@ export class ProximitySearchService {
 
       // ── Non-geo filters (passed to $geoNear's `query`, see pipeline) ────
       const matchConditions: FilterQuery<EstablishmentDocument> = {
-        status:
-          options.onlyActive !== false
-            ? EstablishmentStatus.ACTIVE
-            : { $ne: EstablishmentStatus.REJECTED },
+        status: EstablishmentStatus.ACTIVE,
         isActive: true,
       };
 

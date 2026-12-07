@@ -436,6 +436,31 @@ class AuthService {
     return response;
   }
 
+  /**
+   * Verifies an email address without signing this device in, for a link it
+   * did not ask for (R-MOB-1, `docs/security/csrf-design.md`): signing in from
+   * any link would let someone send their own link and have this phone use
+   * their account. The backend opens a session with every verification, so it
+   * is ended at once and its tokens are kept nowhere. Ending it is best effort:
+   * the email is verified either way, and the unused session expires.
+   */
+  public async verifyEmailWithoutSignIn(token: string): Promise<void> {
+    const response = await this.verifyEmail({ token });
+    const accessToken = response.tokens?.accessToken;
+    if (!accessToken) {
+      return;
+    }
+    try {
+      await this.logout(accessToken);
+    } catch (error) {
+      Logger.warn(
+        'Could not end the session a verification opened',
+        undefined,
+        error instanceof Error ? error : undefined,
+      );
+    }
+  }
+
   // User profile
   public async getCurrentUser(accessToken: string): Promise<User> {
     Logger.debug('Fetching current user profile');

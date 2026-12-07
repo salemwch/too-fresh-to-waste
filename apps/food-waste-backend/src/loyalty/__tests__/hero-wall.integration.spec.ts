@@ -27,7 +27,7 @@
 import { randomBytes } from 'crypto';
 import type { AddressInfo } from 'net';
 
-import { OrderStatus, UserRole, UserStatus } from '@foodwaste/shared';
+import { FULFILLED_ORDER_STATUSES, OrderStatus, UserRole, UserStatus } from '@foodwaste/shared';
 import { INestApplication } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
@@ -62,7 +62,6 @@ import {
 } from '../../establishments/schemas/establishment.schema';
 import { LeaderboardCacheService } from '../../leaderboard/leaderboard-cache.service';
 import { SmsNotificationService } from '../../notifications/services/sms-notification.service';
-import { FULFILLED_STATUSES } from '../../orders/constants/fulfilled-statuses.constant';
 import { Order, OrderSchema } from '../../orders/schemas/order.schema';
 import { RedisService } from '../../redis/redis.service';
 import { User, UserSchema } from '../../users/schemas/user.schema';
@@ -783,7 +782,7 @@ describe('Heroes Wall - consent and the public wall', () => {
       const sousse = await aShop('Sousse');
       const tunis = await aShop('Tunis');
       const notFulfilled = Object.values(OrderStatus).filter(
-        status => !FULFILLED_STATUSES.includes(status),
+        status => !FULFILLED_ORDER_STATUSES.includes(status),
       );
       expect(notFulfilled.length).toBeGreaterThan(0);
       await orders().insertMany([
@@ -793,7 +792,7 @@ describe('Heroes Wall - consent and the public wall', () => {
       expect(await cityOf()).toBe('Tunis');
     });
 
-    it.each(FULFILLED_STATUSES)('counts a %s order', async status => {
+    it.each(FULFILLED_ORDER_STATUSES)('counts a %s order', async status => {
       const hero = await seedHero();
       const sousse = await aShop('Sousse');
       await orders().insertMany([anOrder(hero.userId, sousse, status)]);

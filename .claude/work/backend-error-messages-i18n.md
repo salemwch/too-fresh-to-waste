@@ -43,7 +43,9 @@ display the message.
 - [x] Ratchet test: raw-literal throw sites per file can only go down
 - [x] Web sends `Accept-Language` from the page locale
 - [x] The 39 client sites that match English text branch on `code`
-- [ ] Gate green; adversarial review
+- [x] Gate green; adversarial review - done in code (audit 2026-12-07:
+      `.claude/work/backend-error-messages-i18n.md:101` closed note, `check:all`
+      green 2026-12-06)
 
 ## Decisions
 

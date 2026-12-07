@@ -40,7 +40,8 @@ rebuild the card as concept A ("Impact ledger", owner pick 2026-11-07).
 - [x] Analytics reads through `fmt.impact`, units translated, water KPI added
 - [x] Web parity test: card and the real Analytics page from one body, in en /
       fr / ar, every figure equal (red when Analytics rounds CO₂ again)
-- [ ] Owner: look at the card in en / fr / ar, light and dark, at 360 px
+- [x] Owner: look at the card in en / fr / ar, light and dark, at 360 px - moved
+      to docs/owner-checklist.md (2026-12-07)
 
 ## Decisions
 

@@ -5,7 +5,6 @@ import {
   Get,
   ParseBoolPipe,
   ParseFloatPipe,
-  ParseIntPipe,
   Query,
   UseGuards,
 } from '@nestjs/common';
@@ -16,11 +15,14 @@ import { RolesGuard } from '../../auth/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { QueryOptimizer } from '../../common/utils/query-optimization.util';
 import {
+  COMMISSION_SORT_KEYS,
   CommissionManagementService,
   type CommissionSortKey,
 } from '../services/commission-management.service';
+import { SORT_ORDERS, type SortOrder } from '../../common/constants/sort-order.constant';
 import { ObjectIdParam } from '../../common/pipes/object-id.pipe';
 import { CommissionMerchantRowDto } from '../dto/commission-management-response.dto';
+import { LimitQuery, OneOfQuery, PageQuery } from '../../common/pipes/query-params.pipe';
 
 @ApiTags('Admin — Commission')
 @Controller('admin/commission')
@@ -51,8 +53,6 @@ export class CommissionManagementController {
     type: CommissionMerchantRowDto,
     isArray: true,
   })
-  @ApiQuery({ name: 'page', required: false, type: Number })
-  @ApiQuery({ name: 'limit', required: false, type: Number })
   @ApiQuery({ name: 'search', required: false, type: String })
   @ApiQuery({ name: 'city', required: false, type: String })
   @ApiQuery({ name: 'minDue', required: false, type: Number })
@@ -66,11 +66,9 @@ export class CommissionManagementController {
   @ApiQuery({ name: 'neverSettled', required: false, type: Boolean })
   @ApiQuery({ name: 'from', required: false, type: String })
   @ApiQuery({ name: 'to', required: false, type: String })
-  @ApiQuery({ name: 'sortBy', required: false, type: String })
-  @ApiQuery({ name: 'sortOrder', required: false, enum: ['asc', 'desc'] })
   async listMerchants(
-    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
-    @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit: number,
+    @PageQuery() page: number,
+    @LimitQuery({ default: 20, max: 100 }) limit: number,
     @Query('search') search?: string,
     @Query('city') city?: string,
     @Query('minDue', new DefaultValuePipe(undefined), new ParseFloatPipe({ optional: true }))
@@ -87,8 +85,8 @@ export class CommissionManagementController {
     neverSettled?: boolean,
     @Query('from') from?: string,
     @Query('to') to?: string,
-    @Query('sortBy') sortBy?: CommissionSortKey,
-    @Query('sortOrder') sortOrder?: 'asc' | 'desc',
+    @OneOfQuery('sortBy', COMMISSION_SORT_KEYS) sortBy?: CommissionSortKey,
+    @OneOfQuery('sortOrder', SORT_ORDERS) sortOrder?: SortOrder,
   ) {
     const result = await this.commissionService.listMerchants({
       page,
@@ -123,12 +121,10 @@ export class CommissionManagementController {
   @Get('merchants/:establishmentId/ledger')
   @ApiOperation({ summary: 'Every commission movement for one establishment' })
   @ApiResponse({ status: 200, description: 'Commission ledger retrieved' })
-  @ApiQuery({ name: 'page', required: false, type: Number })
-  @ApiQuery({ name: 'limit', required: false, type: Number })
   async getLedger(
     @ObjectIdParam('establishmentId') establishmentId: string,
-    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
-    @Query('limit', new DefaultValuePipe(50), ParseIntPipe) limit: number,
+    @PageQuery() page: number,
+    @LimitQuery({ default: 50, max: 200 }) limit: number,
   ) {
     const result = await this.commissionService.getLedger(establishmentId, page, limit);
 

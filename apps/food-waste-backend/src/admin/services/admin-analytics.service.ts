@@ -14,7 +14,7 @@ import { User, UserDocument } from '../../users/schemas/user.schema';
 import { CacheService } from '../../common/services/cache.service';
 import { BUSINESS_TIMEZONE, TimezoneUtil } from '../../common/utils/timezone.util';
 import { PLATFORM_FOOD_SHARE } from '../../orders/utils/order-pricing.util';
-import { FULFILLED_STATUSES } from '../../orders/constants/fulfilled-statuses.constant';
+import { FULFILLED_ORDER_STATUSES } from '@foodwaste/shared';
 
 import { GetAnalyticsQueryDto, AnalyticsPeriodType } from '../dto/admin-analytics.dto';
 import {
@@ -424,7 +424,7 @@ export class AdminAnalyticsService {
                 total: { $sum: 1 },
                 completed: {
                   $sum: {
-                    $cond: [{ $in: ['$status', [...FULFILLED_STATUSES]] }, 1, 0],
+                    $cond: [{ $in: ['$status', [...FULFILLED_ORDER_STATUSES]] }, 1, 0],
                   },
                 },
               },
@@ -637,7 +637,7 @@ export class AdminAnalyticsService {
         $gte: period.startDate,
         $lte: period.endDate,
       },
-      status: { $in: FULFILLED_STATUSES },
+      status: { $in: FULFILLED_ORDER_STATUSES },
     };
 
     const pipeline = [
@@ -766,7 +766,7 @@ export class AdminAnalyticsService {
   /**
    * The share of the previous window's customers who bought again in this one,
    * as a percentage. A customer counts for a window when an order of theirs
-   * reached them (`FULFILLED_STATUSES`) and was placed in it. The previous
+   * reached them (`FULFILLED_ORDER_STATUSES`) and was placed in it. The previous
    * window is as long as this one and ends where it starts, half-open, so an
    * order at that instant is in this window only. 0 when the previous window
    * had no customers.
@@ -782,7 +782,7 @@ export class AdminAnalyticsService {
       const [result] = await this.orderModel.aggregate<RetentionAggregationResult>([
         {
           $match: {
-            status: { $in: [...FULFILLED_STATUSES] },
+            status: { $in: [...FULFILLED_ORDER_STATUSES] },
             createdAt: { $gte: previousPeriodStart, $lte: period.endDate },
           },
         },
@@ -892,7 +892,7 @@ export class AdminAnalyticsService {
    * It summed `pricing.total` over every order an establishment ever had,
    * expired and cancelled ones included, whatever the period: production's
    * only merchant "sold" 54 TND against 39 TND of platform revenue for all
-   * time. Revenue now counts FULFILLED_STATUSES in the period, as every other
+   * time. Revenue now counts FULFILLED_ORDER_STATUSES in the period, as every other
    * revenue figure does, so the ranking adds up to `revenue.totalRevenue`.
    * `totalOrders` is every order placed in the period and `completionRate` the
    * share of them that earned. An establishment with no order in the period is
@@ -902,7 +902,7 @@ export class AdminAnalyticsService {
     period: AnalyticsPeriod,
     limit: number,
   ): Promise<EstablishmentPerformance[]> {
-    const earned = { $in: ['$status', [...FULFILLED_STATUSES]] };
+    const earned = { $in: ['$status', [...FULFILLED_ORDER_STATUSES]] };
     const pipeline: PipelineStage[] = [
       { $match: { createdAt: { $gte: period.startDate, $lte: period.endDate } } },
       {
@@ -1014,7 +1014,7 @@ export class AdminAnalyticsService {
                   $expr: {
                     $and: [
                       { $eq: ['$offerId', '$$offerId'] },
-                      { $in: ['$status', [...FULFILLED_STATUSES]] },
+                      { $in: ['$status', [...FULFILLED_ORDER_STATUSES]] },
                     ],
                   },
                 },
@@ -1118,7 +1118,7 @@ export class AdminAnalyticsService {
         {
           $match: {
             // Only food that actually reached a customer counts as rescued.
-            status: { $in: FULFILLED_STATUSES },
+            status: { $in: FULFILLED_ORDER_STATUSES },
             isDeleted: { $ne: true },
             // Attribute by when the rescue happened, not when the offer was listed.
             createdAt: { $gte: period.startDate, $lte: period.endDate },
@@ -1190,7 +1190,7 @@ export class AdminAnalyticsService {
       {
         $match: {
           createdAt: { $gte: startDate, $lte: endDate },
-          status: { $in: FULFILLED_STATUSES },
+          status: { $in: FULFILLED_ORDER_STATUSES },
         },
       },
       {
@@ -1214,7 +1214,7 @@ export class AdminAnalyticsService {
             $gte: period.startDate,
             $lte: period.endDate,
           },
-          status: { $in: FULFILLED_STATUSES },
+          status: { $in: FULFILLED_ORDER_STATUSES },
         },
       },
       {

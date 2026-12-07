@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 
-import { FULFILLED_STATUSES } from '../../orders/constants/fulfilled-statuses.constant';
+import { FULFILLED_ORDER_STATUSES } from '@foodwaste/shared';
 import { TimezoneUtil } from '../../common/utils/timezone.util';
 import { Order, OrderDocument } from '../../orders/schemas/order.schema';
 import {
@@ -69,7 +69,7 @@ function fulfilledMatch(scope: SalesScope, since?: Date): Record<string, unknown
   }
   return {
     ...scoped,
-    status: { $in: FULFILLED_STATUSES },
+    status: { $in: FULFILLED_ORDER_STATUSES },
     isDeleted: { $ne: true },
     ...(since ? { createdAt: { $gte: since } } : {}),
   };
@@ -131,7 +131,7 @@ export class SustainabilityService {
 
   /**
    * People the scope served, all time: distinct customers of the orders the
-   * impact counts (`FULFILLED_STATUSES`), so the food reached each of them.
+   * impact counts (`FULFILLED_ORDER_STATUSES`), so the food reached each of them.
    * Not the earnings population, which also counts a delivery still with the
    * driver or failed after pickup.
    */

@@ -21,6 +21,7 @@ import {
 
 import { SanitizeNumeric, SanitizeText } from '../../common/decorators/sanitize.decorator';
 import { MAX_ACCURACY_METERS } from '../constants/driver-report.constants';
+import { LATITUDE, LONGITUDE } from '../../common/constants/coordinates.constant';
 
 /**
  * The driver types, at the door, the code the customer shows him. The code is
@@ -79,8 +80,8 @@ export class FailDeliveryDto {
    */
   @ApiPropertyOptional({
     type: Number,
-    minimum: -90,
-    maximum: 90,
+    minimum: LATITUDE.min,
+    maximum: LATITUDE.max,
     description: 'Send with lng, or neither.',
   })
   @ValidateIf((dto: FailDeliveryDto) => dto.lat !== undefined || dto.lng !== undefined)
@@ -90,8 +91,8 @@ export class FailDeliveryDto {
 
   @ApiPropertyOptional({
     type: Number,
-    minimum: -180,
-    maximum: 180,
+    minimum: LONGITUDE.min,
+    maximum: LONGITUDE.max,
     description: 'Send with lat, or neither.',
   })
   @ValidateIf((dto: FailDeliveryDto) => dto.lat !== undefined || dto.lng !== undefined)

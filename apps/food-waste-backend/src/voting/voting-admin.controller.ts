@@ -10,8 +10,6 @@ import {
   UseGuards,
   HttpCode,
   HttpStatus,
-  ParseIntPipe,
-  DefaultValuePipe,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 
@@ -31,6 +29,7 @@ import {
 import { VotingPrizeAdminService } from './services/voting-prize-admin.service';
 import { VotingService } from './voting.service';
 import { ObjectIdParam } from '../common/pipes/object-id.pipe';
+import { PageQuery, LimitQuery } from '../common/pipes/query-params.pipe';
 
 @ApiTags('Voting Admin')
 @ApiBearerAuth()
@@ -48,8 +47,8 @@ export class VotingAdminController {
   @ApiOperation({ summary: 'List all voting cycles (paginated)' })
   @ApiResponse({ status: 200, description: 'Paginated list of voting cycles' })
   async listCycles(
-    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
-    @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
+    @PageQuery() page: number,
+    @LimitQuery({ default: 10, max: 100 }) limit: number,
   ) {
     const data = await this.votingService.listCycles(page, limit);
     return {
@@ -152,8 +151,8 @@ export class VotingAdminController {
   @ApiOperation({ summary: 'List all prize claims (paginated, filterable)' })
   @ApiResponse({ status: 200, description: 'Paginated prize claims' })
   async listPrizeClaims(
-    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
-    @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit: number,
+    @PageQuery() page: number,
+    @LimitQuery({ default: 20, max: 100 }) limit: number,
     @Query('status') status?: string,
     @Query('source') source?: string,
   ) {

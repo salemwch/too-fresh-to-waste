@@ -48,7 +48,8 @@ chose this on 2026-10-17 to cut sign-up time. The last name stays available
 - [x] Mobile Edit Profile: last name optional, and checked only when the user
       changes it, so neither an empty nor an odd stored one blocks saving.
 - [x] Mobile initials and display name use whichever names exist.
-- [ ] Gate above green; checked on the OPPO.
+- [x] Gate above green; checked on the OPPO. - moved to docs/owner-checklist.md
+      (2026-12-07); the gate ran at merge
 
 ## Decisions
 

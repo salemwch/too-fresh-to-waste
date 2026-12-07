@@ -35,7 +35,15 @@
  *
  *   MONGO_TEST_URI="..." pnpm --filter @foodwaste/backend test:db
  */
-import { BULK_OFFER_REFUSAL_CODES, UserRole, UserStatus } from '@foodwaste/shared';
+import {
+  BULK_OFFER_REFUSAL_CODES,
+  ENDED_ORDER_STATUSES,
+  FULFILLED_ORDER_STATUSES,
+  OPEN_ORDER_STATUSES,
+  OrderStatus,
+  UserRole,
+  UserStatus,
+} from '@foodwaste/shared';
 import type { CanActivate, ExecutionContext, INestApplication } from '@nestjs/common';
 import { getModelToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
@@ -1824,6 +1832,113 @@ describe('Offer counts stay true through every write (real MongoDB, HTTP)', () =
       );
 
       expect(r).toEqual({ status: 404, code: 'OFFER_NOT_FOUND' });
+    });
+
+    /*
+     * `reservedQuantity` also counts the bags customers' open orders hold.
+     * Only what is left above them is the administrator's: releasing an
+     * order's bags would put them on sale while the customer still comes for
+     * them. Each order below is stored as the order flow leaves it, with its
+     * bags already inside `reservedQuantity`.
+     */
+    describe("never releases bags customers' orders hold", () => {
+      const orders = () => connection.collection('orders');
+
+      afterEach(async () => {
+        await orders().deleteMany({});
+      });
+
+      /** An order of shop A for `lines` ([offer, bags]), in `status`. */
+      const order = async (
+        status: OrderStatus,
+        lines: ReadonlyArray<readonly [Types.ObjectId, number]>,
+      ): Promise<void> => {
+        await orders().insertOne({
+          establishmentId: establishmentA,
+          customerId: new Types.ObjectId(),
+          status,
+          items: lines.map(([offerId, quantity]) => ({ offerId, quantity, totalPrice: 8 })),
+          createdAt: new Date(),
+        });
+      };
+
+      const cancel = async (id: Types.ObjectId, quantity: number): Promise<Reply> => {
+        const reply = await send(ADMIN, 'PATCH', `/offers/${id.toHexString()}/cancel-reservation`, {
+          quantity,
+        });
+        return reply;
+      };
+
+      it("releases the administrator's bags and refuses the orders' ones, naming how many are free", async () => {
+        // 3 reserved: 2 by a confirmed order, 1 by the administrator.
+        const id = await put(OfferStatus.ACTIVE, { reservedQuantity: 3 });
+        await order(OrderStatus.CONFIRMED, [[id, 2]]);
+
+        caller = ADMIN;
+        const res = await fetch(`${base}/offers/${id.toHexString()}/cancel-reservation`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ quantity: 2 }),
+        });
+        const refused = (await res.json()) as Json;
+        expect([res.status, refused['code'], refused['message']]).toEqual([
+          400,
+          'RESERVATION_HELD_BY_ORDERS',
+          "Customers' orders hold some of these bags. You can release up to 1.",
+        ]);
+        expect((await stored(id))['reservedQuantity']).toBe(3);
+
+        expect(await cancel(id, 1)).toEqual(OK);
+        expect((await stored(id))['reservedQuantity']).toBe(2);
+
+        // Only the order's bags are left: nothing more to release.
+        expect(await cancel(id, 1)).toEqual({ status: 400, code: 'RESERVATION_HELD_BY_ORDERS' });
+        expect((await stored(id))['reservedQuantity']).toBe(2);
+      });
+
+      it.each(OPEN_ORDER_STATUSES)('an order in %s holds its bags', async status => {
+        const id = await put(OfferStatus.SOLD_OUT, { reservedQuantity: 5 });
+        await order(status, [[id, 5]]);
+        const before = await stored(id);
+        invalidateNamespace.mockClear();
+
+        expect(await cancel(id, 1)).toEqual({ status: 400, code: 'RESERVATION_HELD_BY_ORDERS' });
+        expect(await stored(id)).toEqual(before);
+        expect(purged()).toEqual([]);
+      });
+
+      it.each([...FULFILLED_ORDER_STATUSES, ...ENDED_ORDER_STATUSES])(
+        'an order in %s holds nothing: its reservation already ended',
+        async status => {
+          const id = await put(OfferStatus.ACTIVE, { reservedQuantity: 2 });
+          await order(status, [[id, 2]]);
+
+          expect(await cancel(id, 2)).toEqual(OK);
+          expect((await stored(id))['reservedQuantity']).toBe(0);
+        },
+      );
+
+      it("counts only this offer's line of an order, and no other offer's order", async () => {
+        const id = await put(OfferStatus.ACTIVE, { reservedQuantity: 4 });
+        const other = await put(OfferStatus.ACTIVE, { reservedQuantity: 3 });
+        await order(OrderStatus.READY_FOR_PICKUP, [
+          [other, 3],
+          [id, 1],
+        ]);
+        await order(OrderStatus.PENDING, [[other, 2]]);
+
+        // 4 reserved, 1 held by the order: 3 are the administrator's.
+        expect(await cancel(id, 4)).toEqual({ status: 400, code: 'RESERVATION_HELD_BY_ORDERS' });
+        expect(await cancel(id, 3)).toEqual(OK);
+        expect((await stored(id))['reservedQuantity']).toBe(1);
+      });
+
+      it('still answers STOCK_RESERVATION_INVALID for more than are reserved at all', async () => {
+        const id = await put(OfferStatus.ACTIVE, { reservedQuantity: 2 });
+        await order(OrderStatus.CONFIRMED, [[id, 1]]);
+
+        expect(await cancel(id, 3)).toEqual({ status: 400, code: 'STOCK_RESERVATION_INVALID' });
+      });
     });
 
     it('cancelling the reservations that sold it out puts it back on sale', async () => {

@@ -97,7 +97,7 @@ src/offers/
   soldQuantity: number (default: 0)
 
   // Media
-  images: string[] (up to 5 images, local storage)
+  images: string[] (up to 5 images, Supabase Storage)
 
   // Availability (Timezone-aware)
   availableFrom: Date (UTC, required)
@@ -380,7 +380,8 @@ Create new food offer with optional image uploads.
 
 **Body:** `CreateOfferDto` (see DTO section)
 
-**Files:** `images` field (up to 5 images, processed via `LocalStorageService`)
+**Files:** `images` field (up to 5 images, uploaded via
+`SupabaseStorageService`)
 
 **Image Processing:**
 
@@ -1228,9 +1229,9 @@ node scripts/fix-offer-images.js
 
 1. No known issues affecting offers module functionality.
 
-2. **Image Storage:**
-   - Currently uses local storage (`LocalStorageService`)
-   - TODO: Migrate to CDN (Cloudflare R2 or AWS S3) for scalability
+2. **Image Storage:** images go to Supabase Storage
+   (`common/services/supabase-storage.service.ts`, used by
+   `offers.controller.ts`); `LocalStorageService` no longer exists.
 
 ### Future Enhancements
 
@@ -1267,7 +1268,7 @@ node scripts/fix-offer-images.js
 - **EstablishmentsModule:** Geolocation data for nearby offers
 - **FavoritesModule:** Personalized recommendations
 - **UsersModule:** Merchant and admin roles
-- **CommonModule:** `LocalStorageService`, `AppLoggerService`, `TimezoneUtil`
+- **CommonModule:** `SupabaseStorageService`, `AppLoggerService`, `TimezoneUtil`
 
 ### Dependents
 

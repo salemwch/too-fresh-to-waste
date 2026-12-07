@@ -41,6 +41,7 @@ import { ReviewStatus } from './schemas/review.schema';
 
 import { appError } from '../common/errors';
 import { ObjectIdParam, ObjectIdQuery } from '../common/pipes/object-id.pipe';
+import { PageQuery, LimitQuery } from '../common/pipes/query-params.pipe';
 
 /**
  * Who works the review moderation queue: the routes the admin reviews page
@@ -175,8 +176,8 @@ export class ReviewsController {
   @ApiOperation({ summary: 'Get current user reviews' })
   @ApiResponse({ status: 200, description: 'User reviews retrieved successfully' })
   async getMyReviews(
-    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
-    @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
+    @PageQuery() page: number,
+    @LimitQuery({ default: 10, max: 100 }) limit: number,
     @Request() req: AuthenticatedRequest,
     @Query('status') status?: string,
   ) {
@@ -250,7 +251,9 @@ export class ReviewsController {
    * The reviews of the establishments the caller works on: every one a
    * merchant owns, or the one a location manager is assigned to (the new-review
    * email links managers here, and ProGate lets them in when that establishment
-   * is Pro). An `establishmentId` in the query never widens that set.
+   * is Pro). An `establishmentId` in the query narrows a merchant's set to
+   * that one of theirs, and never widens it: the set `ProSubscriptionGuard`
+   * checks, so a Standard shop's reviews never come back in a Pro owner's list.
    */
   @Get('merchant/reviews')
   @UseGuards(RolesGuard, ProSubscriptionGuard)
@@ -265,8 +268,10 @@ export class ReviewsController {
       throw new BadRequestException(appError('AUTH_REQUIRED'));
     }
     try {
-      // Owned establishments for a merchant, the assigned one for a manager.
-      const establishmentIds = (await this.reviewsService.resolveAnalyticsScope(req.user)) ?? [];
+      // Owned establishments for a merchant (the one named among them, as
+      // ProSubscriptionGuard checks), the assigned one for a manager.
+      const establishmentIds =
+        (await this.reviewsService.resolveAnalyticsScope(req.user, queryDto.establishmentId)) ?? [];
 
       if (establishmentIds.length === 0) {
         const limit = queryDto.limit ?? 10;
@@ -341,8 +346,8 @@ export class ReviewsController {
   @ApiOperation({ summary: 'Get reviews pending moderation (admin or moderator)' })
   @ApiResponse({ status: 200, description: 'Pending reviews retrieved successfully' })
   async getPendingReviews(
-    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
-    @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit: number,
+    @PageQuery() page: number,
+    @LimitQuery({ default: 20, max: 100 }) limit: number,
   ) {
     try {
       const result = await this.reviewsService.findAll({
@@ -376,8 +381,8 @@ export class ReviewsController {
   @ApiOperation({ summary: 'Get flagged reviews (admin or moderator)' })
   @ApiResponse({ status: 200, description: 'Flagged reviews retrieved successfully' })
   async getFlaggedReviews(
-    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
-    @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit: number,
+    @PageQuery() page: number,
+    @LimitQuery({ default: 20, max: 100 }) limit: number,
   ) {
     try {
       const result = await this.reviewsService.findAll({

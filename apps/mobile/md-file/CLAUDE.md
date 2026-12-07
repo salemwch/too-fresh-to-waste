@@ -35,8 +35,7 @@ pnpm format                 # Prettier format src/**
 # Testing
 pnpm test                   # Run all tests (Jest)
 pnpm test:watch             # Watch mode for TDD
-pnpm test:unit              # Run __tests__/unit/**
-pnpm test:integration       # Run __tests__/integration/**
+pnpm test:unit              # Same as test; what pre-push runs for a changed mobile
 pnpm test:ci                # CI mode with coverage
 
 # Building

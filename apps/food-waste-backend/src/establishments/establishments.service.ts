@@ -400,9 +400,7 @@ export class EstablishmentsService {
     viewer: EstablishmentViewer,
   ): Promise<EstablishmentListResult> {
     const staff = isEstablishmentStaff(viewer);
-    // ✅ OPTIMIZATION: Limit max page size to prevent DOS
-    const safeLimit = Math.min(limit, 100);
-    const skip = (page - 1) * safeLimit;
+    const skip = (page - 1) * limit;
     // Build non-geo filter
     const filter: FilterQuery<EstablishmentDocument> = {};
 
@@ -468,11 +466,7 @@ export class EstablishmentsService {
       pipeline.push({ $sort: { createdAt: -1 as const } });
     }
 
-    pipeline.push(
-      { $skip: skip },
-      { $limit: safeLimit },
-      ...this.getOwnerLookupStages(ownerFields),
-    );
+    pipeline.push({ $skip: skip }, { $limit: limit }, ...this.getOwnerLookupStages(ownerFields));
 
     // Execute aggregate + count in parallel
     const [establishments, total] = await Promise.all([

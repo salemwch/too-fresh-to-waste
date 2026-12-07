@@ -1,17 +1,12 @@
 'use client';
 
-import { Suspense } from 'react';
 import { ResetPasswordForm } from '@/components/auth/reset-password-form';
-import { AuthSplitFallback } from '@/components/auth/auth-split-layout';
 
 /*
- * The fallback has the page's shape (the full-screen split layout), not the
- * centred card it used to be, so nothing jumps when the token has been read.
+ * No Suspense around the page: only the form's token check reads the URL, in
+ * a boundary of its own, so the layout, the hero and the form are in the
+ * server HTML (web-performance finding 20).
  */
 export default function ResetPasswordPage() {
-  return (
-    <Suspense fallback={<AuthSplitFallback />}>
-      <ResetPasswordForm />
-    </Suspense>
-  );
+  return <ResetPasswordForm />;
 }

@@ -35,6 +35,7 @@ import { HeroWallService } from './services/hero-wall.service';
 import { PrizeClaimService } from './services/prize-claim.service';
 import { ObjectIdParam } from '../common/pipes/object-id.pipe';
 import { SeasonProgressService } from '../voting/services/season-progress.service';
+import { LimitQuery } from '../common/pipes/query-params.pipe';
 
 /**
  * LoyaltyController
@@ -259,12 +260,11 @@ export class LoyaltyController {
   @ApiResponse({ status: 200, description: 'Leaderboard retrieved successfully' })
   async getLeaderboard(
     @GetUser('id') userId: string,
-    @Query('limit') limit?: string,
+    @LimitQuery({ default: 50, max: 100 }) limit: number,
     @Query('offset') offset?: string,
   ) {
-    const parsedLimit = limit ? Math.min(Math.max(parseInt(limit, 10) || 50, 1), 100) : 50;
     const parsedOffset = offset ? Math.max(parseInt(offset, 10) || 0, 0) : 0;
-    const page = await this.loyaltyService.getLeaderboard(userId, parsedLimit, parsedOffset);
+    const page = await this.loyaltyService.getLeaderboard(userId, limit, parsedOffset);
     const data = { ...page, ...(await this.seasonProgress.markPrizeNow(page)) };
     return { message: 'Leaderboard retrieved successfully', data };
   }

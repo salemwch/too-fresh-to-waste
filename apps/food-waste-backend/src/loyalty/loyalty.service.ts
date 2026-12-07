@@ -10,11 +10,10 @@ import { InjectModel } from '@nestjs/mongoose';
 import { ClientSession, FilterQuery, Model, Types, UpdateQuery } from 'mongoose';
 
 import { DonationsService } from '../donations/donations.service';
-import { DEFAULT_CURRENCY, PointReasonCode } from '@foodwaste/shared';
+import { DEFAULT_CURRENCY, FULFILLED_ORDER_STATUSES, PointReasonCode } from '@foodwaste/shared';
 
 import { DONATION_CONSTANTS } from '../donations/interfaces/donation.interface';
 import { LeaderboardCacheService } from '../leaderboard/leaderboard-cache.service';
-import { FULFILLED_STATUSES } from '../orders/constants/fulfilled-statuses.constant';
 import { Order, OrderDocument } from '../orders/schemas/order.schema';
 
 import {
@@ -265,7 +264,7 @@ export class LoyaltyService {
       {
         $match: {
           customerId: new Types.ObjectId(userId),
-          status: { $in: FULFILLED_STATUSES },
+          status: { $in: FULFILLED_ORDER_STATUSES },
         },
       },
       { $unwind: '$items' },

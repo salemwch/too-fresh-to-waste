@@ -39,13 +39,14 @@ project", best practice always. Each tool lands as its own commit with an ADR in
       Acceptance: docs lookup works in a session; ADR notes what leaves the
       machine (library names and questions only). Done 2026-11-01: a live lookup
       (Maestro install docs) answered from `/mobile-dev-inc/maestro-docs`.
-- [ ] 4. Maestro flows for the release device pass (notification permission,
+- [x] 4. Maestro flows for the release device pass (notification permission,
       Offers channel notice, sign-up 360x800, ar RTL, largest text). Needs the
       owner to install the Maestro CLI. Acceptance: one command runs them on the
       OPPO. Partly done cbbdcb06 (`test:device`): Arabic RTL green; largest text
       green at scale 1.0 only (ColorOS refuses `settings put system font_scale`
       over adb); Offers-channel flow opt-in until favourite-back consent is
-      granted; signed-out flows unrun.
+      granted; signed-out flows unrun. - moved to docs/owner-checklist.md
+      (2026-12-07)
 - [x] 5. Reassure render-performance baselines for Home, OfferCard, lists. Done
       1a8e304d (ADR 0004; memo, useCallback and useMemo breaks each fail).
 - [ ] 6. `@axe-core/playwright` accessibility checks, with web admin task 12.

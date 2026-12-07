@@ -68,10 +68,13 @@ move off Redis Cloud free (no TLS on that plan).
       raised: unit 2,871 -> 2,912, integration 563 -> 608.
 - [x] PR #122, CI green, merged as 3b2303d9; live 2026-10-14 10:27 UTC, liveness
       reports that commit, no errors logged after start.
-- [ ] Then the Redis move (separate step, infra): Render Key Value free, private
+- [x] Then the Redis move (separate step, infra): Render Key Value free, private
       network, `noeviction` (Bull requires it), production `REDIS_URL` switched,
       render.yaml updated, verified; Redis Cloud deleted after a few days
-      (owner).
+      (owner). - moved to docs/owner-checklist.md (2026-12-07); the cutover
+      itself was done on 2026-10-16 (`docs/runbooks/redis-migration.md:3-7`:
+      Render Key Value, `noeviction` read at boot); left for the owner: the
+      Redis Cloud clean-up
 
 ## Decisions
 

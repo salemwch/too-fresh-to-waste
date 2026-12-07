@@ -19,11 +19,14 @@ const mockResetPassword = jest.fn();
 jest.mock('@/services/auth.service', () => ({
   authService: { resetPassword: (...args: unknown[]) => mockResetPassword(...args) },
 }));
-let mockSearch = 'token=abc';
 const mockRouterReplace = jest.fn();
+// The page's URL is the test's: the token check reads it while rendering, the
+// submit when the form is sent.
 jest.mock('next/navigation', () => ({
-  useSearchParams: () => new URLSearchParams(mockSearch),
+  useSearchParams: () => new URLSearchParams(window.location.search),
 }));
+const setSearch = (search: string) =>
+  window.history.replaceState(null, '', `/en/reset-password${search ? `?${search}` : ''}`);
 jest.mock('@/i18n/routing', () => ({
   Link: ({
     href,
@@ -74,7 +77,7 @@ function submit(password: string, confirm: string = password) {
 beforeEach(() => {
   mockResetPassword.mockReset();
   mockRouterReplace.mockReset();
-  mockSearch = 'token=abc';
+  setSearch('token=abc');
 });
 
 describe('ResetPasswordForm', () => {
@@ -157,7 +160,7 @@ describe('errors are announced, linked and focused', () => {
 
 describe('without a token in the URL', () => {
   it('shows the invalid-link state with a way to a new link, not a form', () => {
-    mockSearch = '';
+    setSearch('');
     renderForm();
 
     expect(screen.getByRole('heading', { name: en.auth.resetLinkInvalidTitle })).toBeTruthy();
@@ -227,7 +230,7 @@ describe('after the password is reset', () => {
     await screen.findByText(en.auth.resetPasswordSuccess);
 
     // What the router's replace does: the same page, rendered for the new URL.
-    mockSearch = '';
+    setSearch('');
     rerender(ui);
 
     expect(screen.getByText(en.auth.resetPasswordSuccess)).toBeTruthy();

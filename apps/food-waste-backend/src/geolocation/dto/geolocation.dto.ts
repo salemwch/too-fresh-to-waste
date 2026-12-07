@@ -17,14 +17,16 @@ import {
   IsLongitude,
 } from 'class-validator';
 
+import { SEARCH_RADIUS_METERS, SEARCH_RESULT_LIMIT } from '../constants/search-bounds.constant';
 import { DistanceUnit, LocationCategory } from '../interfaces/geolocation.interface';
+import { LATITUDE, LONGITUDE } from '../../common/constants/coordinates.constant';
 
 export class GeoCoordinateDto {
   @ApiProperty({
     description: 'Latitude coordinate',
     example: 48.8566,
-    minimum: -90,
-    maximum: 90,
+    minimum: LATITUDE.min,
+    maximum: LATITUDE.max,
   })
   @IsNotEmpty()
   @IsNumber()
@@ -34,8 +36,8 @@ export class GeoCoordinateDto {
   @ApiProperty({
     description: 'Longitude coordinate',
     example: 2.3522,
-    minimum: -180,
-    maximum: 180,
+    minimum: LONGITUDE.min,
+    maximum: LONGITUDE.max,
   })
   @IsNotEmpty()
   @IsNumber()
@@ -56,26 +58,26 @@ export class ProximitySearchDto {
   @ApiProperty({
     description: 'Search radius in meters',
     example: 5000,
-    minimum: 100,
-    maximum: 50000,
+    minimum: SEARCH_RADIUS_METERS.min,
+    maximum: SEARCH_RADIUS_METERS.max,
   })
   @IsNotEmpty()
   @IsNumber()
-  @Min(100)
-  @Max(50000)
+  @Min(SEARCH_RADIUS_METERS.min)
+  @Max(SEARCH_RADIUS_METERS.max)
   radius!: number;
 
   @ApiPropertyOptional({
     type: Number,
     description: 'Maximum number of results',
     example: 20,
-    minimum: 1,
-    maximum: 100,
+    minimum: SEARCH_RESULT_LIMIT.min,
+    maximum: SEARCH_RESULT_LIMIT.max,
   })
   @IsOptional()
   @IsNumber()
-  @Min(1)
-  @Max(100)
+  @Min(SEARCH_RESULT_LIMIT.min)
+  @Max(SEARCH_RESULT_LIMIT.max)
   limit?: number | undefined;
 
   @ApiPropertyOptional({
@@ -407,12 +409,12 @@ export class UpdateLocationPreferencesDto {
     description: 'Default search radius in meters',
     example: 5000,
     minimum: 500,
-    maximum: 50000,
+    maximum: SEARCH_RADIUS_METERS.max,
   })
   @IsOptional()
   @IsNumber()
   @Min(500)
-  @Max(50000)
+  @Max(SEARCH_RADIUS_METERS.max)
   searchRadius?: number;
 
   @ApiPropertyOptional({
@@ -500,13 +502,8 @@ class ComprehensiveSearchOptionsDto {
   @Min(0)
   maxPrice?: number;
 
-  @ApiPropertyOptional({
-    description: 'Only include active entries',
-    example: true,
-  })
-  @IsOptional()
-  @IsBoolean()
-  onlyActive?: boolean = true;
+  // No `onlyActive`: a search lists ACTIVE shops only, whoever asks. It used
+  // to widen to every shop not REJECTED (PENDING, SUSPENDED, INACTIVE).
 }
 
 export class ComprehensiveSearchDto {

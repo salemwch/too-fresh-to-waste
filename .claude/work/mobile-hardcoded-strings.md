@@ -27,9 +27,12 @@ language. Harden the detector so the fix holds.
 - [x] Detector sees five shapes, each pinned by a fixture; mutation-checked
 - [x] Validation messages (yup) translated via `createXSchema(t)` factories
 - [x] Full mobile suite green: 150 suites, 2550 tests, 430 snapshots
-- [ ] Native-reader review of the new fr and ar copy before release
-- [ ] APK rebuild: `Ionicons.ttf` subset regenerated (adds logo-facebook,
-      logo-apple)
+- [x] Native-reader review of the new fr and ar copy before release - moved to
+      docs/owner-checklist.md (2026-12-07)
+- [x] APK rebuild: `Ionicons.ttf` subset regenerated (adds logo-facebook,
+      logo-apple) - done in code (audit 2026-12-07:
+      `apps/mobile/src/assets/data/ionicons-glyphmap.json:109-110` (logo-apple,
+      logo-facebook); used by `SecurityScreen.tsx:78`)
 
 ## Decisions
 

@@ -25,6 +25,7 @@ import { getModelToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
+import { LIVE_PRO_PLAN } from '../../../test/helpers/pro-plan';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { createAppValidationPipe } from '../../common/errors/validation-pipe';
@@ -85,6 +86,9 @@ describe('Analytics routes answer only about the caller (real MongoDB, HTTP)', (
   const establishmentB = new Types.ObjectId();
   const basicMerchant = new Types.ObjectId();
   const basicEstablishment = new Types.ObjectId();
+  const mixedOwner = new Types.ObjectId();
+  const mixedPro = new Types.ObjectId();
+  const mixedStandard = new Types.ObjectId();
 
   beforeAll(async () => {
     connection = mongoose.createConnection(MONGO_URI, {
@@ -151,8 +155,8 @@ describe('Analytics routes answer only about the caller (real MongoDB, HTTP)', (
     base = await app.getUrl();
 
     await establishmentModel.collection.insertMany([
-      { _id: establishmentA, ownerId: merchantA, name: 'Boulangerie A', subscriptionTier: 'pro' },
-      { _id: establishmentB, ownerId: merchantB, name: 'Patisserie B', subscriptionTier: 'pro' },
+      { _id: establishmentA, ownerId: merchantA, name: 'Boulangerie A', ...LIVE_PRO_PLAN },
+      { _id: establishmentB, ownerId: merchantB, name: 'Patisserie B', ...LIVE_PRO_PLAN },
       {
         _id: basicEstablishment,
         ownerId: basicMerchant,
@@ -161,9 +165,21 @@ describe('Analytics routes answer only about the caller (real MongoDB, HTTP)', (
       },
     ] as never[]);
 
-    // A: 2 sales. B: 3 sales.
+    // A: 2 sales. B: 3 sales. The mixed owner: 1 on Pro, 4 on Standard.
     await sold(merchantA, establishmentA, 2);
     await sold(merchantB, establishmentB, 3);
+    await establishmentModel.collection.insertMany([
+      { _id: mixedPro, ownerId: mixedOwner, name: 'Mixed Pro', ...LIVE_PRO_PLAN },
+      {
+        _id: mixedStandard,
+        ownerId: mixedOwner,
+        name: 'Mixed Standard',
+        ...LIVE_PRO_PLAN,
+        subscriptionTier: 'standard',
+      },
+    ] as never[]);
+    await sold(mixedOwner, mixedPro, 1);
+    await sold(mixedOwner, mixedStandard, 4);
 
     await userModel.collection.insertMany([
       {
@@ -234,10 +250,14 @@ describe('Analytics routes answer only about the caller (real MongoDB, HTTP)', (
     });
   }
 
-  async function quickStats(as: Caller): Promise<{ status: number; json: Json; data: Json }> {
+  async function quickStats(
+    as: Caller,
+    establishmentId?: Types.ObjectId,
+  ): Promise<{ status: number; json: Json; data: Json }> {
     caller = as;
     freezeDate(NOW);
-    const res = await fetch(`${base}/analytics/quick-stats?period=month`);
+    const named = establishmentId ? `&establishmentId=${establishmentId.toHexString()}` : '';
+    const res = await fetch(`${base}/analytics/quick-stats?period=month${named}`);
     const json = (await res.json()) as Json;
     return { status: res.status, json, data: (json['data'] ?? {}) as Json };
   }
@@ -317,6 +337,33 @@ describe('Analytics routes answer only about the caller (real MongoDB, HTTP)', (
 
       expect(status).toBe(403);
       expect(json['code']).toBe('PRO_PLAN_REQUIRED');
+    });
+
+    /*
+     * An owner with a Pro shop and a Standard one. The plan check judges the
+     * shops the request reads, so the figures must be of those shops only:
+     * naming the Pro one used to pass the check and still fold the Standard
+     * one's sales into the total (the route read every owned shop).
+     */
+    describe('an owner of a Pro shop and a Standard one', () => {
+      it("naming the Pro one gets that shop's figures, without the Standard one's", async () => {
+        const { status, data } = await quickStats(merchant(mixedOwner), mixedPro);
+
+        expect(status).toBe(200);
+        expect(data['orders']).toBe(1);
+        expect(data['revenue']).toBeCloseTo(EARNED, 6);
+      });
+
+      it('naming the Standard one, or neither, is refused by the plan check', async () => {
+        for (const named of [mixedStandard, undefined]) {
+          const { status, json } = await quickStats(merchant(mixedOwner), named);
+          expect({ named, status, code: json['code'] }).toEqual({
+            named,
+            status: 403,
+            code: 'PRO_PLAN_REQUIRED',
+          });
+        }
+      });
     });
 
     it('a merchant on the basic plan is refused by the plan check', async () => {

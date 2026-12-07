@@ -28,6 +28,7 @@ import { RolesGuard } from '../../auth/guards/roles.guard';
 import { AuthenticatedRequest, GetUser } from '../../common/decorators/get-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { ProSubscriptionGuard } from '../../common/guards/pro-subscription.guard';
+import { ObjectIdQuery } from '../../common/pipes/object-id.pipe';
 import { TimezoneUtil } from '../../common/utils/timezone.util';
 import { resolveSalesPeriod } from '../../merchant-sales/merchant-sales.period';
 import {
@@ -370,6 +371,11 @@ export class AnalyticsController {
    * has no platform-wide scope, so it was 0 for everyone: the route never had
    * a meaningful answer for a non-merchant, and the platform figures an admin
    * needs live under /admin/analytics.
+   *
+   * `establishmentId` narrows a merchant's set to that one of theirs, as
+   * business-metrics does: the set `ProSubscriptionGuard` checks, so a
+   * merchant with a Pro shop and a Standard one gets the Pro one's figures
+   * by naming it, and never a total that folds in the Standard one.
    */
   @Get('quick-stats')
   @UseGuards(RolesGuard)
@@ -382,6 +388,12 @@ export class AnalyticsController {
   @ApiResponse({ status: 403, description: 'Merchant or location manager access required' })
   @ApiQuery({ name: 'period', enum: ['today', 'week', 'month', 'quarter'], required: false })
   @ApiQuery({ name: 'category', type: 'string', required: false })
+  @ApiQuery({
+    name: 'establishmentId',
+    type: 'string',
+    required: false,
+    description: 'One of your establishments (default: all of them)',
+  })
   @ApiResponse({
     status: 200,
     description: 'Quick statistics retrieved successfully',
@@ -406,6 +418,7 @@ export class AnalyticsController {
     @Request() req: AuthenticatedRequest,
     @Query('period') period: string = 'month',
     @Query('category') category?: string,
+    @ObjectIdQuery('establishmentId', { optional: true }) establishmentId?: string,
   ): Promise<QuickStatsResponse> {
     this.logger.log(`Getting quick stats for user ${req.user.userId}, period: ${period}`);
 
@@ -413,7 +426,7 @@ export class AnalyticsController {
       req.user.userId,
       req.user.role,
       req.user.assignedEstablishmentId ?? null,
-      undefined,
+      establishmentId ? [establishmentId] : undefined,
     );
 
     // Build date range based on period. Today, month and quarter are Tunis

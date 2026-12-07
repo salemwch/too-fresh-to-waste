@@ -10,30 +10,32 @@ import {
   Min,
   Max,
 } from 'class-validator';
+import { LATITUDE, LONGITUDE } from '../../common/constants/coordinates.constant';
+import { SEARCH_RADIUS_METERS } from '../../geolocation/constants/search-bounds.constant';
 
 export class LocationDto {
   @ApiProperty({ example: 2.3522, description: 'Longitude coordinate' })
   @IsNumber()
-  @Min(-180)
-  @Max(180)
+  @Min(LONGITUDE.min)
+  @Max(LONGITUDE.max)
   longitude!: number;
 
   @ApiProperty({ example: 48.8566, description: 'Latitude coordinate' })
   @IsNumber()
-  @Min(-90)
-  @Max(90)
+  @Min(LATITUDE.min)
+  @Max(LATITUDE.max)
   latitude!: number;
 
   @ApiPropertyOptional({
     example: 5000,
     description: 'Search radius in meters',
-    minimum: 100,
-    maximum: 50000,
+    minimum: SEARCH_RADIUS_METERS.min,
+    maximum: SEARCH_RADIUS_METERS.max,
   })
   @IsOptional()
   @IsNumber()
-  @Min(100)
-  @Max(50000)
+  @Min(SEARCH_RADIUS_METERS.min)
+  @Max(SEARCH_RADIUS_METERS.max)
   radius?: number;
 
   @ApiPropertyOptional({ example: 50, description: 'Location accuracy in meters' })

@@ -5,6 +5,13 @@
 (closed 2026-09-10, see
 [`closure-2026-09-10-remediation.md`](./closure-2026-09-10-remediation.md))
 
+**Status (2026-12-07): 1 of the 4 items remains,** the Snyk scan (P1), an owner
+step in [`docs/owner-checklist.md`](../owner-checklist.md). The Semgrep gate
+(P0) was done on 2026-10-13, the Redis literals (P1) are read from
+`${REDIS_PASSWORD}` and `kotlin-stdlib` (P2) moved past 2.0.21 when its first
+trigger fired. Each section below says so; the 2026-09-10 text is kept as it
+was.
+
 That wording is deliberate. The closed scope is the work that was verified, not
 the whole of security hardening. Two of the four items below are unverified
 coverage rather than known-clean, and one is held in place only by a mitigation
@@ -45,6 +52,10 @@ it now runs on `push`, `pull_request` and `schedule`.
 
 ## P1 — Run the Snyk OSS scan when quota resets
 
+**Status (2026-12-07): open, owner.** Moved to
+[`docs/owner-checklist.md`](../owner-checklist.md) (Snyk): run it when the
+account has quota, or decide that GitHub Dependabot replaces it.
+
 **Status:** `UNVERIFIED — quota unavailable`. The monthly private-test quota was
 exhausted mid-workstream.
 
@@ -74,7 +85,13 @@ quota-limited run is not a pass.
 
 ## P1 — Parameterise the remaining Redis literals
 
-**Status:** Still literals. Exposure is mitigated but the values are unchanged.
+**Status (2026-12-07): Done** (`close-open-work.md` Wave 2).
+`docker-compose.yml` reads the password from `${REDIS_PASSWORD:?...}` in both
+places: the `redis-server --requirepass` command and the backend's
+`REDIS_PASSWORD`; there is no literal left.
+
+**Status before 2026-12-07:** Still literals. Exposure is mitigated but the
+values are unchanged.
 
 **Why still open:** Deliberately left during remediation. The instruction was
 not to modify these credential values, so the exposure was closed structurally
@@ -107,7 +124,14 @@ broker, removed on 2026-10-26: no RabbitMQ literal is left in either file.
 
 ## P2 — Re-evaluate `kotlin-stdlib 2.0.21`
 
-**Status:** `DEFERRED`, justification recorded in the closure record §3.
+**Status (2026-12-07): Done.** Trigger 1 fired with React Native 0.87:
+`apps/mobile/android/gradle.properties:92` sets `kotlinVersion=2.2.0`, and
+`apps/mobile/android/build.gradle:223-225` forces `kotlin-stdlib`,
+`kotlin-stdlib-jdk8` and `kotlin-stdlib-jdk7` to 2.3.21, past the advisory's
+version. The line references below are from 2026-09-10 and are out of date.
+
+**Status before 2026-12-07:** `DEFERRED`, justification recorded in the closure
+record §3.
 
 **Why still open:** `SNYK-JAVA-ORGJETBRAINSKOTLIN-2393744` / CVE-2020-29582 is
 open against the resolved version. It is not fixed; it is assessed as not

@@ -43,6 +43,7 @@ import {
 import { appError } from '../../common/errors';
 import type { LeanDocument } from '../../common/types/mongoose.types';
 import { isObjectIdHex } from '../../common/utils/mongo.utils';
+import { LimitQuery } from '../../common/pipes/query-params.pipe';
 @ApiTags('Admin Analytics')
 @Controller('admin/analytics')
 @UseGuards(JwtAuthGuard, AdminOnlyGuard)
@@ -216,20 +217,14 @@ export class AdminAnalyticsController {
     type: Number,
     description: 'Hours to look back (default: 24)',
   })
-  @ApiQuery({
-    name: 'limit',
-    required: false,
-    type: Number,
-    description: 'Max number of activities (default: 100)',
-  })
   async getRecentActivity(
+    @LimitQuery({ default: 100, max: 1000 }) limit: number,
     @Query('hours') hours?: number,
-    @Query('limit') limit?: number,
   ): Promise<RecentActivityResponseDto> {
     try {
-      this.validateRecentActivityParams(hours, limit);
-      const activities = await this.auditService.getRecentActivity(hours ?? 24, limit ?? 100);
-      return this.mapRecentActivityToResponseDto(activities, hours ?? 24, limit ?? 100);
+      this.validateRecentActivityHours(hours);
+      const activities = await this.auditService.getRecentActivity(hours ?? 24, limit);
+      return this.mapRecentActivityToResponseDto(activities, hours ?? 24, limit);
     } catch (error) {
       this.logger.error('Failed to retrieve recent activity:', error);
       if (error instanceof BadRequestException) {
@@ -574,17 +569,11 @@ export class AdminAnalyticsController {
     }
   }
 
-  private validateRecentActivityParams(hours?: number, limit?: number): void {
+  private validateRecentActivityHours(hours?: number): void {
     if (hours !== undefined) {
       if (!Number.isInteger(hours) || hours < 1 || hours > 168) {
         // Max 1 week
         throw new BadRequestException(appError('HOURS_OUT_OF_RANGE'));
-      }
-    }
-
-    if (limit !== undefined) {
-      if (!Number.isInteger(limit) || limit < 1 || limit > 1000) {
-        throw new BadRequestException(appError('INVALID_PAGINATION'));
       }
     }
   }

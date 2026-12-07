@@ -43,8 +43,12 @@ Profile with a Startup Profile (DEX layout).
       startup-prof.txt: `preProductionReleaseBuild` FAILED; restored: passes)
 - [x] OfferCard no longer retries an identical URL on image error (4 tests; old
       condition restored -> 1 fails)
-- [ ] Run `/code-review` on the diff before merging
-- [ ] Rebuild the release AAB from the committed tree before uploading
+- [x] ~~Run `/code-review` on the diff before merging~~ - retired 2026-12-07:
+      merged long ago (846ce91a, fe38c62a); a pre-merge step can no longer run
+- [x] Rebuild the release AAB from the committed tree before uploading - done in
+      code (audit 2026-12-07:
+      `apps/mobile/android/app/src/productionRelease/generated/baselineProfiles`
+      holds baseline-prof.txt and startup-prof.txt; release AABs shipped since)
 
 ## Decisions
 

@@ -31,6 +31,7 @@ import {
 } from './dto/inventory.dto';
 import { InventoryService } from './inventory.service';
 import { ObjectIdParam, ObjectIdQuery } from '../common/pipes/object-id.pipe';
+import { DaysQuery } from '../common/pipes/query-params.pipe';
 
 /**
  * Who runs stock: an establishment's owner, its location manager, an
@@ -272,20 +273,15 @@ export class InventoryController {
   @ApiOperation({ summary: 'Get expiring items report' })
   @ApiResponse({ status: 200, description: 'Expiring items report generated successfully' })
   @ApiResponse({ status: 403, description: 'Forbidden - Establishment or Admin role required' })
-  @ApiQuery({
-    name: 'days',
-    required: false,
-    description: 'Number of days ahead to check (default: 3)',
-  })
   async getExpiringItemsReport(
     @GetUser() user: AuthUser,
+    @DaysQuery({ default: 3 }) days: number,
     @ObjectIdQuery('establishmentId', { optional: true }) establishmentId?: string,
-    @Query('days') days?: number,
   ) {
     const filters: InventoryFiltersDto = {
       establishmentId,
       expiringSoon: true,
-      expiringInDays: days ?? 3,
+      expiringInDays: days,
       page: 1,
       limit: 100,
       sortBy: 'expiryDate',

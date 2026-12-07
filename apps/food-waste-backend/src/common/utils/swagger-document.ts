@@ -10,7 +10,7 @@ import { PRODUCT_NAME, PRODUCT_WEBSITE_URL } from '../constants/product.constant
  *
  * Paths carry the URI version (`/api/v1/...`: VersioningType.URI with the
  * `api/v` prefix), so a server is a bare origin. Only hosts that exist are
- * listed: there is no staging API (`.claude/work/staging-environment.md`).
+ * listed: there is no staging API (the owner chose not to build one, 2026-12-07).
  */
 /** The web app's terms page (the footer's "Terms" link). */
 const PRODUCT_TERMS_URL = `${PRODUCT_WEBSITE_URL}/terms-and-conditions`;

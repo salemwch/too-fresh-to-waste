@@ -497,40 +497,34 @@ const result = await passwordPolicyService.validatePassword('P@ssw0rd123!', {
 
 **Implementation:**
 
+`generateTokenPair` (`services/token.service.ts`) signs both tokens at once
+(excerpt):
+
 ```typescript
-async generateAccessToken(payload: JwtPayload): Promise<string> {
-  return this.jwtService.sign(payload, {
-    secret: this.configService.get('JWT_SECRET'),
-    expiresIn: '15m',
-    algorithm: 'HS256', // TODO: Migrate to RS256 (asymmetric)
-  });
-}
+const [accessToken, refreshToken] = await Promise.all([
+  // ES256 with JWT_ACCESS_PRIVATE_KEY when the key pair is configured
+  // (utils/access-token-keys.ts); HS256 with the legacy secret otherwise.
+  this.jwtService.signAsync(
+    accessPayload,
+    accessTokenSignOptions(this.configService, accessExpiresInSec),
+  ),
+  // HS256: the API both issues and verifies the refresh token.
+  this.jwtService.signAsync(refreshPayload, {
+    secret: this.configService.get<string>('JWT_REFRESH_SECRET') ?? '',
+    expiresIn: refreshExpiresInSec,
+  }),
+]);
 
-async generateRefreshToken(payload: JwtPayload): Promise<string> {
-  const familyId = uuidv4(); // Token family for rotation tracking
-
-  const refreshPayload = {
-    ...payload,
-    familyId,
-    type: 'refresh',
-  };
-
-  const token = this.jwtService.sign(refreshPayload, {
-    secret: this.configService.get('JWT_REFRESH_SECRET'),
-    expiresIn: '7d',
-  });
-
-  // Store in DB for revocation support
-  await this.refreshTokenModel.create({
-    userId: payload.sub,
-    familyId,
-    token: await this.hashToken(token),
-    expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-  });
-
-  return token;
-}
+// Stored by jti, family and a hash of the token, for rotation and revocation.
+await this.storeRefreshToken({ jti, tokenHash: this.hashToken(refreshToken), ... });
 ```
+
+Access tokens are ES256 (`ACCESS_TOKEN_ALGORITHM`), carry the key id (`keyid`),
+and are verified with `JWT_ACCESS_PUBLIC_KEY` by the API
+(`strategies/jwt.strategie.ts`) and the web edge. Key handling and rotation:
+`docs/runbooks/access-token-keys.md`. Lifetimes come from `JWT_EXPIRES_IN`
+(default 15m) and `JWT_REFRESH_EXPIRES_IN` /
+`JWT_REFRESH_REMEMBER_ME_EXPIRES_IN`.
 
 **Security Considerations:**
 

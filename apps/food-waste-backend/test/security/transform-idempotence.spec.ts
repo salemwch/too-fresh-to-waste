@@ -174,6 +174,7 @@ describe("every @QueryBoolean() through both pipes (global, then the route's own
     'favorites/dto/favorite.dto.ts FavoritesFilterDto.isActive',
     'inventory/dto/inventory.dto.ts InventoryFiltersDto.expiringSoon',
     'inventory/dto/inventory.dto.ts InventoryFiltersDto.lowStock',
+    'moderation/dtos/moderation-log-query.dto.ts ModerationLogQueryDto.isAutomated',
     'notifications/dto/notification-query.dto.ts GetNotificationsQueryDto.unreadOnly',
     'notifications/dto/opt-out.dto.ts OptOutQueryDto.includeAuditLog',
     'notifications/dto/opt-out.dto.ts OptOutQueryDto.includeStats',

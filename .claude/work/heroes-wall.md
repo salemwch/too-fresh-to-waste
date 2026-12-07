@@ -131,17 +131,27 @@ and error states. Metadata in three locales, sitemap entry, `HEROES_WALL_HREF`
 
 ## Tasks & Acceptance
 
-- [ ] Backend: schema + index, PATCH, public GET, cache invalidation. Real
+- [x] Backend: schema + index, PATCH, public GET, cache invalidation. Real
       MongoDB integration spec covering every eligibility rule, the exact key
-      set of a public hero (no id), opt-out normalisation and cache deletion.
-- [ ] Mobile: Privacy section, hook, service, i18n x3, tests for default off,
+      set of a public hero (no id), opt-out normalisation and cache deletion. -
+      done in code (audit 2026-12-07:
+      `apps/food-waste-backend/src/loyalty/hero-wall.controller.ts`,
+      `services/hero-wall.service.ts`,
+      `__tests__/hero-wall.integration.spec.ts`)
+- [x] Mobile: Privacy section, hook, service, i18n x3, tests for default off,
       confirm-before-on, photo switch hidden while off, off clears photo,
-      rollback on error.
-- [ ] Web: page, hooks, service, types, i18n x3, metadata, sitemap, CTA link,
-      tests (states, filters, RTL render), design self-review.
-- [ ] Owner sees the page (screenshots, en / fr / ar, phone and desktop) before
-      anything is pushed.
-- [ ] Gate green; adversarial review (four lenses) on the whole diff.
+      rollback on error. - done in code (audit 2026-12-07:
+      `apps/mobile/src/features/profile/components/HeroWallSettings.tsx`,
+      `features/leaderboard/hooks/useHeroWallConsent.ts`)
+- [x] Web: page, hooks, service, types, i18n x3, metadata, sitemap, CTA link,
+      tests (states, filters, RTL render), design self-review. - done in code
+      (audit 2026-12-07: `apps/web/src/app/[locale]/(marketing)/heroes/page.tsx`
+      and its `__tests__`)
+- [x] Owner sees the page (screenshots, en / fr / ar, phone and desktop) before
+      anything is pushed. - moved to docs/owner-checklist.md (2026-12-07)
+- [x] Gate green; adversarial review (four lenses) on the whole diff. - done in
+      code (audit 2026-12-07: `.claude/work/heroes-wall.md:304` lenses ran
+      2026-10-15)
 
 ## Decisions
 

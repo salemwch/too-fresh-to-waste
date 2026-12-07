@@ -7,7 +7,9 @@ import {
   LogLevel,
   LogCategory,
   ModerationLog,
+  type ModerationLogSortKey,
 } from '../schemas/moderation-log.schema';
+import type { SortOrder } from '../../common/constants/sort-order.constant';
 
 export interface LogModerationEventOptions {
   level: LogLevel;
@@ -145,7 +147,12 @@ export class ModerationLogService {
       tags?: string[];
       isAutomated?: boolean;
     } = {},
-    pagination: { page: number; limit: number; sortBy?: string; sortOrder?: 'asc' | 'desc' } = {
+    pagination: {
+      page: number;
+      limit: number;
+      sortBy?: ModerationLogSortKey;
+      sortOrder?: SortOrder;
+    } = {
       page: 1,
       limit: 20,
     },
@@ -185,9 +192,7 @@ export class ModerationLogService {
     }
 
     const skip = (pagination.page - 1) * pagination.limit;
-    const requestedSortBy = pagination.sortBy;
-    const sortBy =
-      requestedSortBy !== undefined && requestedSortBy.length > 0 ? requestedSortBy : 'createdAt';
+    const sortBy = pagination.sortBy ?? 'createdAt';
     const sortOrder: 1 | -1 = pagination.sortOrder === 'asc' ? 1 : -1;
 
     // Paginate first, then $lookup on small result set

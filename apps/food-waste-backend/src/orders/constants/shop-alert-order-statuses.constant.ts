@@ -1,6 +1,4 @@
-import { OrderStatus } from '@foodwaste/shared';
-
-import { OPEN_ORDER_STATUSES } from './open-order-statuses.constant';
+import { OPEN_ORDER_STATUSES, OrderStatus } from '@foodwaste/shared';
 
 /**
  * The statuses in which a shop is still told of a new order

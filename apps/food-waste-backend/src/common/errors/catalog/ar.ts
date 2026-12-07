@@ -29,7 +29,6 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   DATE_RANGE_TOO_LONG: 'اختر فترة لا تتجاوز {maxDays} يومًا.',
   INVALID_PERIOD: 'اختر إحدى هذه الفترات: {allowed}.',
   INVALID_PAGINATION: 'طلب الصفحة هذا غير صالح.',
-  LIMIT_TOO_HIGH: 'طلبت عددًا كبيرًا جدًا من النتائج دفعة واحدة.',
   INVALID_EXPORT_FORMAT: 'اختر JSON أو CSV.',
   INVALID_STATUS: 'اختر إحدى هذه الحالات: {allowed}.',
   INVALID_FILTERS: 'هذه الفلاتر غير صالحة: {details}',
@@ -201,6 +200,8 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   LOCATION_PREFERENCES_NOT_FOUND: 'تعذّر العثور على إعدادات موقعك.',
   STOCK_INSUFFICIENT: 'لا يوجد مخزون كافٍ.',
   STOCK_RESERVATION_INVALID: 'المخزون المحجوز لا يطابق هذا التغيير.',
+  RESERVATION_HELD_BY_ORDERS:
+    'طلبات الزبائن تحجز بعض هذه السلال. يمكنك تحرير {releasable} على الأكثر.',
   INVENTORY_ITEM_NOT_FOUND: 'لم نعثر على هذا العنصر في مخزونك.',
   LOYALTY_INSUFFICIENT_POINTS: 'ليست لديك نقاط كافية. رصيدك المتاح {available} نقطة.',
   LOYALTY_NOT_ENOUGH_POINTS: 'ليست لديك نقاط كافية لذلك.',

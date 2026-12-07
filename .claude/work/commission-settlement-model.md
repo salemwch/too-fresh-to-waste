@@ -311,13 +311,22 @@ the backend type-check is red until step 0-1 lands.
 
 ### After Q1-Q4
 
-- [ ] T2 real MongoDB: cash pickup, online pickup NORMAL / SETTLEMENT, delivery
+- [x] T2 real MongoDB: cash pickup, online pickup NORMAL / SETTLEMENT, delivery
       NORMAL / SETTLEMENT at the commission moment; cutoff either side;
-      concurrent confirmation counted once; refunds; ledger conservation.
-- [ ] T4 driver cash ledger: the three worked flows above to the millime;
+      concurrent confirmation counted once; refunds; ledger conservation. - done
+      in code (audit 2026-12-07:
+      `apps/food-waste-backend/src/payments/__tests__/commission-settlement.integration.spec.ts`,
+      `drivers/__tests__/driver-cash.integration.spec.ts`)
+- [x] T4 driver cash ledger: the three worked flows above to the millime;
       COLLECTED stays a receivable until handover; partial handover; SHORT;
-      unallocated batch remainder; reconciliation totals and every flag.
-- [ ] T1c audit report; T3 dashboard.
+      unallocated batch remainder; reconciliation totals and every flag. - done
+      in code (audit 2026-12-07:
+      `apps/food-waste-backend/src/drivers/__tests__/driver-cash.integration.spec.ts:723`
+      (STALE_COLLECTION), `driver-cash.util.spec.ts` (partial handover))
+- [x] T1c audit report; T3 dashboard. - done in code (audit 2026-12-07:
+      `apps/food-waste-backend/scripts/audit-commission-cutoff.ts` (no test of
+      its own); statement in
+      `payments/__tests__/commission-statement-rounds.integration.spec.ts`)
 
 ## Implementation order (after test review)
 

@@ -77,7 +77,8 @@ Checks
 - [x] sentryStub: the stub is active; named imports and JSX members scanned
 - [x] Mutation-checked: classifier by words (11 fail), hand plural on the row
       (8), English timeout message (3), banner emits English (17)
-- [ ] Device: release build in ar, every screen above
+- [x] Device: release build in ar, every screen above - moved to
+      docs/owner-checklist.md (2026-12-07)
 
 Device finding (2026-10-23)
 

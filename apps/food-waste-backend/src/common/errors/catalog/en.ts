@@ -40,7 +40,6 @@ export const EN = {
   DATE_RANGE_TOO_LONG: 'Choose a period of {maxDays} days or less.',
   INVALID_PERIOD: 'Choose one of these periods: {allowed}.',
   INVALID_PAGINATION: 'This page request is not valid.',
-  LIMIT_TOO_HIGH: 'You asked for too many results at once.',
   INVALID_EXPORT_FORMAT: 'Choose JSON or CSV.',
   INVALID_STATUS: 'Choose one of these statuses: {allowed}.',
   INVALID_FILTERS: 'These filters are not valid: {details}',
@@ -222,6 +221,8 @@ export const EN = {
   LOCATION_PREFERENCES_NOT_FOUND: 'Your location settings could not be found.',
   STOCK_INSUFFICIENT: 'There is not enough stock left.',
   STOCK_RESERVATION_INVALID: 'The reserved stock does not match this change.',
+  RESERVATION_HELD_BY_ORDERS:
+    "Customers' orders hold some of these bags. You can release up to {releasable}.",
   INVENTORY_ITEM_NOT_FOUND: 'We could not find this item in your stock.',
   LOYALTY_INSUFFICIENT_POINTS:
     'You do not have enough points. You have {available} points available.',

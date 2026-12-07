@@ -160,14 +160,22 @@ frontmatter passed locally.
       by a check-scripts test. D3: the login token nesting is back in CLAUDE.md
       beside the envelope rules, and `design-system.md` loads for mobile
       `*.styles.ts`.
-- [ ] A locked season field sent with its current value is refused (the admin
+- [x] A locked season field sent with its current value is refused (the admin
       form never sends it): keep, or accept the same value as `discountPercent`
-      does. Owner call.
-- [ ] `OFFER_NOT_FOUND` when a reviewed order's offer was hard-deleted (the
+      does. Owner call. - done in code (audit 2026-12-07:
+      `apps/food-waste-backend/src/voting/utils/season-field-unchanged.util.ts:14`,
+      used at `voting.service.ts:223`)
+- [x] `OFFER_NOT_FOUND` when a reviewed order's offer was hard-deleted (the
       archive purges offers after 30 days): decide what a review of such an
-      order answers.
-- [ ] The push service ignores notification preferences outside the winner push:
-      trace each push path, gate on the preference, red test first.
+      order answers. - done in code (audit 2026-12-07:
+      `reviews/reviews.service.ts:301` reads with `includeDeleted`;
+      `OFFER_NOT_FOUND` is out of
+      `packages/shared/src/constants/review.constants.ts`)
+- [x] The push service ignores notification preferences outside the winner push:
+      trace each push path, gate on the preference, red test first. - done in
+      code (audit 2026-12-07: `notifications/preferences/send-preference.ts:205`
+      `sendPreferenceBlockOf`, used by `notification.service.ts:418` and
+      `engine/notification-engine.service.ts:455`)
 - [x] Season freeze at about 500k accounts: a scale check (time and memory of
       `closeSeason` at that size), read-only.
 - [x] Production index drift (closed 2026-10-25: no drift, see Decisions)
@@ -201,10 +209,12 @@ frontmatter passed locally.
 - [x] zod 4 for web and `packages/shared`, GHSA-mrhx-c7xc-m3w5 dropped from
       `ignoreGhsas` (c9230ca6 and the commit after it, on master; see
       Decisions).
-- [ ] Hermes device smoke test of sign-in and registration on zod 4, before the
-      next mobile release upload.
-- [ ] Later release: remove the `rating_<n>` fallback in `reviews-page.tsx`
-      `starCount` and its test, once the whole-star API is live.
+- [x] Hermes device smoke test of sign-in and registration on zod 4, before the
+      next mobile release upload. - moved to docs/owner-checklist.md
+      (2026-12-07)
+- [x] Later release: remove the `rating_<n>` fallback in `reviews-page.tsx`
+      `starCount` and its test, once the whole-star API is live. - done in code
+      (audit 2026-12-07: no `rating_` left in `apps/web/src`)
 
 ### Fix wave 2 (four lenses on the fixed branch, 2026-10-26)
 
@@ -261,10 +271,11 @@ D-1..D-9, Lens 3 F-1..F-11, Lens 4 RG/MA/BV). Two agents, split by files.
       (18 by default); claim, claim status, my-prize, admin list and the push
       read one list; real-MongoDB tests for 17 / 18 bags, 0 bags, a bar of 5,
       the default 18 and fewer qualified than slots.
+- [x] Admin `cancel-reservation` can release bags orders hold (L16, pre-existing
+      endpoint). Fixed 2026-12-07 in `close-open-work` Wave 3.
 - [ ] Recorded, not in this wave: admin UI for `tallyAttempts` /
       `tallyLastError` and `completionPending.parkedAt` (MA-1, MA-2: a design
-      decision); admin `cancel-reservation` can release bags orders hold (L16,
-      pre-existing endpoint).
+      decision).
 
 ## Decisions
 
@@ -399,6 +410,25 @@ D-1..D-9, Lens 3 F-1..F-11, Lens 4 RG/MA/BV). Two agents, split by files.
   existing `VOTING_PRIZE_TOP_ONLY`, its copy now naming the bags. Cost: the walk
   stops at the last winner; with nobody qualified (the scale fixture) the
   500,000-account close took 276 s.
+- 2026-12-07 - Owner answers on the product items the deleted listeners named
+  (`close-open-work.md`): the analytics, marketing and location opt-outs are
+  made to work (a saved opt-out stops what it names); the account emails built
+  are the security ones (password changed, account locked, deletion requested,
+  account restored) and the welcome email. MFA on / off is already sent
+  (`auth/auth.service.ts` `sendMfaChangedEmail`). Not covered by the answer and
+  still open: consent confirmation, deletion completed, the admin compliance
+  notice and the admin notice for many locks from one IP. The item stays open
+  until the build (Wave 3).
+- 2026-12-07 - Audit of the "Noticed by the agents" item against the code:
+  closed are the `restoreAllMocks` claim (did not hold), the discovery-list
+  purge, `ObjectId.isValid` (route pipes and the Semgrep gate), the
+  `liveWinners` mock (the method no longer exists), the two MFA services (one
+  left), the bare `VOTING_ERROR_CODES` (read as codes by
+  `common/errors/client-error.ts:101-104`) and `EVENT-PUBLISHERS-STATUS.md`
+  (deleted). Still open, in `close-open-work.md` Wave 2: the unused middleware
+  files, the TODO in `csp-report.controller.ts` and the PATCH me/password doc
+  comment in `user.controller.ts`. The "stale path in merchant-earnings.md"
+  names no path, so nothing can be checked.
 
 ## Open questions
 

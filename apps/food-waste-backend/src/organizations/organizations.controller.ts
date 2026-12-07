@@ -12,8 +12,6 @@ import {
   Request,
   HttpCode,
   HttpStatus,
-  ParseIntPipe,
-  DefaultValuePipe,
   BadRequestException,
   ForbiddenException,
 } from '@nestjs/common';
@@ -36,6 +34,7 @@ import { OrganizationStatus } from '@foodwaste/shared';
 
 import { appError } from '../common/errors';
 import { ObjectIdParam, ObjectIdQuery } from '../common/pipes/object-id.pipe';
+import { PageQuery, LimitQuery } from '../common/pipes/query-params.pipe';
 @ApiTags('🏢 Organizations')
 @Controller('organizations')
 @UseGuards(JwtAuthGuard)
@@ -82,8 +81,8 @@ export class OrganizationsController {
   @Roles(UserRole.ADMIN)
   @ApiOperation({ summary: 'List all organizations (admin)' })
   async findAll(
-    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
-    @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
+    @PageQuery() page: number,
+    @LimitQuery({ default: 10, max: 100 }) limit: number,
     @Query('status') status?: OrganizationStatus,
   ) {
     const result = await this.organizationsService.findAll(page, limit, status);

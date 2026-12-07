@@ -66,8 +66,12 @@ separate merges, and handle each major on its own with its migration read.
       (81e52b7b)
 - [x] 14 covered PRs closed with a reference to #108 / #110 (22 -> 8 open, all
       majors)
-- [ ] Majors: one PR each, with the migration notes read and consumers tested
-- [ ] CI-action majors: recorded as deferred until Actions can run
+- [x] Majors: one PR each, with the migration notes read and consumers tested -
+      done in code (audit 2026-12-07: `.github/dependabot.yml:41` `npm-major`
+      group; majors taken one PR each (zod 4, i18next 26, #209 / #210))
+- [x] ~~CI-action majors: recorded as deferred until Actions can run~~ - retired
+      2026-12-07: Actions run again since 2026-11-02;
+      `.github/dependabot.yml:46` updates `github-actions`
 
 ## Decisions
 

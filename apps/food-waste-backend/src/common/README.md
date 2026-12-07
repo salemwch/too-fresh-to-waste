@@ -43,7 +43,7 @@ proof.
 
 | Piece                              | File                               | What it does                                                                                                                                                                                                    |
 | ---------------------------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ProSubscriptionGuard`             | `guards/pro-subscription.guard.ts` | 403 `PRO_PLAN_REQUIRED` unless the establishment's `subscriptionTier` is `pro`; `@SkipProGuard()` opts a route out                                                                                              |
+| `ProSubscriptionGuard`             | `guards/pro-subscription.guard.ts` | 403 `PRO_PLAN_REQUIRED` unless every establishment the request reads (`resolveEstablishmentScope`) is Pro, paid and in its period; `@SkipProGuard()` opts a route out                                           |
 | `AppVersionGuard`                  | `guards/app-version.guard.ts`      | mobile requests (`X-Platform: mobile`) below `MIN_ANDROID_VERSION_CODE` (`X-App-Build`; none = a pre-2026-11-07 build = 0) answer 426 `APP_UPDATE_REQUIRED`; neither build header = 400; `X-App-OS: ios` exempt |
 | `UserThrottlerGuard`               | `guards/user-throttler.guard.ts`   | rate limit keyed by signed-in user, falling back to the address                                                                                                                                                 |
 | `QueryComplexityGuard`             | `guards/query-complexity.guard.ts` | bounds `$or`/`$and` nesting, `$in` size and pipeline size                                                                                                                                                       |
@@ -61,15 +61,13 @@ Specs: `guards/query-complexity.guard.spec.ts`,
   visitor's address behind the Vercel proxy, checked with a constant-time
   compare of `TRUSTED_PROXY_SECRET`), `CorrelationIdMiddleware`,
   `GlobalSanitizationMiddleware`.
-- `GlobalSanitizationMiddleware` strips markup from every input. The exception
-  is `PLAIN_TEXT_BODY_FIELDS` (today the careers `letter`): kept as typed, so
-  every consumer must escape it on output.
+- `GlobalSanitizationMiddleware` strips markup from every request body (not the
+  query or the route parameters: Express 5 does not let a middleware rewrite
+  them; `global-sanitization-http.spec.ts`). The exception is
+  `PLAIN_TEXT_BODY_FIELDS` (today the careers `letter`): kept as typed, so every
+  consumer must escape it on output.
 - Registered in `main.ts`: `TransformInterceptor` (the response envelope),
   `RequestLoggingInterceptor`, `MetricsInterceptor`.
-- `middleware/query-performance.middleware.ts` (slow Mongoose operation
-  tracking, `SLOW_QUERY_THRESHOLD_MS`, `ENABLE_QUERY_MONITORING`) has no
-  importer outside `common/`; `security.middleware.ts` and
-  `sanitization.middleware.ts` likewise (a grep of `src/` found none).
 - Specs: `middleware/__tests__/client-ip.middleware.spec.ts`,
   `global-sanitization.middleware.spec.ts`,
   `interceptors/__tests__/api-response-examples.spec.ts`.
@@ -130,8 +128,7 @@ Names only (read here, defaults live with each reader):
 
 - `NODE_ENV`, `PROCESS_ROLE`, `MIN_ANDROID_VERSION_CODE` (default `0`)
 - `SENTRY_DSN`, `SENTRY_TRACES_SAMPLE_RATE`, `SENTRY_PROFILES_SAMPLE_RATE`
-- `LOG_LEVEL`, `LOGS_DIR`, `PERF_LOGGING`, `SLOW_QUERY_THRESHOLD_MS`,
-  `ENABLE_QUERY_MONITORING`
+- `LOG_LEVEL`, `LOGS_DIR`, `PERF_LOGGING`
 - `TRUSTED_PROXY_SECRET`
 - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_STORAGE_BUCKET`,
   `SUPABASE_PRIVATE_BUCKET`, `SUPABASE_MAX_FILE_SIZE_MB`

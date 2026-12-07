@@ -97,6 +97,44 @@ describe('check-manifest-overrides', () => {
     assert.match(output, /pass when they find no tests/);
   });
 
+  it('fails a test:unit that passes on zero tests', () => {
+    const root = fixture({
+      'package.json': { pnpm: { overrides: {} } },
+      'apps/a/package.json': {
+        name: 'a',
+        scripts: { test: 'jest', 'test:unit': 'jest --testPathPattern=unit --passWithNoTests' },
+      },
+    });
+
+    const { status, output } = run('check-manifest-overrides.mjs', { MANIFEST_CHECK_ROOT: root });
+
+    assert.equal(status, 1, output);
+    assert.match(output, /scripts\["test:unit"\]/);
+  });
+
+  it('fails a workspace with tests that pre-push would never run', () => {
+    const root = fixture({
+      'package.json': { pnpm: { overrides: {} } },
+      'packages/s/package.json': { name: 's', scripts: { test: 'jest' } },
+    });
+
+    const { status, output } = run('check-manifest-overrides.mjs', { MANIFEST_CHECK_ROOT: root });
+
+    assert.equal(status, 1, output);
+    assert.match(output, /packages\/s\/package\.json {2}has "test" but no "test:unit"/);
+  });
+
+  it('passes a workspace with both test and test:unit', () => {
+    const root = fixture({
+      'package.json': { pnpm: { overrides: {} } },
+      'packages/s/package.json': { name: 's', scripts: { test: 'jest', 'test:unit': 'jest' } },
+    });
+
+    const { status, output } = run('check-manifest-overrides.mjs', { MANIFEST_CHECK_ROOT: root });
+
+    assert.equal(status, 0, output);
+  });
+
   it('fails a manifest pinned below what the root override forces', () => {
     const root = fixture({
       'package.json': { pnpm: { overrides: { joi: '^18.2.9' } } },

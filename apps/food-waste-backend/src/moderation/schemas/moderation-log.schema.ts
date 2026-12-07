@@ -32,6 +32,14 @@ export enum LogCategory {
   BULK_ACTION = 'bulk_action',
 }
 
+/**
+ * The fields the log list can be sorted by. Each becomes a `$sort` field
+ * name, so the query DTO checks `sortBy` against this list.
+ */
+export const MODERATION_LOG_SORT_KEYS = ['createdAt', 'level', 'category', 'action'] as const;
+
+export type ModerationLogSortKey = (typeof MODERATION_LOG_SORT_KEYS)[number];
+
 @Schema({ timestamps: true })
 export class ModerationLog {
   @Prop({ type: String, enum: LogLevel, required: true })

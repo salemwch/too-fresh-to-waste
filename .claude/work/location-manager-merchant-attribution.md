@@ -68,17 +68,27 @@ rather than being duplicated - it currently lives on `FundLedgerService`.
 
 ## Tasks & Acceptance
 
-- [ ] Extract the owner-resolution + refuse-rather-than-widen branch into one
+- [x] ~~Extract the owner-resolution + refuse-rather-than-widen branch into one
       shared helper - acceptance: `getFundLedger` and the five handlers above
-      call the same code, with no second copy of the rule
-- [ ] Apply it to all six sites
-- [ ] Controller spec per handler asserting the resolved **owner** id reaches
+      call the same code, with no second copy of the rule~~ - retired
+      2026-12-07: replaced by the 2026-11-12 decision
+      (`open-work-2026-11-12.md:115`): `salesScopeForRequest`
+      (`merchant-sales/merchant-sales.scope.ts:54`) is the one rule
+- [x] ~~Apply it to all six sites~~ - retired 2026-12-07: same decision:
+      `sustainability.controller.ts:71,86,103,135,164` call
+      `salesScopeForRequest`
+- [x] Controller spec per handler asserting the resolved **owner** id reaches
       the service and the manager's own id does not - the fund ledger's
-      `sustainability-fund-ledger.controller.spec.ts` is the model
-- [ ] `updateMonthlyGoal` needs its write path checked too, not just the read -
-      a goal written against the wrong id is a data defect, not a display one
-- [ ] Confirm with a real location-manager account that the dashboard shows
-      non-zero figures
+      `sustainability-fund-ledger.controller.spec.ts` is the model - done in
+      code (audit 2026-12-07:
+      `apps/food-waste-backend/src/sustainability/__tests__/sustainability-location-manager-http.integration.spec.ts`)
+- [x] `updateMonthlyGoal` needs its write path checked too, not just the read -
+      a goal written against the wrong id is a data defect, not a display one -
+      done in code (audit 2026-12-07: decided 2026-11-12
+      (`open-work-2026-11-12.md:125-131`): the goal stays keyed by the caller,
+      progress counts the assigned shop)
+- [x] Confirm with a real location-manager account that the dashboard shows
+      non-zero figures - moved to docs/owner-checklist.md (2026-12-07)
 
 ## Decisions
 

@@ -182,6 +182,47 @@ describe('MerchantCommissionService — statement against a real MongoDB', () =>
       expect(statement.sales).toBe(5);
     });
 
+    /*
+     * Jest runs in UTC, the zone production runs in, so a month started in the
+     * host zone begins an hour late here. That the helper ignores the host
+     * zone altogether is proved in timezone.util.spec.ts ("the host zone").
+     */
+    it('starts the month at midnight on the 1st in Tunis, not in the server zone', async () => {
+      // 00:30 on 1 December in Tunis (UTC+1) is still 30 November in UTC.
+      // Only Date is frozen: the driver's own timers keep running.
+      jest.useFakeTimers({
+        now: new Date('2026-11-30T23:30:00Z'),
+        doNotFake: [
+          'hrtime',
+          'nextTick',
+          'performance',
+          'queueMicrotask',
+          'requestAnimationFrame',
+          'cancelAnimationFrame',
+          'requestIdleCallback',
+          'cancelIdleCallback',
+          'setImmediate',
+          'clearImmediate',
+          'setInterval',
+          'clearInterval',
+          'setTimeout',
+          'clearTimeout',
+        ],
+      });
+      try {
+        const owner = new Types.ObjectId();
+        const est = await addEstablishment(owner, 'Midnight', 0);
+        await addSale(est, owner, 30, new Date('2026-11-30T22:50:00Z')); // 23:50 on 30 Nov, Tunis
+        await addSale(est, owner, 7, new Date('2026-11-30T23:10:00Z')); // 00:10 on 1 Dec, Tunis
+
+        const statement = await service.getStatement(undefined, owner.toString());
+
+        expect(statement.sales).toBe(7);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
     it('splits the balance into the open round and what waits for the next one', async () => {
       // Owner's example (2026-11-11): 3.70 of the round left, 0.38 added since.
       const owner = new Types.ObjectId();

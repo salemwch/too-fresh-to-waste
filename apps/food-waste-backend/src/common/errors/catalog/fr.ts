@@ -30,7 +30,6 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   DATE_RANGE_TOO_LONG: 'Choisissez une période de {maxDays} jours maximum.',
   INVALID_PERIOD: 'Choisissez une de ces périodes : {allowed}.',
   INVALID_PAGINATION: 'Cette demande de page n’est pas valide.',
-  LIMIT_TOO_HIGH: 'Vous avez demandé trop de résultats à la fois.',
   INVALID_EXPORT_FORMAT: 'Choisissez JSON ou CSV.',
   INVALID_STATUS: 'Choisissez un de ces statuts : {allowed}.',
   INVALID_FILTERS: 'Ces filtres ne sont pas valides : {details}',
@@ -228,6 +227,8 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   LOCATION_PREFERENCES_NOT_FOUND: 'Vos paramètres de localisation sont introuvables.',
   STOCK_INSUFFICIENT: 'Il ne reste pas assez de stock.',
   STOCK_RESERVATION_INVALID: 'Le stock réservé ne correspond pas à cette modification.',
+  RESERVATION_HELD_BY_ORDERS:
+    "Des commandes de clients retiennent une partie de ces paniers. Vous pouvez en libérer jusqu'à {releasable}.",
   INVENTORY_ITEM_NOT_FOUND: 'Nous n’avons pas trouvé cet article dans votre stock.',
   LOYALTY_INSUFFICIENT_POINTS:
     'Vous n’avez pas assez de points. Vous avez {available} points disponibles.',

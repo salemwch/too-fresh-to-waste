@@ -376,6 +376,23 @@ describe('email path with a business typed by hand', () => {
     expect(mockGetPlacePhone).not.toHaveBeenCalled();
   });
 
+  it("sends the shared link's referral code, read from the URL when the form is sent", async () => {
+    mockRegister.mockResolvedValue({ success: true });
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: {
+        ...originalLocation,
+        href: 'http://localhost/en/merchant-signup',
+        search: '?ref=FRIEND7',
+      },
+    });
+    await reachCredentials();
+    click(m.createAccount);
+
+    await waitFor(() => expect(mockRegister).toHaveBeenCalledTimes(1));
+    expect(mockRegister.mock.calls[0][0]).toMatchObject({ referralCode: 'FRIEND7' });
+  });
+
   it('LOCATION_OUTSIDE_TUNISIA from the API goes back to the pin with the page’s own copy', async () => {
     mockRegister.mockRejectedValue(
       refusal(400, { code: 'LOCATION_OUTSIDE_TUNISIA', message: 'Server text.' }),

@@ -1,4 +1,4 @@
-import { UserRole, UserStatus } from '@foodwaste/shared';
+import { FULFILLED_ORDER_STATUSES, UserRole, UserStatus } from '@foodwaste/shared';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, PipelineStage, Types } from 'mongoose';
@@ -7,7 +7,6 @@ import { impactFromTotals } from '../../analytics/utils/bag-impact.util';
 import { appError } from '../../common/errors';
 import { CacheService } from '../../common/services/cache.service';
 import { displayNameOf, NOT_A_NAME } from '../../common/utils/public-name.util';
-import { FULFILLED_STATUSES } from '../../orders/constants/fulfilled-statuses.constant';
 import { Order, OrderDocument } from '../../orders/schemas/order.schema';
 import {
   HERO_WALL_CACHE_KEY,
@@ -324,7 +323,7 @@ export class HeroWallService {
     }
 
     const pipeline: PipelineStage[] = [
-      { $match: { customerId: { $in: userIds }, status: { $in: [...FULFILLED_STATUSES] } } },
+      { $match: { customerId: { $in: userIds }, status: { $in: [...FULFILLED_ORDER_STATUSES] } } },
       {
         $lookup: {
           from: 'establishments',

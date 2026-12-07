@@ -1,8 +1,12 @@
-import { OfferStatus, EstablishmentStatus, OrderStatus } from '@foodwaste/shared';
+import {
+  EstablishmentStatus,
+  FULFILLED_ORDER_STATUSES,
+  OfferStatus,
+  OPEN_ORDER_STATUSES,
+  OrderStatus,
+} from '@foodwaste/shared';
 import { Types } from 'mongoose';
 
-import { FULFILLED_STATUSES } from '../../../../../orders/constants/fulfilled-statuses.constant';
-import { OPEN_ORDER_STATUSES } from '../../../../../orders/constants/open-order-statuses.constant';
 import { favoriteBackFactsOf, sanitizeShopName, type FactsSource } from '../favorite-back.facts';
 
 const NOW = new Date('2026-10-29T10:00:00.000Z');
@@ -195,7 +199,7 @@ describe('OPEN_ORDER_STATUSES', () => {
     const ended = [OrderStatus.CANCELLED, OrderStatus.EXPIRED, OrderStatus.REFUNDED];
     expect([...OPEN_ORDER_STATUSES].sort()).toEqual(
       Object.values(OrderStatus)
-        .filter(s => !FULFILLED_STATUSES.includes(s) && !ended.includes(s))
+        .filter(s => !FULFILLED_ORDER_STATUSES.includes(s) && !ended.includes(s))
         .sort(),
     );
   });

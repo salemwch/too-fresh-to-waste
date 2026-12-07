@@ -2,8 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 
-import { PaymentStatus } from '@foodwaste/shared';
-import { FULFILLED_STATUSES } from '../orders/constants/fulfilled-statuses.constant';
+import { FULFILLED_ORDER_STATUSES, PaymentStatus } from '@foodwaste/shared';
 import { Order, OrderDocument } from '../orders/schemas/order.schema';
 import { User, UserDocument } from '../users/schemas/user.schema';
 
@@ -39,7 +38,7 @@ export class LeaderboardService {
         {
           $match: {
             merchantId: new Types.ObjectId(merchantId),
-            status: { $in: FULFILLED_STATUSES },
+            status: { $in: FULFILLED_ORDER_STATUSES },
             paymentStatus: PaymentStatus.PAID,
             isDeleted: { $ne: true },
           },
@@ -60,7 +59,7 @@ export class LeaderboardService {
       .aggregate([
         {
           $match: {
-            status: { $in: FULFILLED_STATUSES },
+            status: { $in: FULFILLED_ORDER_STATUSES },
             paymentStatus: PaymentStatus.PAID,
             isDeleted: { $ne: true },
             establishmentId: { $exists: true, $ne: null },
@@ -145,7 +144,7 @@ export class LeaderboardService {
       .aggregate<LeaderboardAgg>([
         {
           $match: {
-            status: { $in: FULFILLED_STATUSES },
+            status: { $in: FULFILLED_ORDER_STATUSES },
             paymentStatus: PaymentStatus.PAID,
             isDeleted: { $ne: true },
             establishmentId: { $exists: true, $ne: null },

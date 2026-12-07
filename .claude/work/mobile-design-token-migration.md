@@ -57,8 +57,10 @@ changes they exist to catch.
   and 6.6 (default -> auto) therefore blocked.** Every baselined surface now
   renders differently in dark, asserted by `darkModeCoverage.test.ts`.
   Production bundle builds.
-- [ ] **Migration report.** Counts before/after, baseline changes, regressions
-      caught, unresolved a11y findings, remaining work.
+- [x] ~~**Migration report.** Counts before/after, baseline changes, regressions
+      caught, unresolved a11y findings, remaining work.~~ - retired 2026-12-07:
+      retired in its closed note (`mobile-design-token-migration.md:461-462`):
+      the snapshots and DESIGN.md are the record
 
 ## Decisions
 

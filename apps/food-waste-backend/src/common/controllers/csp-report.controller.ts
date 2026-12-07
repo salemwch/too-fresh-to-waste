@@ -5,11 +5,13 @@ import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { Public } from '../decorators/public.decorator';
 import { CspReportDto } from '../dto/csp-report.dto';
 import { AppLoggerService } from '../services/logger.service';
+import { SentryService } from '../services/sentry.service';
 
 /**
  * CSP Violation Report Controller
  *
- * Receives and logs Content Security Policy violation reports from browsers
+ * Receives and logs Content Security Policy violation reports from browsers;
+ * the critical ones also go to Sentry.
  *
  * @rationale CSP reporting enables real-time monitoring of:
  * - XSS attack attempts
@@ -27,6 +29,8 @@ import { AppLoggerService } from '../services/logger.service';
 @UseGuards(ThrottlerGuard)
 export class CspReportController {
   private readonly logger = new AppLoggerService();
+
+  constructor(private readonly sentry: SentryService) {}
 
   /**
    * Receive CSP violation report from browser
@@ -69,44 +73,43 @@ export class CspReportController {
       return;
     }
 
-    // Log CSP violation with full context
+    const directive = cspReport['violated-directive'] ?? 'unknown';
+    const blockedUri = withoutQuery(cspReport['blocked-uri']);
+    const documentUri = withoutQuery(cspReport['document-uri']);
+    const sourceFile = withoutQuery(cspReport['source-file']);
+
     this.logger.security(
-      `CSP VIOLATION DETECTED: ${cspReport['violated-directive'] ?? 'unknown'} | ` +
-        `Blocked URI: ${cspReport['blocked-uri'] ?? 'unknown'} | ` +
-        `Document: ${cspReport['document-uri'] ?? 'unknown'} | ` +
-        `Source: ${cspReport['source-file'] ?? 'unknown'}:${cspReport['line-number'] ?? '?'}:${cspReport['column-number'] ?? '?'}`,
+      `CSP VIOLATION DETECTED: ${directive} | Blocked URI: ${blockedUri} | ` +
+        `Document: ${documentUri} | ` +
+        `Source: ${sourceFile}:${cspReport['line-number'] ?? '?'}:${cspReport['column-number'] ?? '?'}`,
     );
 
-    // In production, you would:
-    // 1. Store reports in database for analysis
-    // 2. Send alerts for critical violations (e.g., Sentry, PagerDuty)
-    // 3. Aggregate metrics for monitoring dashboards
-    // 4. Trigger automated responses for severe attacks
-
-    // TODO: Implement persistent storage
-    // await this.cspReportService.storeViolation(cspReport);
-
-    // TODO: Implement alerting for critical violations
-    // if (this.isCriticalViolation(cspReport)) {
-    //     await this.alertingService.sendSecurityAlert('CSP_VIOLATION', cspReport);
-    // }
-    void this._isCriticalViolation;
+    // The log keeps every report; Sentry hears only the directives an
+    // injection would trip. The fingerprint is the matched directive, not the
+    // browser's string, so a caller cannot open an issue per request.
+    const critical = criticalDirectiveOf(directive);
+    if (critical !== undefined) {
+      this.sentry.captureMessage(
+        `CSP violation: ${critical}`,
+        'warning',
+        { csp: { directive, blockedUri, documentUri, sourceFile } },
+        ['CSP_VIOLATION', critical],
+      );
+    }
   }
+}
 
-  /**
-   * Helper: Determine if violation is critical (requires immediate attention)
-   *
-   * @param report CSP violation report
-   * @returns true if violation indicates active attack
-   */
-  private _isCriticalViolation(report: CspReportDto['csp-report']): boolean {
-    const criticalDirectives = [
-      'script-src', // Inline script injection
-      'object-src', // Plugin-based attacks
-      'base-uri', // Base tag injection
-    ];
+/** Directives whose violation suggests an injection rather than a misconfiguration. */
+const CRITICAL_DIRECTIVES = ['script-src', 'object-src', 'base-uri'] as const;
 
-    const violatedDirective = report['violated-directive'] ?? '';
-    return criticalDirectives.some(directive => violatedDirective.includes(directive));
-  }
+function criticalDirectiveOf(directive: string): (typeof CRITICAL_DIRECTIVES)[number] | undefined {
+  return CRITICAL_DIRECTIVES.find(critical => directive.includes(critical));
+}
+
+/**
+ * A report's URIs without their query or fragment: a page URL can carry a
+ * token (a password-reset link), and neither the log nor Sentry may keep it.
+ */
+function withoutQuery(uri: string | undefined): string {
+  return uri === undefined || uri === '' ? 'unknown' : (uri.split(/[?#]/, 1)[0] ?? 'unknown');
 }

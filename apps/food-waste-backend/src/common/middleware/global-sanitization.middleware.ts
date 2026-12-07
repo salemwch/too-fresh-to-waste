@@ -35,16 +35,18 @@ function plainTextFields(req: Request, body: Record<string, unknown>): Record<st
 }
 
 /**
- * Global sanitization middleware for enterprise-grade XSS prevention
- * Applies to ALL endpoints, runs BEFORE ValidationPipe
+ * Strips markup from every string in a request body, and drops prototype
+ * keys (`__proto__`, `constructor`, `prototype`) at any depth, before the
+ * ValidationPipe sees it. Every route, except the excluded paths below.
  *
- * @rationale Defense-in-depth: sanitize before validation to prevent
- * malicious payloads from reaching business logic
- *
- * Order of execution:
- * 1. GlobalSanitizationMiddleware (this) - sanitizes raw input
- * 2. ValidationPipe - validates sanitized input
- * 3. Business logic - processes safe, validated data
+ * The body only. It used to rewrite the query and the route parameters as
+ * well, and neither ever reached a controller on Express 5: `req.query` is a
+ * getter that parses the URL again on every read, and the route parameters
+ * are set by the router after this runs (both proved over HTTP, 2026-12-07).
+ * A query value cannot carry a MongoDB operator because of the `simple`
+ * query parser (`applyExpressSettings`), and query and route values are
+ * checked where they are declared: DTOs in strict mode, `@ObjectIdParam` /
+ * `@ObjectIdQuery`.
  */
 @Injectable()
 export class GlobalSanitizationMiddleware implements NestMiddleware {
@@ -70,26 +72,6 @@ export class GlobalSanitizationMiddleware implements NestMiddleware {
         const plainText = plainTextFields(req, requestBody as Record<string, unknown>);
         const result = this.sanitizeBody(requestBody as Record<string, unknown>);
         req.body = { ...result.sanitized, ...plainText };
-        sanitizedFields += result.fieldsModified;
-        suspiciousDetected = suspiciousDetected || result.suspiciousDetected;
-      }
-
-      // Sanitize query parameters
-      if (typeof req.query === 'object') {
-        const result = this.sanitizeQuery(req.query);
-        // Mutate in place - req.query is read-only (getter only)
-        Object.keys(req.query).forEach(key => delete req.query[key]);
-        Object.assign(req.query, result.sanitized);
-        sanitizedFields += result.fieldsModified;
-        suspiciousDetected = suspiciousDetected || result.suspiciousDetected;
-      }
-
-      // Sanitize URL parameters
-      if (typeof req.params === 'object') {
-        const result = this.sanitizeParams(req.params);
-        // Mutate in place - req.params is read-only (getter only)
-        Object.keys(req.params).forEach(key => delete req.params[key]);
-        Object.assign(req.params, result.sanitized);
         sanitizedFields += result.fieldsModified;
         suspiciousDetected = suspiciousDetected || result.suspiciousDetected;
       }
@@ -217,145 +199,6 @@ export class GlobalSanitizationMiddleware implements NestMiddleware {
   }
 
   /**
-   * Sanitize query parameters
-   */
-  private sanitizeQuery(query: Record<string, unknown>): {
-    sanitized: Record<string, unknown>;
-    fieldsModified: number;
-    suspiciousDetected: boolean;
-  } {
-    const sanitized: Record<string, unknown> = {};
-    let fieldsModified = 0;
-    let suspiciousDetected = false;
-
-    for (const [key, value] of Object.entries(query)) {
-      const sanitizedKey = this.sanitizeKey(key);
-
-      if (!sanitizedKey) {
-        suspiciousDetected = true;
-        fieldsModified++;
-        continue;
-      }
-
-      if (typeof value === 'string') {
-        const original = value;
-        const sanitizedValue = this.sanitizationUtil.sanitizeText(value);
-
-        if (original !== sanitizedValue) {
-          fieldsModified++;
-        }
-
-        if (this.sanitizationUtil.containsSuspiciousContent(original)) {
-          suspiciousDetected = true;
-        }
-
-        sanitized[sanitizedKey] = sanitizedValue;
-      } else if (Array.isArray(value)) {
-        sanitized[sanitizedKey] = value.map((item: unknown) => {
-          if (typeof item === 'string') {
-            const original = item;
-            const sanitizedItem = this.sanitizationUtil.sanitizeText(item);
-
-            if (original !== sanitizedItem) {
-              fieldsModified++;
-            }
-
-            if (this.sanitizationUtil.containsSuspiciousContent(original)) {
-              suspiciousDetected = true;
-            }
-
-            return sanitizedItem;
-          }
-          return item;
-        });
-      } else if (typeof value === 'object' && value !== null) {
-        const flattened = this.flattenQueryObject(value as Record<string, unknown>);
-        if (flattened !== undefined) {
-          sanitized[sanitizedKey] = flattened;
-        } else {
-          suspiciousDetected = true;
-          fieldsModified++;
-        }
-      } else {
-        sanitized[sanitizedKey] = value;
-      }
-    }
-
-    return {
-      sanitized,
-      fieldsModified,
-      suspiciousDetected,
-    };
-  }
-
-  /**
-   * Flatten nested query objects that may contain MongoDB operators.
-   * Express's qs parser converts ?field[$ne]=val into {field: {$ne: "val"}}.
-   * Returns undefined if the object contains only operator keys (malicious).
-   * Returns the first string value if mixed (best-effort recovery).
-   */
-  private flattenQueryObject(obj: Record<string, unknown>): string | undefined {
-    const keys = Object.keys(obj);
-    const hasOperatorKeys = keys.some(k => k.startsWith('$'));
-
-    if (hasOperatorKeys) {
-      this.logger.warn(
-        `Blocked NoSQL operator injection in query parameter: ${JSON.stringify(obj)}`,
-      );
-      return undefined;
-    }
-
-    const firstStringValue = Object.values(obj).find(v => typeof v === 'string');
-    return typeof firstStringValue === 'string' ? firstStringValue : undefined;
-  }
-
-  /**
-   * Sanitize URL parameters
-   */
-  private sanitizeParams(params: Record<string, string | string[]>): {
-    sanitized: Record<string, string>;
-    fieldsModified: number;
-    suspiciousDetected: boolean;
-  } {
-    const sanitized: Record<string, string> = {};
-    let fieldsModified = 0;
-    let suspiciousDetected = false;
-
-    for (const [key, value] of Object.entries(params)) {
-      const sanitizedKey = this.sanitizeKey(key);
-
-      if (!sanitizedKey) {
-        suspiciousDetected = true;
-        fieldsModified++;
-        continue;
-      }
-
-      if (typeof value === 'string') {
-        const original = value;
-        const sanitizedValue = this.sanitizationUtil.sanitizeText(value);
-
-        if (original !== sanitizedValue) {
-          fieldsModified++;
-        }
-
-        if (this.sanitizationUtil.containsSuspiciousContent(original)) {
-          suspiciousDetected = true;
-        }
-
-        sanitized[sanitizedKey] = sanitizedValue;
-      } else {
-        sanitized[sanitizedKey] = Array.isArray(value) ? (value[0] ?? '') : value;
-      }
-    }
-
-    return {
-      sanitized,
-      fieldsModified,
-      suspiciousDetected,
-    };
-  }
-
-  /**
    * Sanitize object keys to prevent prototype pollution
    * @returns Sanitized key or empty string if dangerous
    */
@@ -369,7 +212,6 @@ export class GlobalSanitizationMiddleware implements NestMiddleware {
     }
 
     // Allow alphanumeric, underscore, hyphen, and dot
-    // More permissive than text sanitization for query params
     const sanitized = key.replace(/[^a-zA-Z0-9_\-\.]/g, '');
 
     if (sanitized !== key) {
