@@ -27,9 +27,14 @@
  *    range resolves the newest release, so the next `pnpm fix:lockfile` can jump
  *    a major silently: nodemailer went to 10.0.1 that way, and on 2026-10-12
  *    `uuid` and `react-email>glob` were found already moved across majors.
- * 3. No workspace's `test:ci` may pass `--passWithNoTests`. In CI a run that
- *    finds no tests is a broken gate, not a pass; local `test` scripts may keep
- *    the flag.
+ * 3. No workspace's `test:ci` or `test:unit` may pass `--passWithNoTests`. In
+ *    CI a run that finds no tests is a broken gate, not a pass; local `test`
+ *    scripts may keep the flag. `test:unit` is what pre-push runs: mobile's
+ *    matched `__tests__/unit`, a folder with no tests, so its 430 test files
+ *    never ran before a push and the flag hid it (2026-12-07).
+ * 6. A workspace with a `test` script has a `test:unit`. Pre-push runs
+ *    `test:unit` for the changed packages, so a package without one is
+ *    silently left out: web and shared were, until 2026-12-07.
  * 4. The build-script allowlist (`onlyBuiltDependencies` and its siblings)
  *    lives in pnpm-workspace.yaml only. When the root `package.json` `pnpm`
  *    field also has one, pnpm 10 runs that copy and silently ignores the yaml
@@ -120,10 +125,17 @@ const openOverrides = Object.entries(overrides)
   .map(([selector, range]) => `package.json  pnpm.overrides["${selector}"] = "${range}"`);
 
 const zeroTestGates = [];
+const missingUnitGates = [];
 for (const [label, manifestPath] of workspaces) {
-  const script = JSON.parse(readFileSync(manifestPath, 'utf8')).scripts?.['test:ci'];
-  if (typeof script === 'string' && /--passWithNoTests\b/.test(script)) {
-    zeroTestGates.push(`${label}/package.json  scripts["test:ci"] = "${script}"`);
+  const scripts = JSON.parse(readFileSync(manifestPath, 'utf8')).scripts ?? {};
+  for (const name of ['test:ci', 'test:unit']) {
+    const script = scripts[name];
+    if (typeof script === 'string' && /--passWithNoTests\b/.test(script)) {
+      zeroTestGates.push(`${label}/package.json  scripts["${name}"] = "${script}"`);
+    }
+  }
+  if (typeof scripts.test === 'string' && typeof scripts['test:unit'] !== 'string') {
+    missingUnitGates.push(`${label}/package.json  has "test" but no "test:unit"`);
   }
 }
 
@@ -198,7 +210,17 @@ if (zeroTestGates.length > 0) {
   console.error('CI test scripts that pass when they find no tests:\n');
   for (const f of zeroTestGates) console.error(`  ${f}`);
   console.error(
-    '\nRemove --passWithNoTests from test:ci; keep it in the local test script if wanted.\n',
+    '\nRemove --passWithNoTests from test:ci and test:unit; keep it in the local test\n' +
+      'script if wanted.\n',
+  );
+}
+
+if (missingUnitGates.length > 0) {
+  failed = true;
+  console.error('Workspaces whose tests pre-push never runs:\n');
+  for (const f of missingUnitGates) console.error(`  ${f}`);
+  console.error(
+    '\nAdd a test:unit (pre-push runs `turbo run test:unit` for changed packages).\n',
   );
 }
 
@@ -230,5 +252,6 @@ console.log(
   `manifest/override agreement: no workspace under-declares any of the ` +
     `${Object.keys(overrides).filter(k => !k.includes('>') && !k.includes('@')).length} ` +
     `plain-name overrides; all ${Object.keys(overrides).length} override ranges are bounded; ` +
-    `no test:ci passes on zero tests; build-script settings only in pnpm-workspace.yaml${nodeSummary}`,
+    `no test:ci or test:unit passes on zero tests; every tested workspace has a test:unit; ` +
+      `build-script settings only in pnpm-workspace.yaml${nodeSummary}`,
 );

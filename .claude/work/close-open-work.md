@@ -95,7 +95,13 @@ is closed with the reason; only the owner can do it, it moves to
       within 1-24 hours and the page within 1-100 (a negative limit failed the
       aggregation); the route's `meta` echoes the applied window.
       `urgent-window.util.spec.ts`, `urgent-cache-isolation.spec.ts`.
-- [ ] Web and shared get a `test:unit`, so pre-push runs their tests.
+- [x] Web and shared get a `test:unit`, so pre-push runs their tests. Done
+      2026-12-07, and mobile's, which matched an empty `__tests__/unit` and ran
+      none of its tests; jest-config got one too. Now run on pre-push: shared
+      1,527, web 7,657, mobile 8,408, jest-config 32, all passing.
+      `check:lockfile` (`check-manifest-overrides.mjs` rule 6) fails a tested
+      workspace with no `test:unit`, or a `test:unit` that passes on zero tests
+      (`check-scripts.test.mjs`, 3 new cases).
 - [ ] Pin the caret ranges (`bull`, `google-auth-library`,
       `@react-native-google-signin/google-signin`).
 - [ ] The 8 Dependabot alerts (glob, minimatch, fast-xml-parser, terser):
