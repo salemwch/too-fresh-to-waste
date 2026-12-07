@@ -1,5 +1,5 @@
 ---
-status: draft
+status: in-progress
 scope: cross-app
 gate:
   pnpm --filter @foodwaste/backend check:ts && pnpm --filter @foodwaste/backend
@@ -39,7 +39,18 @@ with `stopProcessingImmediately` only appends a `RESTRICT_<type>` string
 
 ## Tasks & Acceptance
 
-Written after the open question is answered.
+- [x] No location history is written: `PATCH /users/location` and
+      `PATCH /users/me/location-preferences` replace the one stored place;
+      `POST /user-locations/history` is removed (no client called it). Done
+      2026-12-07, `users/__tests__/no-location-history.integration.spec.ts` (10
+      cases, real MongoDB, 9 red on the old code).
+- [x] An old trail is never read as the current place:
+      `GET     /user-locations/current` and `GET /users/me/location-preferences`
+      read only the stored place (`lastKnownLocation`, the trail's oldest entry,
+      removed from the reply; no client read it).
+- [ ] Delete the stored history: waits for the owner (Open questions).
+- [ ] Personalised suggestions: a later session (Decisions, owner answer).
+- [ ] Analytics opt-out: a later session, with personalisation.
 
 ## Decisions
 
@@ -62,19 +73,20 @@ Written after the open question is answered.
   waits for its own session, and no production data is changed without the
   owner's go-ahead.
 
+- 2026-12-07 - Location history stopped in the code only. The single stored
+  place is kept, from GPS or by hand, as before (the owner's "live GPS and a
+  hand-picked place stay as they are"): it is one value, replaced, not a trail.
+  `USER_LOCATION_HISTORY_MAX` is gone with its last writer. The stored history
+  is left as it is; the read and clear endpoints stay so its owner can see and
+  remove it.
+
 ## Open questions
 
-- Blocking: on or off for someone who never chose. The stored defaults are
-  opt-in (`false`: nothing until the user says yes), and no app has ever let
-  anyone say yes, so obeying them as stored stops location history and per-user
-  search analytics for every account on deploy. The owner's word was "opt-outs"
-  (on until the user says no).
-  1. Opt-in (recommended; what Tunisian Law 2004-63 and the GDPR expect for
-     location history and analytics). Off for everyone until each person turns
-     it on; the history kept so far is deleted by a migration. Cost: no app
-     shows the location history, so nothing visible changes there; the
-     personalised search suggestions stop for everyone who has not turned
-     analytics on (the popular searches stay, stored without the user).
-  2. Opt-out. On unless saved off; the stored `false` defaults are not read as a
-     choice (a saved choice carries its date). Nothing changes for anyone until
-     they turn something off.
+- Answered (owner, 2026-12-07, Decisions): no location history at all; the
+  opt-in / opt-out question no longer applies to location.
+- Blocking, owner: delete the history stored before 2026-12-07 (a migration that
+  `$unset`s `locationPreferences.locationHistory`). Not run: production data
+  changes only on the owner's go-ahead. Until then it stays readable in the
+  export and clearable by its owner, and nothing reads it as a current place.
+- Later session: personalised suggestions (switch off by default, anonymous
+  popular searches, 90-day raw events), per the owner's answer.

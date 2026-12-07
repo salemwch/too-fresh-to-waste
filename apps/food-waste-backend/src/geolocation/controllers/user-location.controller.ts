@@ -22,11 +22,7 @@ import {
 
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { GetUser } from '../../common/decorators/get-user.decorator';
-import {
-  SaveLocationDto,
-  UpdateLocationPreferencesDto,
-  GeoCoordinateDto,
-} from '../dto/geolocation.dto';
+import { SaveLocationDto, UpdateLocationPreferencesDto } from '../dto/geolocation.dto';
 import {
   UserLocationPreferences,
   SavedLocation,
@@ -284,33 +280,6 @@ export class UserLocationController {
   ): Promise<void> {
     this.logger.log(`Deleting saved location ${locationId} for user ${userId}`);
     await this.userLocationService.deleteSavedLocation(userId, locationId);
-  }
-
-  @Post('history')
-  @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({
-    summary: 'Record location in history',
-    description: "Add a location entry to the user's location history",
-  })
-  @ApiResponse({ status: 201, description: 'Location recorded successfully' })
-  @ApiResponse({ status: 400, description: 'Invalid location data' })
-  @ApiResponse({ status: 401, description: 'Unauthorized' })
-  async recordLocationHistory(
-    @GetUser('id') userId: string,
-    @Body()
-    body: {
-      coordinates: GeoCoordinateDto;
-      accuracy?: number;
-      source?: LocationSource;
-    },
-  ): Promise<void> {
-    this.logger.log(`Recording location history for user ${userId}`);
-    await this.userLocationService.recordLocationHistory(
-      userId,
-      body.coordinates,
-      body.accuracy,
-      body.source,
-    );
   }
 
   @Get('history')

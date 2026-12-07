@@ -5044,11 +5044,7 @@ export interface paths {
      */
     get: operations['UserLocationController_getLocationHistory_api/v1'];
     put?: never;
-    /**
-     * Record location in history
-     * @description Add a location entry to the user's location history
-     */
-    post: operations['UserLocationController_recordLocationHistory_api/v1'];
+    post?: never;
     /**
      * Clear location history
      * @description Clear all location history entries for the user
@@ -24139,38 +24135,6 @@ export interface operations {
             source?: 'gps' | 'network' | 'passive' | 'manual' | 'ip';
           }[];
         };
-      };
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'UserLocationController_recordLocationHistory_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Location recorded successfully */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Invalid location data */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
       };
       /** @description Unauthorized */
       401: {

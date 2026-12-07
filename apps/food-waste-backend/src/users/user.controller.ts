@@ -682,7 +682,6 @@ export class UsersController {
         data: {
           defaultLocation: { latitude: 36.8065, longitude: 10.1815 },
           searchRadius: 25,
-          lastKnownLocation: { latitude: 36.8065, longitude: 10.1815 },
         },
         timestamp: '2026-10-25T10:00:00.000Z',
       },
@@ -706,8 +705,6 @@ export class UsersController {
         data: {
           defaultLocation: user.locationPreferences.defaultLocation,
           searchRadius: user.locationPreferences.searchRadius || 25,
-          // Return most recent location from history if available
-          lastKnownLocation: user.locationPreferences.locationHistory?.[0],
         },
       };
     } catch (error) {
@@ -760,15 +757,6 @@ export class UsersController {
       await this.usersService.updateLocationPreferences(userId, {
         defaultLocation: body.coordinates,
         searchRadius: body.searchRadius,
-        locationHistory: body.coordinates
-          ? [
-              {
-                coordinates: body.coordinates,
-                timestamp: new Date(),
-                source: body.source ?? 'manual',
-              },
-            ]
-          : undefined,
       });
 
       return {

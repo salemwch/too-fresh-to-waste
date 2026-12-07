@@ -143,7 +143,9 @@ is closed with the reason; only the owner can do it, it moves to
 - [ ] Privacy opt-outs applied: analytics, marketing, location history
       (`privacy-opt-outs.md`, draft: marketing already works through the
       notification preferences; location and analytics wait on the owner's
-      opt-in or opt-out answer).
+      opt-in or opt-out answer). 2026-12-07: location history no longer written
+      (owner answer); deleting the stored history waits for the owner; analytics
+      and personalisation are a later session.
 - [x] Account emails: password changed, locked, deletion requested, restored,
       welcome; en / fr / ar. Done 2026-12-07 (`account-emails.md`): the locked
       email for the re-authentication lock only (owner); the welcome for

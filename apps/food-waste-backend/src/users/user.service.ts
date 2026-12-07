@@ -25,7 +25,6 @@ import {
 import {
   USER_AUDIT_LOG_MAX,
   USER_LOGIN_HISTORY_MAX,
-  USER_LOCATION_HISTORY_MAX,
 } from '../common/constants/document-limits.constant';
 import { AdminUserDeletedEvent, AdminUserRestoredEvent } from '../common/events/admin-user.events';
 import {
@@ -1319,7 +1318,8 @@ export class UsersService implements IUsersService {
    * Facebook/Instagram pattern: User sets location once, works everywhere.
    *
    * @param userId - User ID
-   * @param preferences - Location preferences (coordinates, radius, history)
+   * @param preferences - Location preferences (coordinates, radius). The place
+   *   replaces the one stored; no history of places is kept (owner, 2026-12-07).
    * @returns Success status
    */
   async updateLocationPreferences(
@@ -1327,13 +1327,6 @@ export class UsersService implements IUsersService {
     preferences: {
       defaultLocation?: { latitude: number; longitude: number } | undefined;
       searchRadius?: number | undefined;
-      locationHistory?:
-        | Array<{
-            coordinates: { latitude: number; longitude: number };
-            timestamp: Date;
-            source?: string | undefined;
-          }>
-        | undefined;
     },
   ): Promise<void> {
     const updateData: Record<string, unknown> = { updatedAt: new Date() };
@@ -1346,18 +1339,7 @@ export class UsersService implements IUsersService {
       updateData['locationPreferences.searchRadius'] = preferences.searchRadius;
     }
 
-    const updateOptions: Record<string, unknown> = { $set: updateData };
-
-    if (preferences.locationHistory) {
-      updateOptions['$push'] = {
-        'locationPreferences.locationHistory': {
-          $each: preferences.locationHistory,
-          $slice: -USER_LOCATION_HISTORY_MAX,
-        },
-      };
-    }
-
-    await this.userModel.findByIdAndUpdate(userId, updateOptions, { new: true });
+    await this.userModel.findByIdAndUpdate(userId, { $set: updateData }, { new: true });
     this.logger.log(`Location preferences updated for user: ${userId}`);
   }
 
@@ -1377,7 +1359,8 @@ export class UsersService implements IUsersService {
   }> {
     const timestamp = new Date();
 
-    // Update locationPreferences.defaultLocation
+    // The place replaces the one stored: no history of places is kept (owner,
+    // 2026-12-07; .claude/work/privacy-opt-outs.md).
     const updateData: Record<string, unknown> = {
       'locationPreferences.defaultLocation': {
         latitude: locationData.latitude,
@@ -1386,31 +1369,8 @@ export class UsersService implements IUsersService {
       updatedAt: timestamp,
     };
 
-    // Optionally add location to history for tracking
-    const historyEntry = {
-      coordinates: {
-        latitude: locationData.latitude,
-        longitude: locationData.longitude,
-      },
-      timestamp,
-      accuracy: null,
-      source: locationData.source ?? 'manual',
-    };
-
     const user = await this.userModel
-      .findByIdAndUpdate(
-        userId,
-        {
-          $set: updateData,
-          $push: {
-            'locationPreferences.locationHistory': {
-              $each: [historyEntry],
-              $slice: -USER_LOCATION_HISTORY_MAX,
-            },
-          },
-        },
-        { new: true },
-      )
+      .findByIdAndUpdate(userId, { $set: updateData }, { new: true })
       .select('locationPreferences updatedAt')
       .exec();
 

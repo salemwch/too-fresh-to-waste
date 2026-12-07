@@ -20,7 +20,6 @@
 
 export const USER_AUDIT_LOG_MAX = 20;
 export const USER_LOGIN_HISTORY_MAX = 20;
-export const USER_LOCATION_HISTORY_MAX = 20;
 export const USER_CONSENT_RECORDS_MAX = 50;
 
 /** `NotificationPreference.deviceTokens` — the devices a push reaches: a user's most recent registrations. */

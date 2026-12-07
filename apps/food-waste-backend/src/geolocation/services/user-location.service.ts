@@ -2,7 +2,6 @@ import { Injectable, Logger, NotFoundException, BadRequestException } from '@nes
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 
-import { USER_LOCATION_HISTORY_MAX } from '../../common/constants/document-limits.constant';
 import { User, UserDocument } from '../../users/schemas/user.schema';
 import { SaveLocationDto, UpdateLocationPreferencesDto } from '../dto/geolocation.dto';
 import {
@@ -11,7 +10,6 @@ import {
   SavedLocation,
   LocationHistoryEntry,
   LocationCategory,
-  LocationSource,
 } from '../interfaces/geolocation.interface';
 import { DistanceCalculator } from '../utils/distance.util';
 
@@ -266,49 +264,6 @@ export class UserLocationService {
   }
 
   /**
-   * Record location in user's history
-   */
-  async recordLocationHistory(
-    userId: string,
-    coordinates: GeoCoordinate,
-    accuracy: number = 100,
-    source: LocationSource = LocationSource.MANUAL,
-  ): Promise<void> {
-    try {
-      if (!DistanceCalculator.isValidCoordinate(coordinates)) {
-        throw new BadRequestException(appError('INVALID_COORDINATES'));
-      }
-
-      const user = await this.userModel.findById(userId).exec();
-      if (!user) {
-        throw new NotFoundException(appError('USER_NOT_FOUND'));
-      }
-
-      user.locationPreferences ??= this.getDefaultLocationPreferences();
-
-      const historyEntry: LocationHistoryEntry = {
-        coordinates,
-        timestamp: new Date(),
-        accuracy,
-        source,
-      };
-
-      user.locationPreferences.locationHistory.push(historyEntry);
-
-      if (user.locationPreferences.locationHistory.length > USER_LOCATION_HISTORY_MAX) {
-        user.locationPreferences.locationHistory =
-          user.locationPreferences.locationHistory.slice(-USER_LOCATION_HISTORY_MAX);
-      }
-
-      await user.save();
-      this.logger.log(`Recorded location history for user ${userId}`);
-    } catch (error) {
-      this.logger.error('Failed to record location history:', error);
-      throw error;
-    }
-  }
-
-  /**
    * Get user's location history
    */
   async getLocationHistory(userId: string, limit: number = 50): Promise<LocationHistoryEntry[]> {
@@ -340,24 +295,16 @@ export class UserLocationService {
   }
 
   /**
-   * Get user's current/last known location
+   * The account's stored place. No history of places is written any more
+   * (owner, 2026-12-07), so a trail stored before is never taken as current.
    */
   async getUserCurrentLocation(userId: string): Promise<GeoCoordinate | null> {
     try {
       const preferences = await this.getUserLocationPreferences(userId);
 
-      // First try to get from location history (most recent)
-      if (preferences.locationHistory?.length > 0) {
-        const mostRecent = preferences.locationHistory.sort(
-          (a, b) => b.timestamp.getTime() - a.timestamp.getTime(),
-        )[0];
-        if (mostRecent) {
-          return mostRecent.coordinates;
-        }
-      }
-
-      // Fallback to default location
-      return preferences.defaultLocation ?? null;
+      const place = preferences.defaultLocation;
+      // An account with no place hydrates the nested path as `{}`.
+      return place !== undefined && DistanceCalculator.isValidCoordinate(place) ? place : null;
     } catch (error) {
       this.logger.error('Failed to get user current location:', error);
       return null;
