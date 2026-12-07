@@ -1,46 +1,15 @@
 import { UserRole } from '@foodwaste/shared';
-import {
-  Controller,
-  Get,
-  Query,
-  UseGuards,
-  UseInterceptors,
-  ValidationPipe,
-  BadRequestException,
-} from '@nestjs/common';
-import {
-  ApiTags,
-  ApiOperation,
-  ApiResponse,
-  ApiBearerAuth,
-  ApiQuery,
-  ApiParam,
-} from '@nestjs/swagger';
-import { Types } from 'mongoose';
+import { Controller, Get, Query, UseGuards, UseInterceptors } from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiParam } from '@nestjs/swagger';
 
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { LoggingInterceptor } from '../../common/interceptors/loggin.interceptor';
-import { AdminOnlyModerationGuard, ModerationAccessGuard } from '../guards/moderation-access.guard';
-import { LogLevel, LogCategory } from '../schemas/moderation-log.schema';
-import { ModerationLogService } from '../services/moderation-log.service';
-
-import { appError } from '../../common/errors';
 import { ObjectIdParam } from '../../common/pipes/object-id.pipe';
-class ModerationLogQueryDto {
-  level?: LogLevel;
-  category?: LogCategory;
-  performedBy?: string;
-  targetId?: string;
-  startDate?: string;
-  endDate?: string;
-  tags?: string[];
-  isAutomated?: boolean;
-  page?: number = 1;
-  limit?: number = 20;
-  sortBy?: string = 'createdAt';
-  sortOrder?: 'asc' | 'desc' = 'desc';
-}
+import { IsoDateQuery, LimitQuery, PageQuery } from '../../common/pipes/query-params.pipe';
+import { ModerationLogQueryDto } from '../dtos/moderation-log-query.dto';
+import { AdminOnlyModerationGuard, ModerationAccessGuard } from '../guards/moderation-access.guard';
+import { ModerationLogService } from '../services/moderation-log.service';
 
 @ApiTags('Moderation - Logs')
 @ApiBearerAuth()
@@ -54,90 +23,29 @@ export class ModerationLogController {
   @ApiOperation({ summary: 'Get moderation logs (Admin only)' })
   @ApiResponse({ status: 200, description: 'Moderation logs retrieved successfully' })
   @ApiResponse({ status: 403, description: 'Admin access required' })
-  @ApiQuery({ name: 'level', required: false, enum: LogLevel, description: 'Filter by log level' })
-  @ApiQuery({
-    name: 'category',
-    required: false,
-    enum: LogCategory,
-    description: 'Filter by log category',
-  })
-  @ApiQuery({
-    name: 'performedBy',
-    required: false,
-    description: 'Filter by user who performed the action',
-  })
-  @ApiQuery({ name: 'targetId', required: false, description: 'Filter by target ID' })
-  @ApiQuery({
-    name: 'startDate',
-    required: false,
-    description: 'Start date for filtering (ISO format)',
-  })
-  @ApiQuery({
-    name: 'endDate',
-    required: false,
-    description: 'End date for filtering (ISO format)',
-  })
-  @ApiQuery({
-    name: 'isAutomated',
-    required: false,
-    type: Boolean,
-    description: 'Filter automated vs manual actions',
-  })
-  @ApiQuery({ name: 'page', required: false, description: 'Page number for pagination' })
-  @ApiQuery({ name: 'limit', required: false, description: 'Number of items per page (max 100)' })
   @UseGuards(AdminOnlyModerationGuard)
-  async getModerationLogs(@Query(ValidationPipe) queryDto: ModerationLogQueryDto) {
-    // Validate ObjectId fields if provided
-    if (queryDto.performedBy && !Types.ObjectId.isValid(queryDto.performedBy)) {
-      throw new BadRequestException(appError('INVALID_ID'));
-    }
-
-    if (queryDto.targetId && !Types.ObjectId.isValid(queryDto.targetId)) {
-      throw new BadRequestException(appError('INVALID_ID'));
-    }
-
-    // Parse date strings to Date objects
-    const filters: {
-      level?: LogLevel;
-      category?: LogCategory;
-      performedBy?: string;
-      targetId?: string;
-      isAutomated?: boolean;
-      tags?: string[];
-      startDate?: Date;
-      endDate?: Date;
-    } = {
+  async getModerationLogs(
+    @Query() queryDto: ModerationLogQueryDto,
+    @PageQuery() page: number,
+    @LimitQuery({ default: 20, max: 100 }) limit: number,
+    @IsoDateQuery('startDate') startDate?: Date,
+    @IsoDateQuery('endDate') endDate?: Date,
+  ) {
+    const filters = {
       ...(queryDto.level !== undefined ? { level: queryDto.level } : {}),
       ...(queryDto.category !== undefined ? { category: queryDto.category } : {}),
       ...(queryDto.performedBy !== undefined ? { performedBy: queryDto.performedBy } : {}),
       ...(queryDto.targetId !== undefined ? { targetId: queryDto.targetId } : {}),
       ...(queryDto.isAutomated !== undefined ? { isAutomated: queryDto.isAutomated } : {}),
       ...(queryDto.tags !== undefined ? { tags: queryDto.tags } : {}),
+      ...(startDate !== undefined ? { startDate } : {}),
+      ...(endDate !== undefined ? { endDate } : {}),
     };
-
-    if (queryDto.startDate) {
-      filters.startDate = new Date(queryDto.startDate);
-    }
-
-    if (queryDto.endDate) {
-      filters.endDate = new Date(queryDto.endDate);
-    }
-
-    const sortBy =
-      queryDto.sortBy !== null && queryDto.sortBy !== undefined && queryDto.sortBy.length > 0
-        ? queryDto.sortBy
-        : 'createdAt';
-    const sortOrder =
-      queryDto.sortOrder !== null &&
-      queryDto.sortOrder !== undefined &&
-      queryDto.sortOrder.length > 0
-        ? queryDto.sortOrder
-        : 'desc';
     const pagination = {
-      page: Math.max(1, queryDto.page ?? 1),
-      limit: Math.min(100, Math.max(1, queryDto.limit ?? 20)),
-      sortBy,
-      sortOrder,
+      page,
+      limit,
+      sortBy: queryDto.sortBy ?? 'createdAt',
+      sortOrder: queryDto.sortOrder ?? 'desc',
     };
 
     const result = await this.moderationLogService.getModerationLogs(filters, pagination);
@@ -164,15 +72,10 @@ export class ModerationLogController {
   @UseGuards(ModerationAccessGuard)
   async getUserModerationHistory(
     @ObjectIdParam('userId') userId: string,
-    @Query('limit') limit?: number,
+    @LimitQuery({ default: 10, max: 50 }) limit: number,
     @CurrentUser('role') userRole?: UserRole,
   ) {
-    if (!Types.ObjectId.isValid(userId)) {
-      throw new BadRequestException(appError('INVALID_ID'));
-    }
-
-    const historyLimit = Math.min(50, Math.max(1, limit ?? 10));
-    const history = await this.moderationLogService.getUserModerationHistory(userId, historyLimit);
+    const history = await this.moderationLogService.getUserModerationHistory(userId, limit);
 
     // Filter sensitive information for moderators
     const filteredHistory =
@@ -201,35 +104,12 @@ export class ModerationLogController {
   @ApiOperation({ summary: 'Get moderation statistics (Admin only)' })
   @ApiResponse({ status: 200, description: 'Moderation statistics retrieved successfully' })
   @ApiResponse({ status: 403, description: 'Admin access required' })
-  @ApiQuery({
-    name: 'startDate',
-    required: false,
-    description: 'Start date for statistics (ISO format)',
-  })
-  @ApiQuery({
-    name: 'endDate',
-    required: false,
-    description: 'End date for statistics (ISO format)',
-  })
   @UseGuards(AdminOnlyModerationGuard)
   async getModerationStatistics(
-    @Query('startDate') startDate?: string,
-    @Query('endDate') endDate?: string,
+    @IsoDateQuery('startDate') startDate?: Date,
+    @IsoDateQuery('endDate') endDate?: Date,
   ) {
-    const dateFilters: { startDate?: Date; endDate?: Date } = {};
-
-    if (startDate) {
-      dateFilters.startDate = new Date(startDate);
-    }
-
-    if (endDate) {
-      dateFilters.endDate = new Date(endDate);
-    }
-
-    const statistics = await this.moderationLogService.getModerationStatistics(
-      dateFilters.startDate,
-      dateFilters.endDate,
-    );
+    const statistics = await this.moderationLogService.getModerationStatistics(startDate, endDate);
 
     return {
       success: true,
@@ -237,8 +117,8 @@ export class ModerationLogController {
       data: {
         ...statistics,
         dateRange: {
-          startDate: dateFilters.startDate?.toISOString(),
-          endDate: dateFilters.endDate?.toISOString(),
+          startDate: startDate?.toISOString(),
+          endDate: endDate?.toISOString(),
         },
       },
     };
@@ -251,26 +131,20 @@ export class ModerationLogController {
   @UseGuards(ModerationAccessGuard)
   async getMyModerationActivity(
     @CurrentUser('userId') userId: string,
-    @Query('limit') limit?: number,
-    @Query('startDate') startDate?: string,
-    @Query('endDate') endDate?: string,
+    @LimitQuery({ default: 20, max: 100 }) limit: number,
+    @IsoDateQuery('startDate') startDate?: Date,
+    @IsoDateQuery('endDate') endDate?: Date,
   ) {
-    const filters: { performedBy: string; startDate?: Date; endDate?: Date } = {
+    const filters = {
       performedBy: userId,
+      ...(startDate !== undefined ? { startDate } : {}),
+      ...(endDate !== undefined ? { endDate } : {}),
     };
-
-    if (startDate) {
-      filters.startDate = new Date(startDate);
-    }
-
-    if (endDate) {
-      filters.endDate = new Date(endDate);
-    }
 
     const pagination = {
       page: 1,
-      limit: Math.min(100, Math.max(1, limit ?? 20)),
-      sortBy: 'createdAt',
+      limit,
+      sortBy: 'createdAt' as const,
       sortOrder: 'desc' as const,
     };
 

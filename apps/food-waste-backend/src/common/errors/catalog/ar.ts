@@ -29,7 +29,6 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   DATE_RANGE_TOO_LONG: 'اختر فترة لا تتجاوز {maxDays} يومًا.',
   INVALID_PERIOD: 'اختر إحدى هذه الفترات: {allowed}.',
   INVALID_PAGINATION: 'طلب الصفحة هذا غير صالح.',
-  LIMIT_TOO_HIGH: 'طلبت عددًا كبيرًا جدًا من النتائج دفعة واحدة.',
   INVALID_EXPORT_FORMAT: 'اختر JSON أو CSV.',
   INVALID_STATUS: 'اختر إحدى هذه الحالات: {allowed}.',
   INVALID_FILTERS: 'هذه الفلاتر غير صالحة: {details}',

@@ -459,7 +459,6 @@ describe('GET /offers/my-offers searches every offer of the shop (real MongoDB, 
       ['a fractional page', 'page=1.5'],
       ['limit 0', 'limit=0'],
       ['a negative limit', 'limit=-5'],
-      ['a limit over 100', 'limit=101'],
     ])('%s', async (_name, query) => {
       expect(await status(query)).toBe(400);
     });
@@ -467,6 +466,15 @@ describe('GET /offers/my-offers searches every offer of the shop (real MongoDB, 
     it('the bounds themselves are allowed: page 1, limit 1 and limit 100', async () => {
       expect(await status('page=1&limit=1')).toBe(200);
       expect(await status('limit=100')).toBe(200);
+    });
+
+    // @LimitQuery: a page size over the cap is answered with the cap, and
+    // `meta` says so, so the client pages on the size it really got.
+    it('a limit over 100 is answered with 100, and meta says 100', async () => {
+      caller = OWNER;
+      const res = await fetch(`${base}/offers/my-offers?limit=101`);
+      expect(res.status).toBe(200);
+      expect(((await res.json()) as Json)['meta']).toMatchObject({ limit: 100 });
     });
 
     it('a malformed shop id is still INVALID_ID', async () => {

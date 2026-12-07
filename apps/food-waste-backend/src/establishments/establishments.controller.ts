@@ -60,6 +60,7 @@ import { strictValidation } from '../common/pipes/validation-pipes';
 import { appError, toHttpException } from '../common/errors';
 import { IMAGE_PRESETS } from '../common/constants/image-presets.constant';
 import { ObjectIdParam, ObjectIdQuery } from '../common/pipes/object-id.pipe';
+import { PageQuery, LimitQuery } from '../common/pipes/query-params.pipe';
 /** The request's correlation id (`CorrelationIdMiddleware`), for a log line. */
 const correlationIdOf = (req: AuthenticatedRequest): string =>
   String((req as AuthenticatedRequest & { correlationId?: unknown }).correlationId ?? 'none');
@@ -216,8 +217,8 @@ export class EstablishmentsController {
 
   @Get()
   async findAll(
-    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
-    @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
+    @PageQuery() page: number,
+    @LimitQuery({ default: 10, max: 100 }) limit: number,
     @Query(strictValidation()) filters: SearchEstablishmentsDto,
     @Request() req: AuthenticatedRequest,
   ) {
@@ -285,8 +286,8 @@ export class EstablishmentsController {
   @UseGuards(RolesGuard)
   @Roles(UserRole.ADMIN)
   async getPendingEstablishments(
-    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
-    @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
+    @PageQuery() page: number,
+    @LimitQuery({ default: 10, max: 100 }) limit: number,
     @Request() req: AuthenticatedRequest,
   ) {
     const result = await this.establishmentsService.findAll(

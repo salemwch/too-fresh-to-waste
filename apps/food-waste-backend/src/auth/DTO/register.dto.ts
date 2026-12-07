@@ -42,6 +42,7 @@ import {
   PUBLIC_REGISTRATION_ROLES,
   type PublicRegistrationRole,
 } from '../../users/constants/public-registration-roles.constant';
+import { LATITUDE, LONGITUDE } from '../../common/constants/coordinates.constant';
 
 /** The body asks for a merchant account (`role: merchant`). */
 function isMerchantSignup(body: object): boolean {
@@ -204,14 +205,14 @@ export class BusinessInfoDto {
 
   @ApiProperty({ description: 'Latitude', example: 36.8065 })
   @IsNumber({}, { message: 'Latitude must be a number' })
-  @Min(-90, { message: 'Latitude must be between -90 and 90' })
-  @Max(90, { message: 'Latitude must be between -90 and 90' })
+  @Min(LATITUDE.min, { message: 'Latitude must be between -90 and 90' })
+  @Max(LATITUDE.max, { message: 'Latitude must be between -90 and 90' })
   latitude!: number;
 
   @ApiProperty({ description: 'Longitude', example: 10.1815 })
   @IsNumber({}, { message: 'Longitude must be a number' })
-  @Min(-180, { message: 'Longitude must be between -180 and 180' })
-  @Max(180, { message: 'Longitude must be between -180 and 180' })
+  @Min(LONGITUDE.min, { message: 'Longitude must be between -180 and 180' })
+  @Max(LONGITUDE.max, { message: 'Longitude must be between -180 and 180' })
   longitude!: number;
 
   @ApiProperty({

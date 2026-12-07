@@ -882,22 +882,26 @@
         "operationId": "AdminAuthController_getLockedAccounts_api/v1",
         "parameters": [
           {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "description": "Page number (default: 1)",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
             "name": "limit",
             "required": false,
             "in": "query",
-            "description": "Results per page (default: 20)",
             "schema": {
-              "type": "number"
-            }
+              "type": "integer",
+              "minimum": 1,
+              "default": 20
+            },
+            "description": "Results per page, from 1. Above 100, 100 are returned."
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "description": "Page number, from 1."
           }
         ],
         "responses": {
@@ -1164,7 +1168,30 @@
       },
       "get": {
         "operationId": "UsersController_findAll_api/v1",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 10
+            },
+            "description": "Results per page, from 1. Above 100, 100 are returned."
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "description": "Page number, from 1."
+          }
+        ],
         "responses": {
           "200": {
             "description": ""
@@ -3340,20 +3367,26 @@
         "operationId": "EstablishmentsController_findAll_api/v1",
         "parameters": [
           {
-            "name": "page",
-            "required": true,
+            "name": "limit",
+            "required": false,
             "in": "query",
             "schema": {
-              "type": "number"
-            }
+              "type": "integer",
+              "minimum": 1,
+              "default": 10
+            },
+            "description": "Results per page, from 1. Above 100, 100 are returned."
           },
           {
-            "name": "limit",
-            "required": true,
+            "name": "page",
+            "required": false,
             "in": "query",
             "schema": {
-              "type": "number"
-            }
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "description": "Page number, from 1."
           }
         ],
         "responses": {
@@ -3430,20 +3463,26 @@
         "operationId": "EstablishmentsController_getPendingEstablishments_api/v1",
         "parameters": [
           {
-            "name": "page",
-            "required": true,
+            "name": "limit",
+            "required": false,
             "in": "query",
             "schema": {
-              "type": "number"
-            }
+              "type": "integer",
+              "minimum": 1,
+              "default": 10
+            },
+            "description": "Results per page, from 1. Above 100, 100 are returned."
           },
           {
-            "name": "limit",
-            "required": true,
+            "name": "page",
+            "required": false,
             "in": "query",
             "schema": {
-              "type": "number"
-            }
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "description": "Page number, from 1."
           }
         ],
         "responses": {
@@ -3757,20 +3796,26 @@
         "operationId": "OffersController_findAll_api/v1",
         "parameters": [
           {
-            "name": "page",
-            "required": true,
+            "name": "limit",
+            "required": false,
             "in": "query",
             "schema": {
-              "type": "number"
-            }
+              "type": "integer",
+              "minimum": 1,
+              "default": 12
+            },
+            "description": "Results per page, from 1. Above 100, 100 are returned."
           },
           {
-            "name": "limit",
-            "required": true,
+            "name": "page",
+            "required": false,
             "in": "query",
             "schema": {
-              "type": "number"
-            }
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "description": "Page number, from 1."
           }
         ],
         "responses": {
@@ -3797,22 +3842,6 @@
         "operationId": "OffersController_getPickupTodayOffers_api/v1",
         "parameters": [
           {
-            "name": "page",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "limit",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
             "name": "latitude",
             "required": true,
             "in": "query",
@@ -3835,6 +3864,28 @@
             "schema": {
               "type": "number"
             }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 20
+            },
+            "description": "Results per page, from 1. Above 100, 100 are returned."
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "description": "Page number, from 1."
           }
         ],
         "responses": {
@@ -3884,22 +3935,6 @@
         "operationId": "OffersController_getPickupTomorrowOffers_api/v1",
         "parameters": [
           {
-            "name": "page",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "limit",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
             "name": "latitude",
             "required": true,
             "in": "query",
@@ -3922,6 +3957,28 @@
             "schema": {
               "type": "number"
             }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 20
+            },
+            "description": "Results per page, from 1. Above 100, 100 are returned."
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "description": "Page number, from 1."
           }
         ],
         "responses": {
@@ -3971,11 +4028,14 @@
         "parameters": [
           {
             "name": "limit",
-            "required": true,
+            "required": false,
             "in": "query",
             "schema": {
-              "type": "number"
-            }
+              "type": "integer",
+              "minimum": 1,
+              "default": 10
+            },
+            "description": "Results per page, from 1. Above 100, 100 are returned."
           }
         ],
         "responses": {
@@ -4000,14 +4060,6 @@
             }
           },
           {
-            "name": "limit",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
             "name": "latitude",
             "required": true,
             "in": "query",
@@ -4022,6 +4074,17 @@
             "schema": {
               "type": "number"
             }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 10
+            },
+            "description": "Results per page, from 1. Above 100, 100 are returned."
           }
         ],
         "responses": {
@@ -4073,11 +4136,14 @@
           },
           {
             "name": "limit",
-            "required": true,
+            "required": false,
             "in": "query",
             "schema": {
-              "type": "number"
-            }
+              "type": "integer",
+              "minimum": 1,
+              "default": 20
+            },
+            "description": "Results per page, from 1. Above 100, 100 are returned."
           }
         ],
         "responses": {
@@ -4095,11 +4161,14 @@
         "parameters": [
           {
             "name": "limit",
-            "required": true,
+            "required": false,
             "in": "query",
             "schema": {
-              "type": "number"
-            }
+              "type": "integer",
+              "minimum": 1,
+              "default": 20
+            },
+            "description": "Results per page, from 1. Above 100, 100 are returned."
           }
         ],
         "responses": {
@@ -4145,22 +4214,6 @@
       "get": {
         "operationId": "OffersController_getMyOffers_api/v1",
         "parameters": [
-          {
-            "name": "page",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "limit",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "number"
-            }
-          },
           {
             "name": "status",
             "required": false,
@@ -4223,6 +4276,28 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 10
+            },
+            "description": "Results per page, from 1. Above 100, 100 are returned."
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "description": "Page number, from 1."
           }
         ],
         "responses": {
@@ -4285,20 +4360,26 @@
             }
           },
           {
-            "name": "page",
-            "required": true,
+            "name": "limit",
+            "required": false,
             "in": "query",
             "schema": {
-              "type": "number"
-            }
+              "type": "integer",
+              "minimum": 1,
+              "default": 10
+            },
+            "description": "Results per page, from 1. Above 100, 100 are returned."
           },
           {
-            "name": "limit",
-            "required": true,
+            "name": "page",
+            "required": false,
             "in": "query",
             "schema": {
-              "type": "number"
-            }
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "description": "Page number, from 1."
           }
         ],
         "responses": {
@@ -5791,24 +5872,6 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "name": "limit",
-            "required": false,
-            "in": "query",
-            "description": "Results per page (default: 10, max: 50)",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "description": "Page number (default: 1)",
-            "schema": {
-              "type": "number"
-            }
           }
         ],
         "responses": {
@@ -5834,24 +5897,6 @@
         "operationId": "OrdersController_getMyOrders_api/v1",
         "parameters": [
           {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "description": "Page number (default: 1). Ignored when cursor is provided.",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "limit",
-            "required": false,
-            "in": "query",
-            "description": "Results per page (default: 10, max: 50)",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
             "name": "cursor",
             "required": false,
             "in": "query",
@@ -5859,6 +5904,28 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 10
+            },
+            "description": "Results per page, from 1. Above 50, 50 are returned."
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "description": "Page number, from 1."
           }
         ],
         "responses": {
@@ -5884,24 +5951,6 @@
         "operationId": "OrdersController_getMerchantOrders_api/v1",
         "parameters": [
           {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "description": "Page number (default: 1)",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "limit",
-            "required": false,
-            "in": "query",
-            "description": "Results per page (default: 10, max: 50)",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
             "name": "establishmentId",
             "required": false,
             "in": "query",
@@ -5909,6 +5958,28 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 10
+            },
+            "description": "Results per page, from 1. Above 50, 50 are returned."
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "description": "Page number, from 1."
           }
         ],
         "responses": {
@@ -6061,15 +6132,6 @@
         "operationId": "OrdersController_getMerchantCustomerLocations_api/v1",
         "parameters": [
           {
-            "name": "limit",
-            "required": false,
-            "in": "query",
-            "description": "Max locations (default: 5)",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
             "name": "startDate",
             "required": false,
             "in": "query",
@@ -6077,6 +6139,17 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 5
+            },
+            "description": "Results per page, from 1. Above 100, 100 are returned."
           }
         ],
         "responses": {
@@ -6101,20 +6174,26 @@
         "operationId": "OrdersController_getPendingOrders_api/v1",
         "parameters": [
           {
-            "name": "page",
-            "required": true,
+            "name": "limit",
+            "required": false,
             "in": "query",
             "schema": {
-              "type": "number"
-            }
+              "type": "integer",
+              "minimum": 1,
+              "default": 20
+            },
+            "description": "Results per page, from 1. Above 100, 100 are returned."
           },
           {
-            "name": "limit",
-            "required": true,
+            "name": "page",
+            "required": false,
             "in": "query",
             "schema": {
-              "type": "number"
-            }
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "description": "Page number, from 1."
           }
         ],
         "responses": {
@@ -7090,7 +7169,10 @@
             "name": "paymentRef",
             "required": true,
             "in": "query",
+            "description": "The payment reference from the provider redirect",
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "example": "6a7cc8351442e84477d1aea1",
               "type": "string"
             }
           }
@@ -7160,28 +7242,34 @@
         "operationId": "OrganizationsController_findAll_api/v1",
         "parameters": [
           {
-            "name": "page",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "limit",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
             "name": "status",
             "required": true,
             "in": "query",
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 10
+            },
+            "description": "Results per page, from 1. Above 100, 100 are returned."
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "description": "Page number, from 1."
           }
         ],
         "responses": {
@@ -7696,28 +7784,34 @@
         "operationId": "ReviewsController_getMyReviews_api/v1",
         "parameters": [
           {
-            "name": "page",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "limit",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
             "name": "status",
             "required": true,
             "in": "query",
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 10
+            },
+            "description": "Results per page, from 1. Above 100, 100 are returned."
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "description": "Page number, from 1."
           }
         ],
         "responses": {
@@ -8171,20 +8265,26 @@
         "operationId": "ReviewsController_getPendingReviews_api/v1",
         "parameters": [
           {
-            "name": "page",
-            "required": true,
+            "name": "limit",
+            "required": false,
             "in": "query",
             "schema": {
-              "type": "number"
-            }
+              "type": "integer",
+              "minimum": 1,
+              "default": 20
+            },
+            "description": "Results per page, from 1. Above 100, 100 are returned."
           },
           {
-            "name": "limit",
-            "required": true,
+            "name": "page",
+            "required": false,
             "in": "query",
             "schema": {
-              "type": "number"
-            }
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "description": "Page number, from 1."
           }
         ],
         "responses": {
@@ -8201,20 +8301,26 @@
         "operationId": "ReviewsController_getFlaggedReviews_api/v1",
         "parameters": [
           {
-            "name": "page",
-            "required": true,
+            "name": "limit",
+            "required": false,
             "in": "query",
             "schema": {
-              "type": "number"
-            }
+              "type": "integer",
+              "minimum": 1,
+              "default": 20
+            },
+            "description": "Results per page, from 1. Above 100, 100 are returned."
           },
           {
-            "name": "limit",
-            "required": true,
+            "name": "page",
+            "required": false,
             "in": "query",
             "schema": {
-              "type": "number"
-            }
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "description": "Page number, from 1."
           }
         ],
         "responses": {
@@ -8798,7 +8904,7 @@
         "operationId": "LoyaltyController_getLeaderboard_api/v1",
         "parameters": [
           {
-            "name": "limit",
+            "name": "offset",
             "required": true,
             "in": "query",
             "schema": {
@@ -8806,12 +8912,15 @@
             }
           },
           {
-            "name": "offset",
-            "required": true,
+            "name": "limit",
+            "required": false,
             "in": "query",
             "schema": {
-              "type": "string"
-            }
+              "type": "integer",
+              "minimum": 1,
+              "default": 50
+            },
+            "description": "Results per page, from 1. Above 100, 100 are returned."
           }
         ],
         "responses": {
@@ -9415,20 +9524,26 @@
         "operationId": "VotingAdminController_listCycles_api/v1",
         "parameters": [
           {
-            "name": "page",
-            "required": true,
+            "name": "limit",
+            "required": false,
             "in": "query",
             "schema": {
-              "type": "number"
-            }
+              "type": "integer",
+              "minimum": 1,
+              "default": 10
+            },
+            "description": "Results per page, from 1. Above 100, 100 are returned."
           },
           {
-            "name": "limit",
-            "required": true,
+            "name": "page",
+            "required": false,
             "in": "query",
             "schema": {
-              "type": "number"
-            }
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "description": "Page number, from 1."
           }
         ],
         "responses": {
@@ -9752,22 +9867,6 @@
         "operationId": "VotingAdminController_listPrizeClaims_api/v1",
         "parameters": [
           {
-            "name": "page",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "limit",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
             "name": "status",
             "required": true,
             "in": "query",
@@ -9782,6 +9881,28 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 20
+            },
+            "description": "Results per page, from 1. Above 100, 100 are returned."
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "description": "Page number, from 1."
           }
         ],
         "responses": {
@@ -9970,20 +10091,26 @@
         "operationId": "MonthlyBagGoalAdminController_getHistory_api/v1",
         "parameters": [
           {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
             "name": "limit",
             "required": false,
             "in": "query",
             "schema": {
-              "type": "number"
-            }
+              "type": "integer",
+              "minimum": 1,
+              "default": 20
+            },
+            "description": "Results per page, from 1. Above 100, 100 are returned."
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "description": "Page number, from 1."
           }
         ],
         "responses": {
@@ -10006,11 +10133,14 @@
         "parameters": [
           {
             "name": "limit",
-            "required": true,
+            "required": false,
             "in": "query",
             "schema": {
-              "type": "string"
-            }
+              "type": "integer",
+              "minimum": 1,
+              "default": 50
+            },
+            "description": "Results per page, from 1. Above 100, 100 are returned."
           }
         ],
         "responses": {
@@ -10971,17 +11101,6 @@
         "operationId": "ProximitySearchController_searchEstablishments_api/v1",
         "parameters": [
           {
-            "name": "establishmentTypes",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            }
-          },
-          {
             "name": "minRating",
             "required": true,
             "in": "query",
@@ -10990,11 +11109,35 @@
             }
           },
           {
-            "name": "onlyActive",
-            "required": true,
+            "name": "establishmentTypes",
+            "required": false,
             "in": "query",
+            "description": "One value, a comma-separated list, or the key repeated; unknown values are ignored.",
             "schema": {
-              "type": "boolean"
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "restaurant",
+                  "bakery",
+                  "pastry_shop",
+                  "cafe",
+                  "fast_food",
+                  "buffet_restaurant",
+                  "sushi_restaurant",
+                  "takeaway",
+                  "grocery_store",
+                  "supermarket",
+                  "fruit_vegetables",
+                  "butcher_shop",
+                  "beverage_shop",
+                  "pet_store",
+                  "flower_plant",
+                  "hotel",
+                  "wholesaler",
+                  "other"
+                ]
+              }
             }
           }
         ],
@@ -11145,22 +11288,43 @@
         "operationId": "ProximitySearchController_searchMapEstablishments_api/v1",
         "parameters": [
           {
-            "name": "establishmentTypes",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            }
-          },
-          {
             "name": "minRating",
             "required": true,
             "in": "query",
             "schema": {
               "type": "number"
+            }
+          },
+          {
+            "name": "establishmentTypes",
+            "required": false,
+            "in": "query",
+            "description": "One value, a comma-separated list, or the key repeated; unknown values are ignored.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "restaurant",
+                  "bakery",
+                  "pastry_shop",
+                  "cafe",
+                  "fast_food",
+                  "buffet_restaurant",
+                  "sushi_restaurant",
+                  "takeaway",
+                  "grocery_store",
+                  "supermarket",
+                  "fruit_vegetables",
+                  "butcher_shop",
+                  "beverage_shop",
+                  "pet_store",
+                  "flower_plant",
+                  "hotel",
+                  "wholesaler",
+                  "other"
+                ]
+              }
             }
           }
         ],
@@ -11192,17 +11356,6 @@
         "operationId": "ProximitySearchController_searchOffers_api/v1",
         "parameters": [
           {
-            "name": "offerCategories",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            }
-          },
-          {
             "name": "maxPrice",
             "required": true,
             "in": "query",
@@ -11211,11 +11364,29 @@
             }
           },
           {
-            "name": "onlyActive",
-            "required": true,
+            "name": "offerCategories",
+            "required": false,
             "in": "query",
+            "description": "One value, a comma-separated list, or the key repeated; unknown values are ignored.",
             "schema": {
-              "type": "boolean"
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "pizza",
+                  "bakery",
+                  "pasta",
+                  "dessert",
+                  "breakfast",
+                  "lunch",
+                  "dinner",
+                  "sandwich",
+                  "salad",
+                  "soup",
+                  "sushi",
+                  "burger"
+                ]
+              }
             }
           }
         ],
@@ -11492,7 +11663,7 @@
           {
             "name": "offerId",
             "required": true,
-            "in": "query",
+            "in": "path",
             "schema": {
               "type": "string"
             }
@@ -11501,10 +11672,13 @@
             "name": "radius",
             "required": false,
             "in": "query",
-            "description": "Search radius in meters (default: 2000)",
             "schema": {
-              "type": "number"
-            }
+              "type": "number",
+              "minimum": 100,
+              "maximum": 50000,
+              "default": 2000
+            },
+            "description": "Search radius in meters"
           }
         ],
         "responses": {
@@ -11583,58 +11757,81 @@
         "operationId": "ProximitySearchController_quickSearch_api/v1",
         "parameters": [
           {
-            "name": "latitude",
-            "required": true,
+            "name": "categories",
+            "required": false,
             "in": "query",
-            "description": "Search center latitude",
+            "description": "One value, a comma-separated list, or the key repeated; unknown values are ignored.",
             "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "longitude",
-            "required": true,
-            "in": "query",
-            "description": "Search center longitude",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "radius",
-            "required": true,
-            "in": "query",
-            "description": "Search radius in meters",
-            "schema": {
-              "type": "number"
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "restaurant",
+                  "bakery",
+                  "pastry_shop",
+                  "cafe",
+                  "fast_food",
+                  "buffet_restaurant",
+                  "sushi_restaurant",
+                  "takeaway",
+                  "grocery_store",
+                  "supermarket",
+                  "fruit_vegetables",
+                  "butcher_shop",
+                  "beverage_shop",
+                  "pet_store",
+                  "flower_plant",
+                  "hotel",
+                  "wholesaler",
+                  "other"
+                ]
+              }
             }
           },
           {
             "name": "limit",
             "required": false,
             "in": "query",
-            "description": "Max results (default: 20)",
             "schema": {
-              "type": "number"
-            }
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "description": "Max results"
           },
           {
-            "name": "categories",
-            "required": false,
+            "name": "radius",
+            "required": true,
             "in": "query",
-            "description": "Comma-separated categories",
             "schema": {
-              "type": "string"
-            }
+              "type": "number",
+              "minimum": 100,
+              "maximum": 50000
+            },
+            "description": "Search radius in meters"
           },
           {
-            "name": "onlyActive",
-            "required": false,
+            "name": "longitude",
+            "required": true,
             "in": "query",
-            "description": "Only active establishments",
             "schema": {
-              "type": "boolean"
-            }
+              "type": "number",
+              "minimum": -180,
+              "maximum": 180
+            },
+            "description": "Search center longitude"
+          },
+          {
+            "name": "latitude",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "number",
+              "minimum": -90,
+              "maximum": 90
+            },
+            "description": "Search center latitude"
           }
         ],
         "responses": {
@@ -14142,62 +14339,20 @@
         "operationId": "ModerationLogController_getModerationLogs_api/v1",
         "parameters": [
           {
-            "name": "limit",
+            "name": "level",
             "required": false,
             "in": "query",
-            "description": "Number of items per page (max 100)",
-            "schema": {}
-          },
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "description": "Page number for pagination",
-            "schema": {}
-          },
-          {
-            "name": "isAutomated",
-            "required": false,
-            "in": "query",
-            "description": "Filter automated vs manual actions",
             "schema": {
-              "type": "boolean"
+              "type": "string",
+              "enum": ["info", "warning", "error", "critical"]
             }
-          },
-          {
-            "name": "endDate",
-            "required": false,
-            "in": "query",
-            "description": "End date for filtering (ISO format)",
-            "schema": {}
-          },
-          {
-            "name": "startDate",
-            "required": false,
-            "in": "query",
-            "description": "Start date for filtering (ISO format)",
-            "schema": {}
-          },
-          {
-            "name": "targetId",
-            "required": false,
-            "in": "query",
-            "description": "Filter by target ID",
-            "schema": {}
-          },
-          {
-            "name": "performedBy",
-            "required": false,
-            "in": "query",
-            "description": "Filter by user who performed the action",
-            "schema": {}
           },
           {
             "name": "category",
             "required": false,
             "in": "query",
-            "description": "Filter by log category",
             "schema": {
+              "type": "string",
               "enum": [
                 "report_handling",
                 "user_action",
@@ -14205,19 +14360,108 @@
                 "system_event",
                 "appeal_process",
                 "bulk_action"
-              ],
+              ]
+            }
+          },
+          {
+            "name": "performedBy",
+            "required": false,
+            "in": "query",
+            "description": "Who performed the action (user id)",
+            "schema": {
               "type": "string"
             }
           },
           {
-            "name": "level",
+            "name": "targetId",
             "required": false,
             "in": "query",
-            "description": "Filter by log level",
+            "description": "The target of the action (id)",
             "schema": {
-              "enum": ["info", "warning", "error", "critical"],
               "type": "string"
             }
+          },
+          {
+            "name": "isAutomated",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "tags",
+            "required": false,
+            "in": "query",
+            "description": "Entries carrying any of these tags",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "createdAt",
+              "type": "string",
+              "enum": ["createdAt", "level", "category", "action"]
+            }
+          },
+          {
+            "name": "sortOrder",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "desc",
+              "type": "string",
+              "enum": ["asc", "desc"]
+            }
+          },
+          {
+            "name": "endDate",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "ISO 8601 date or date-time."
+          },
+          {
+            "name": "startDate",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "ISO 8601 date or date-time."
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 20
+            },
+            "description": "Results per page, from 1. Above 100, 100 are returned."
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "description": "Page number, from 1."
           }
         ],
         "responses": {
@@ -14252,11 +14496,14 @@
           },
           {
             "name": "limit",
-            "required": true,
+            "required": false,
             "in": "query",
             "schema": {
-              "type": "number"
-            }
+              "type": "integer",
+              "minimum": 1,
+              "default": 10
+            },
+            "description": "Results per page, from 1. Above 50, 50 are returned."
           }
         ],
         "responses": {
@@ -14284,22 +14531,24 @@
         "operationId": "ModerationLogController_getModerationStatistics_api/v1",
         "parameters": [
           {
-            "name": "startDate",
-            "required": false,
-            "in": "query",
-            "description": "Start date for statistics (ISO format)",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
             "name": "endDate",
             "required": false,
             "in": "query",
-            "description": "End date for statistics (ISO format)",
             "schema": {
-              "type": "string"
-            }
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "ISO 8601 date or date-time."
+          },
+          {
+            "name": "startDate",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "ISO 8601 date or date-time."
           }
         ],
         "responses": {
@@ -14324,28 +14573,35 @@
         "operationId": "ModerationLogController_getMyModerationActivity_api/v1",
         "parameters": [
           {
-            "name": "limit",
-            "required": true,
+            "name": "endDate",
+            "required": false,
             "in": "query",
             "schema": {
-              "type": "number"
-            }
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "ISO 8601 date or date-time."
           },
           {
             "name": "startDate",
-            "required": true,
+            "required": false,
             "in": "query",
             "schema": {
-              "type": "string"
-            }
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "ISO 8601 date or date-time."
           },
           {
-            "name": "endDate",
-            "required": true,
+            "name": "limit",
+            "required": false,
             "in": "query",
             "schema": {
-              "type": "string"
-            }
+              "type": "integer",
+              "minimum": 1,
+              "default": 20
+            },
+            "description": "Results per page, from 1. Above 100, 100 are returned."
           }
         ],
         "responses": {
@@ -14633,10 +14889,12 @@
             "name": "limit",
             "required": false,
             "in": "query",
-            "description": "Max number of activities (default: 100)",
             "schema": {
-              "type": "number"
-            }
+              "type": "integer",
+              "minimum": 1,
+              "default": 100
+            },
+            "description": "Results per page, from 1. Above 1000, 1000 are returned."
           }
         ],
         "responses": {
@@ -15199,10 +15457,13 @@
             "name": "days",
             "required": false,
             "in": "query",
-            "description": "Number of days to look back (default: 30)",
             "schema": {
-              "type": "number"
-            }
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 365,
+              "default": 30
+            },
+            "description": "Number of days, from 1 to 365."
           }
         ],
         "responses": {
@@ -15254,10 +15515,12 @@
             "name": "limit",
             "required": false,
             "in": "query",
-            "description": "Maximum number of results (default: 50)",
             "schema": {
-              "type": "number"
-            }
+              "type": "integer",
+              "minimum": 1,
+              "default": 50
+            },
+            "description": "Results per page, from 1. Above 100, 100 are returned."
           }
         ],
         "responses": {
@@ -15889,10 +16152,12 @@
             "name": "limit",
             "required": false,
             "in": "query",
-            "description": "Maximum number of results (default: 20)",
             "schema": {
-              "type": "number"
-            }
+              "type": "integer",
+              "minimum": 1,
+              "default": 20
+            },
+            "description": "Results per page, from 1. Above 100, 100 are returned."
           }
         ],
         "responses": {
@@ -16918,22 +17183,6 @@
         "operationId": "CommissionManagementController_listMerchants_api/v1",
         "parameters": [
           {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "limit",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
             "name": "search",
             "required": false,
             "in": "query",
@@ -16999,14 +17248,6 @@
             }
           },
           {
-            "name": "sortBy",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
             "name": "sortOrder",
             "required": false,
             "in": "query",
@@ -17014,6 +17255,44 @@
               "enum": ["asc", "desc"],
               "type": "string"
             }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "commissionDue",
+                "gmv",
+                "accrued",
+                "collected",
+                "effectiveRate",
+                "lastSettlementAt"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 20
+            },
+            "description": "Results per page, from 1. Above 100, 100 are returned."
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "description": "Page number, from 1."
           }
         ],
         "responses": {
@@ -17071,20 +17350,26 @@
             }
           },
           {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
             "name": "limit",
             "required": false,
             "in": "query",
             "schema": {
-              "type": "number"
-            }
+              "type": "integer",
+              "minimum": 1,
+              "default": 50
+            },
+            "description": "Results per page, from 1. Above 200, 200 are returned."
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "description": "Page number, from 1."
           }
         ],
         "responses": {
@@ -17124,20 +17409,26 @@
         "operationId": "PaymentManagementController_getPayouts_api/v1",
         "parameters": [
           {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
             "name": "limit",
             "required": false,
             "in": "query",
             "schema": {
-              "type": "number"
-            }
+              "type": "integer",
+              "minimum": 1,
+              "default": 20
+            },
+            "description": "Results per page, from 1. Above 100, 100 are returned."
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "description": "Page number, from 1."
           }
         ],
         "responses": {
@@ -17223,20 +17514,26 @@
         "operationId": "LeaderboardManagementController_getTopUsers_api/v1",
         "parameters": [
           {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
             "name": "limit",
             "required": false,
             "in": "query",
             "schema": {
-              "type": "number"
-            }
+              "type": "integer",
+              "minimum": 1,
+              "default": 20
+            },
+            "description": "Results per page, from 1. Above 100, 100 are returned."
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "description": "Page number, from 1."
           }
         ],
         "responses": {
@@ -17262,8 +17559,11 @@
             "required": false,
             "in": "query",
             "schema": {
-              "type": "number"
-            }
+              "type": "integer",
+              "minimum": 1,
+              "default": 3
+            },
+            "description": "Results per page, from 1. Above 100, 100 are returned."
           }
         ],
         "responses": {
@@ -19297,10 +19597,13 @@
             "name": "days",
             "required": false,
             "in": "query",
-            "description": "Number of days ahead to check (default: 3)",
             "schema": {
-              "type": "number"
-            }
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 365,
+              "default": 3
+            },
+            "description": "Number of days, from 1 to 365."
           }
         ],
         "responses": {
@@ -28151,11 +28454,6 @@
             "description": "Maximum price filter",
             "example": 15.99,
             "minimum": 0
-          },
-          "onlyActive": {
-            "type": "boolean",
-            "description": "Only include active entries",
-            "example": true
           }
         }
       },

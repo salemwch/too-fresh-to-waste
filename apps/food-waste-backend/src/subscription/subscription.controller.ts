@@ -10,6 +10,7 @@ import {
   InitiatePaymentResponseDto,
   InitiateSubscriptionDto,
   SubscriptionStatusResponseDto,
+  VerifyPaymentQueryDto,
 } from './dto/subscription.dto';
 import { SubscriptionService } from './services/subscription.service';
 import { ObjectIdQuery } from '../common/pipes/object-id.pipe';
@@ -68,9 +69,13 @@ export class SubscriptionController {
   @Roles(UserRole.MERCHANT)
   @ApiOperation({ summary: 'Verify a payment after Konnect redirect' })
   async verifyPayment(
-    @Query('paymentRef') paymentRef: string,
+    @Req() req: AuthenticatedRequest,
+    @Query() query: VerifyPaymentQueryDto,
   ): Promise<{ success: boolean; establishmentId?: string }> {
-    const result = await this.subscriptionService.handlePaymentCallback(paymentRef);
+    const result = await this.subscriptionService.handlePaymentCallback(
+      query.paymentRef,
+      req.user.userId,
+    );
     return result;
   }
 }

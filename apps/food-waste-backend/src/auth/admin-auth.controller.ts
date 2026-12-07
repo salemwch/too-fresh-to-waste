@@ -29,6 +29,7 @@ import { RolesGuard } from './guards/roles.guard';
 import { AuthSecurityService } from './services/auth-security.service';
 import { ObjectIdParam } from '../common/pipes/object-id.pipe';
 import { USER_EXCLUDED_FIELDS } from '../common/utils/query-optimization.util';
+import { LimitQuery, PageQuery } from '../common/pipes/query-params.pipe';
 
 interface AuthenticatedRequest extends ExpressRequest {
   user: AuthUser;
@@ -102,22 +103,13 @@ export class AdminAuthController {
     summary: 'Get list of locked accounts',
     description: 'Retrieve paginated list of all currently locked user accounts',
   })
-  @ApiQuery({
-    name: 'page',
-    required: false,
-    type: Number,
-    description: 'Page number (default: 1)',
-  })
-  @ApiQuery({
-    name: 'limit',
-    required: false,
-    type: Number,
-    description: 'Results per page (default: 20)',
-  })
   @ApiResponse({ status: 200, description: 'Locked accounts retrieved successfully' })
   @ApiResponse({ status: 401, description: 'Unauthorized - Admin access required' })
   @Get('locked-accounts')
-  async getLockedAccounts(@Query('page') page: number = 1, @Query('limit') limit: number = 20) {
+  async getLockedAccounts(
+    @PageQuery() page: number,
+    @LimitQuery({ default: 20, max: 100 }) limit: number,
+  ) {
     const skip = (page - 1) * limit;
     const currentDate = new Date();
 

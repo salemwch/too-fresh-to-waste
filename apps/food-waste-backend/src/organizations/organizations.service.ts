@@ -254,8 +254,7 @@ export class OrganizationsService {
     limit: number = 10,
     status?: OrganizationStatus,
   ): Promise<FindAllOrganizationsResult> {
-    const safeLimit = Math.min(limit, 100);
-    const skip = (page - 1) * safeLimit;
+    const skip = (page - 1) * limit;
 
     const filter: Record<string, unknown> = { isDeleted: false };
     if (status) {
@@ -263,12 +262,7 @@ export class OrganizationsService {
     }
 
     const [organizations, total] = await Promise.all([
-      this.organizationModel
-        .find(filter)
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(safeLimit)
-        .exec(),
+      this.organizationModel.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).exec(),
       this.organizationModel.countDocuments(filter),
     ]);
 

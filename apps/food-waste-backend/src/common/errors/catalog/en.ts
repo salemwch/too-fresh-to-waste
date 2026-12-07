@@ -40,7 +40,6 @@ export const EN = {
   DATE_RANGE_TOO_LONG: 'Choose a period of {maxDays} days or less.',
   INVALID_PERIOD: 'Choose one of these periods: {allowed}.',
   INVALID_PAGINATION: 'This page request is not valid.',
-  LIMIT_TOO_HIGH: 'You asked for too many results at once.',
   INVALID_EXPORT_FORMAT: 'Choose JSON or CSV.',
   INVALID_STATUS: 'Choose one of these statuses: {allowed}.',
   INVALID_FILTERS: 'These filters are not valid: {details}',

@@ -303,8 +303,15 @@ export class SubscriptionService {
       : subscriptionPrice(tier, cycle).ttcMillimes;
   }
 
+  /**
+   * The merchant's check after the provider's redirect. `success` is what the
+   * provider says of the payment; the establishment it paid for is named only
+   * to its owner, so a merchant holding someone else's reference learns no
+   * shop id from it.
+   */
   async handlePaymentCallback(
     paymentRef: string,
+    merchantId: string,
   ): Promise<{ success: boolean; establishmentId?: string }> {
     const details = await this.konnectService.getPaymentDetails(paymentRef);
 
@@ -313,8 +320,9 @@ export class SubscriptionService {
     }
 
     const establishment = await this.establishmentModel
-      .findOne({ lastPaymentRef: paymentRef })
-      .select('_id subscriptionStatus')
+      .findOne({ lastPaymentRef: paymentRef, ownerId: new Types.ObjectId(merchantId) })
+      .select('_id')
+      .lean()
       .exec();
 
     return {

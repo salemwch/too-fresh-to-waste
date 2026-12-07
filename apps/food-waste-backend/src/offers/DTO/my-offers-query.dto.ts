@@ -1,42 +1,31 @@
 import { OfferSortField } from '@foodwaste/shared';
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform, Type } from 'class-transformer';
-import { IsEnum, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { Allow, IsEnum, IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
+
+import { SORT_ORDERS } from '../../common/constants/sort-order.constant';
 
 import { OfferStatus, OfferType } from '../schemas/offer.schema';
 
 /** Longest search a merchant can type; the box sends one or two words. */
 const MY_OFFERS_SEARCH_MAX_LENGTH = 100;
 
-/** Most offers one page returns; `findAll` caps its rows at the same number. */
-const MY_OFFERS_MAX_LIMIT = 100;
-
-const SORT_ORDERS = ['asc', 'desc'] as const;
-
 /**
  * The query of `GET /offers/my-offers`, applied with `strictValidation()`:
  * any parameter not declared here answers 400.
  *
- * `page`, `limit` and `establishmentId` are read by the controller's own pipes
- * (`ParseIntPipe`, and `@ObjectIdQuery`, so a malformed shop id keeps
- * answering `INVALID_ID`) and carry no `@ApiProperty` here, to stay documented
- * once. They are declared so the strict pipe accepts them, and `page` and
- * `limit` are bounded here: `ParseIntPipe` takes 0 and negatives, which reached
- * MongoDB as a negative `$skip` or `$limit` (a 500), and a limit over the cap
- * paged on a size the rows never had.
+ * `page`, `limit` and `establishmentId` are read by the controller's own
+ * parameters (`@PageQuery()`, `@LimitQuery()`: a whole number from 1, a page
+ * size above the cap answered with the cap and reported as such in `meta`;
+ * `@ObjectIdQuery`, so a malformed shop id keeps answering `INVALID_ID`) and
+ * carry no `@ApiProperty` here, to stay documented once. They are declared
+ * only so the strict pipe accepts them.
  */
 export class MyOffersQueryDto {
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
+  @Allow()
   page?: number | undefined;
 
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(MY_OFFERS_MAX_LIMIT)
+  @Allow()
   limit?: number | undefined;
 
   @IsOptional()

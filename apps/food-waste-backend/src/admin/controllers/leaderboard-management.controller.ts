@@ -1,12 +1,13 @@
 import { UserRole } from '@foodwaste/shared';
-import { Controller, Get, Query, UseGuards, ParseIntPipe, DefaultValuePipe } from '@nestjs/common';
-import { ApiOperation, ApiResponse, ApiTags, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
+import { Controller, Get, UseGuards } from '@nestjs/common';
+import { ApiOperation, ApiResponse, ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../auth/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { QueryOptimizer } from '../../common/utils/query-optimization.util';
 import { LeaderboardManagementService } from '../services/leaderboard-management.service';
+import { PageQuery, LimitQuery } from '../../common/pipes/query-params.pipe';
 
 @ApiTags('Admin — Leaderboard Management')
 @Controller('admin/leaderboards')
@@ -30,11 +31,9 @@ export class LeaderboardManagementController {
   @Get('top-users')
   @ApiOperation({ summary: 'Top users by points (admin view)' })
   @ApiResponse({ status: 200, description: 'Top users retrieved' })
-  @ApiQuery({ name: 'page', required: false, type: Number })
-  @ApiQuery({ name: 'limit', required: false, type: Number })
   async getTopUsers(
-    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
-    @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit: number,
+    @PageQuery() page: number,
+    @LimitQuery({ default: 20, max: 100 }) limit: number,
   ) {
     const result = await this.leaderboardService.getTopUsers(page, limit);
     return {
@@ -47,8 +46,7 @@ export class LeaderboardManagementController {
   @Get('top-merchants')
   @ApiOperation({ summary: 'Top merchants by bags saved (sponsor day eligibility)' })
   @ApiResponse({ status: 200, description: 'Top merchants retrieved' })
-  @ApiQuery({ name: 'limit', required: false, type: Number })
-  async getTopMerchants(@Query('limit', new DefaultValuePipe(3), ParseIntPipe) limit: number) {
+  async getTopMerchants(@LimitQuery({ default: 3, max: 100 }) limit: number) {
     const data = await this.leaderboardService.getTopMerchants(limit);
     return {
       message: 'Top merchants retrieved successfully',

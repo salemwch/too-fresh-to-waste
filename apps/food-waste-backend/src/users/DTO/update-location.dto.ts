@@ -2,6 +2,7 @@ import { ApiProperty } from '@nestjs/swagger';
 import { IsLatitude, IsLongitude, IsOptional, IsString, MaxLength } from 'class-validator';
 
 import type { UpdateLocationInput } from '@foodwaste/shared';
+import { LATITUDE, LONGITUDE } from '../../common/constants/coordinates.constant';
 
 /**
  * DTO for updating user's last known location
@@ -17,8 +18,8 @@ export class UpdateLocationDto implements UpdateLocationInput {
   @ApiProperty({
     description: 'Latitude coordinate',
     example: 35.8288,
-    minimum: -90,
-    maximum: 90,
+    minimum: LATITUDE.min,
+    maximum: LATITUDE.max,
   })
   @IsLatitude({ message: 'Latitude must be between -90 and 90' })
   latitude!: number;
@@ -26,8 +27,8 @@ export class UpdateLocationDto implements UpdateLocationInput {
   @ApiProperty({
     description: 'Longitude coordinate',
     example: 10.6405,
-    minimum: -180,
-    maximum: 180,
+    minimum: LONGITUDE.min,
+    maximum: LONGITUDE.max,
   })
   @IsLongitude({ message: 'Longitude must be between -180 and 180' })
   longitude!: number;

@@ -6,10 +6,9 @@ import {
   HttpStatus,
   Logger,
   Post,
-  Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 
 import { AdminOnlyGuard } from '../admin/guards/admin-only.guard';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -17,6 +16,7 @@ import { CurrentUser } from '../common/decorators/current-user.decorator';
 
 import { MonthlyBagGoalService } from './community-goal.service';
 import { SetGoalTargetDto, MonthlyBagGoalStatsResponseDto } from './dto/community-goal.dto';
+import { LimitQuery, PageQuery } from '../common/pipes/query-params.pipe';
 
 @ApiTags('Admin - Community Goal')
 @Controller('admin/community-goal')
@@ -87,28 +87,23 @@ export class MonthlyBagGoalAdminController {
   @Get('history')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Get community goal history (admin)' })
-  @ApiQuery({ name: 'page', required: false, type: Number })
-  @ApiQuery({ name: 'limit', required: false, type: Number })
   @ApiResponse({
     status: HttpStatus.OK,
     description: 'Goal history retrieved',
   })
   async getHistory(
-    @Query('page') page?: string,
-    @Query('limit') limit?: string,
+    @PageQuery() page: number,
+    @LimitQuery({ default: 20, max: 100 }) limit: number,
   ): Promise<{
     message: string;
     data: MonthlyBagGoalStatsResponseDto[];
     meta: { total: number; page: number; limit: number };
   }> {
-    const pageNum = Math.max(1, parseInt(page ?? '1', 10) || 1);
-    const limitNum = Math.min(100, Math.max(1, parseInt(limit ?? '20', 10) || 20));
-
-    const { goals, total } = await this.monthlyBagGoalService.getHistory(pageNum, limitNum);
+    const { goals, total } = await this.monthlyBagGoalService.getHistory(page, limit);
     return {
       message: 'Community goal history retrieved successfully',
       data: goals,
-      meta: { total, page: pageNum, limit: limitNum },
+      meta: { total, page, limit },
     };
   }
 }

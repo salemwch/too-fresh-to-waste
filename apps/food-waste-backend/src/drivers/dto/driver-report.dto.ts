@@ -28,6 +28,7 @@ import {
   type DriverReportReason,
   type DriverReportReviewStatus,
 } from '../constants/driver-report.constants';
+import { LATITUDE, LONGITUDE } from '../../common/constants/coordinates.constant';
 
 /** `POST /drivers/orders/:id/reports`. The position is required: a report says where the driver was. */
 export class CreateDriverReportDto {
@@ -57,12 +58,12 @@ export class CreateDriverReportDto {
   @MaxLength(DRIVER_REPORT_NOTE_MAX)
   note?: string;
 
-  @ApiProperty({ type: Number, minimum: -90, maximum: 90 })
+  @ApiProperty({ type: Number, minimum: LATITUDE.min, maximum: LATITUDE.max })
   @Type(() => Number)
   @IsLatitude()
   lat!: number;
 
-  @ApiProperty({ type: Number, minimum: -180, maximum: 180 })
+  @ApiProperty({ type: Number, minimum: LONGITUDE.min, maximum: LONGITUDE.max })
   @Type(() => Number)
   @IsLongitude()
   lng!: number;

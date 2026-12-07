@@ -1516,9 +1516,7 @@ export class OffersService {
     workedOnEstablishments?: readonly string[],
   ): Promise<{ data: OfferCardDto[]; total: number }> {
     const userId = viewer.userId; // for isFavorite
-    // ✅ ENTERPRISE: DOS protection - limit max page size
-    const safeLimit = Math.min(limit, 100);
-    const skip = (page - 1) * safeLimit;
+    const skip = (page - 1) * limit;
     const query: MongoQuery = { isDeleted: { $ne: true } };
     const sort: MongoSort = {};
 
@@ -1775,7 +1773,7 @@ export class OffersService {
         { $sort: sort },
         // Pagination
         { $skip: skip },
-        { $limit: safeLimit },
+        { $limit: limit },
       ];
 
       const countPipeline: PipelineStage[] = [
@@ -1952,7 +1950,7 @@ export class OffersService {
         },
         { $sort: { distance: 1 } }, // Sort by distance (nearest first)
         { $skip: skip },
-        { $limit: safeLimit },
+        { $limit: limit },
       ];
 
       const countPipeline: PipelineStage[] = [
@@ -2010,7 +2008,7 @@ export class OffersService {
       { $match: query },
       { $sort: sort },
       { $skip: skip },
-      { $limit: safeLimit },
+      { $limit: limit },
       ...this.buildEstablishmentLookup(),
       ...this.buildMerchantLookup(),
     ];
@@ -4065,8 +4063,7 @@ export class OffersService {
     maxDistanceMeters?: number,
     establishmentTypes?: readonly string[] | string,
   ): Promise<{ data: OfferCardDto[]; total: number }> {
-    const safeLimit = Math.min(limit, 100);
-    const skip = (page - 1) * safeLimit;
+    const skip = (page - 1) * limit;
 
     // Normalised through the same helper the cached urgent endpoint uses, so
     // the two endpoints cannot disagree about what a filter means.
@@ -4103,7 +4100,7 @@ export class OffersService {
         ...(this.buildMerchantLookup() as PipelineStage.FacetPipelineStage[]),
         { $sort: { availableUntil: 1 as const, createdAt: -1 as const } },
         { $skip: skip },
-        { $limit: safeLimit },
+        { $limit: limit },
       ],
       () => this.offerModel.countDocuments(offerQuery),
       typeMatch.length > 0,
@@ -4163,8 +4160,7 @@ export class OffersService {
     maxDistanceMeters?: number,
     establishmentTypes?: readonly string[] | string,
   ): Promise<{ data: OfferCardDto[]; total: number }> {
-    const safeLimit = Math.min(limit, 100);
-    const skip = (page - 1) * safeLimit;
+    const skip = (page - 1) * limit;
 
     // Normalised through the same helper the cached urgent endpoint uses, so
     // the two endpoints cannot disagree about what a filter means.
@@ -4203,7 +4199,7 @@ export class OffersService {
         ...(this.buildMerchantLookup() as PipelineStage.FacetPipelineStage[]),
         { $sort: { availableUntil: 1 as const, createdAt: -1 as const } },
         { $skip: skip },
-        { $limit: safeLimit },
+        { $limit: limit },
       ],
       () => this.offerModel.countDocuments(offerQuery),
       typeMatch.length > 0,
@@ -4257,6 +4253,8 @@ export class OffersService {
     limit: number = 10,
     userId?: string, // For isFavorite computation — applied after the cache, not inside it
   ): Promise<{ data: OfferCardDto[]; total: number }> {
+    // The routes already cap `limit` at 100; this keeps the shared cache to
+    // one key per page size a route can ask for, whoever calls the method.
     const safeLimit = Math.min(limit, 100);
 
     /*
@@ -4282,9 +4280,7 @@ export class OffersService {
   }
 
   private async fetchFeaturedOffers(page: number, limit: number): Promise<CachedOfferPage> {
-    // ✅ ENTERPRISE: DOS protection - limit max page size
-    const safeLimit = Math.min(limit, 100);
-    const skip = (page - 1) * safeLimit;
+    const skip = (page - 1) * limit;
 
     const now = new Date();
 
@@ -4306,7 +4302,7 @@ export class OffersService {
       ...this.buildMerchantLookup(),
       { $sort: { createdAt: -1 as const } },
       { $skip: skip },
-      { $limit: safeLimit },
+      { $limit: limit },
     ];
 
     const [offers, total] = await Promise.all([
@@ -4339,9 +4335,7 @@ export class OffersService {
     limit: number = 20,
     userId?: string, // NEW: For isFavorite computation
   ): Promise<{ data: OfferCardDto[]; total: number }> {
-    // ✅ ENTERPRISE: DOS protection - limit max page size
-    const safeLimit = Math.min(limit, 100);
-    const skip = (page - 1) * safeLimit;
+    const skip = (page - 1) * limit;
     const now = new Date();
 
     // ✅ CRITICAL FIX: $geoNear MUST be the FIRST stage in aggregation pipeline
@@ -4469,7 +4463,7 @@ export class OffersService {
           ...basePipeline,
           { $sort: { distance: 1 } }, // Sort by distance (nearest first)
           { $skip: skip },
-          { $limit: safeLimit },
+          { $limit: limit },
         ])
         .toArray(),
       establishmentModel
@@ -4701,9 +4695,6 @@ export class OffersService {
    * @returns Recommended offers array
    */
   async getRecommendedOffers(userId: string, limit: number = 20): Promise<OfferCardDto[]> {
-    // ✅ ENTERPRISE: DOS protection - limit max page size
-    const safeLimit = Math.min(limit, 100);
-
     // Step 1: Fetch establishment/category signals AND offer IDs in parallel (single round-trip).
     // Both query the favorites collection — running them concurrently halves the DB wait time.
     const [favoriteSignals, favoriteOfferIds] = await Promise.all([
@@ -4720,7 +4711,7 @@ export class OffersService {
         `User ${userId} has no favorites, returning featured offers`,
         'OffersService',
       );
-      const result = await this.getFeaturedOffers(1, safeLimit, userId);
+      const result = await this.getFeaturedOffers(1, limit, userId);
       return result.data;
     }
 
@@ -4850,7 +4841,7 @@ export class OffersService {
           urgencyScore: 1,
         },
       },
-      { $limit: safeLimit },
+      { $limit: limit },
     ];
 
     const offers = await this.offerModel.aggregate(pipeline).exec();

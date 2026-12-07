@@ -48,6 +48,7 @@ import { resolvePublicRegistrationRole } from './constants/public-registration-r
 import { appError, toHttpException } from '../common/errors';
 import { IMAGE_PRESETS } from '../common/constants/image-presets.constant';
 import { ObjectIdParam } from '../common/pipes/object-id.pipe';
+import { LimitQuery, PageQuery } from '../common/pipes/query-params.pipe';
 @ApiTags('👥 User Management')
 @Controller('users')
 @UseGuards(JwtAuthGuard)
@@ -182,28 +183,19 @@ export class UsersController {
   @UseGuards(RolesGuard)
   @Roles(UserRole.ADMIN)
   async findAll(
-    @Query('page') page: string | undefined,
-    @Query('limit') limit: string | undefined,
+    @PageQuery() page: number,
+    @LimitQuery({ default: 10, max: 100 }) limit: number,
     @Res() res: Response,
   ): Promise<Response> {
-    try {
-      const pageNum = page ? parseInt(page, 10) : 1;
-      const limitNum = limit ? parseInt(limit, 10) : 10;
+    // A failure reaches the global filter, which answers in the caller's
+    // language; the database's own text never goes to the client.
+    const users = await this.usersService.findAll(page, limit);
 
-      const users = await this.usersService.findAll(pageNum, limitNum);
-
-      return res.status(HttpStatus.OK).json({
-        statusCode: HttpStatus.OK,
-        message: 'Users retrieved successfully',
-        data: users,
-      });
-    } catch (error) {
-      return res.status(HttpStatus.INTERNAL_SERVER_ERROR).json({
-        statusCode: HttpStatus.INTERNAL_SERVER_ERROR,
-        message: 'Failed to retrieve users',
-        error: (error as Error).message || error,
-      });
-    }
+    return res.status(HttpStatus.OK).json({
+      statusCode: HttpStatus.OK,
+      message: 'Users retrieved successfully',
+      data: users,
+    });
   }
   @Get('profile')
   async getProfile(@Request() req: AuthenticatedRequest, @Res() res: Response): Promise<Response> {

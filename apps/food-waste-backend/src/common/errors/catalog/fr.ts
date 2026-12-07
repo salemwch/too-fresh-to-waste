@@ -30,7 +30,6 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   DATE_RANGE_TOO_LONG: 'Choisissez une période de {maxDays} jours maximum.',
   INVALID_PERIOD: 'Choisissez une de ces périodes : {allowed}.',
   INVALID_PAGINATION: 'Cette demande de page n’est pas valide.',
-  LIMIT_TOO_HIGH: 'Vous avez demandé trop de résultats à la fois.',
   INVALID_EXPORT_FORMAT: 'Choisissez JSON ou CSV.',
   INVALID_STATUS: 'Choisissez un de ces statuts : {allowed}.',
   INVALID_FILTERS: 'Ces filtres ne sont pas valides : {details}',

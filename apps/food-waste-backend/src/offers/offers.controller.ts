@@ -47,6 +47,7 @@ import { strictValidation } from '../common/pipes/validation-pipes';
 import { appError } from '../common/errors';
 import { IMAGE_PRESETS } from '../common/constants/image-presets.constant';
 import { ObjectIdParam, ObjectIdQuery } from '../common/pipes/object-id.pipe';
+import { PageQuery, LimitQuery } from '../common/pipes/query-params.pipe';
 @ApiTags('Offers Management')
 @Controller('offers')
 @UseGuards(JwtAuthGuard)
@@ -129,8 +130,8 @@ export class OffersController {
     type: [OfferCardDto],
   })
   async findAll(
-    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
-    @Query('limit', new DefaultValuePipe(12), ParseIntPipe) limit: number,
+    @PageQuery() page: number,
+    @LimitQuery({ default: 12, max: 100 }) limit: number,
     @Query(strictValidation()) filters: SearchOffersDto,
     @GetUser() user: SafeUserResponse,
   ) {
@@ -184,8 +185,8 @@ export class OffersController {
     },
   })
   async getPickupTodayOffers(
-    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
-    @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit: number,
+    @PageQuery() page: number,
+    @LimitQuery({ default: 20, max: 100 }) limit: number,
     @GetUser() user: SafeUserResponse,
     @Query('latitude', new ParseFloatPipe({ optional: true })) latitude?: number,
     @Query('longitude', new ParseFloatPipe({ optional: true })) longitude?: number,
@@ -257,8 +258,8 @@ export class OffersController {
     },
   })
   async getPickupTomorrowOffers(
-    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
-    @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit: number,
+    @PageQuery() page: number,
+    @LimitQuery({ default: 20, max: 100 }) limit: number,
     @GetUser() user: SafeUserResponse,
     @Query('latitude', new ParseFloatPipe({ optional: true })) latitude?: number,
     @Query('longitude', new ParseFloatPipe({ optional: true })) longitude?: number,
@@ -293,7 +294,7 @@ export class OffersController {
 
   @Get('featured')
   async getFeaturedOffers(
-    @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
+    @LimitQuery({ default: 10, max: 100 }) limit: number,
     @GetUser() user: SafeUserResponse,
   ) {
     const result = await this.offersService.getFeaturedOffers(1, limit, user.userId);
@@ -334,7 +335,7 @@ export class OffersController {
   })
   async getUrgentOffers(
     @Query('hoursUntilExpiry', new DefaultValuePipe(1), ParseIntPipe) hoursUntilExpiry: number,
-    @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
+    @LimitQuery({ default: 10, max: 100 }) limit: number,
     @GetUser() user: SafeUserResponse,
     @Query('latitude', new ParseFloatPipe({ optional: true })) latitude?: number,
     @Query('longitude', new ParseFloatPipe({ optional: true })) longitude?: number,
@@ -375,7 +376,7 @@ export class OffersController {
     @Query('longitude', ParseFloatPipe) longitude: number,
     @Query('latitude', ParseFloatPipe) latitude: number,
     @Query('maxDistance', new DefaultValuePipe(5000), ParseIntPipe) maxDistance: number,
-    @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit: number,
+    @LimitQuery({ default: 20, max: 100 }) limit: number,
     @GetUser() user: SafeUserResponse,
   ) {
     const result = await this.offersService.getNearbyOffers(
@@ -440,7 +441,7 @@ export class OffersController {
   @ApiResponse({ status: 401, description: '❌ Unauthorized - Login required' })
   async getRecommendedOffers(
     @GetUser() user: SafeUserResponse, // Required: user must be authenticated
-    @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit: number,
+    @LimitQuery({ default: 20, max: 100 }) limit: number,
   ) {
     // ✅ Service returns OfferCardDto[] (already sanitized with isFavorite)
     const offers = await this.offersService.getRecommendedOffers(user.userId, limit);
@@ -468,8 +469,8 @@ export class OffersController {
   })
   async getMyOffers(
     @GetUser() user: SafeUserResponse, // Required: merchant must be authenticated
-    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
-    @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
+    @PageQuery() page: number,
+    @LimitQuery({ default: 10, max: 100 }) limit: number,
     @Query(strictValidation()) query: MyOffersQueryDto,
     @ObjectIdQuery('establishmentId', { optional: true }) establishmentId?: string,
   ) {
@@ -533,8 +534,8 @@ export class OffersController {
   })
   async getOffersByEstablishment(
     @ObjectIdParam('establishmentId') establishmentId: string,
-    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
-    @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
+    @PageQuery() page: number,
+    @LimitQuery({ default: 10, max: 100 }) limit: number,
     @GetUser() user: SafeUserResponse,
   ) {
     const result = await this.offersService.findByEstablishment(establishmentId, page, limit, user);

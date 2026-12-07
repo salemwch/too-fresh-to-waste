@@ -11,9 +11,6 @@ import {
   Request,
   HttpCode,
   HttpStatus,
-  ParseIntPipe,
-  DefaultValuePipe,
-  BadRequestException,
   UseFilters,
   Inject,
   forwardRef,
@@ -76,8 +73,8 @@ import { IDEMPOTENCY_KEY_HEADER, parseIdempotencyKey } from './utils/order-idemp
 
 import { strictValidation } from '../common/pipes/validation-pipes';
 
-import { appError } from '../common/errors';
 import { ObjectIdParam, ObjectIdQuery } from '../common/pipes/object-id.pipe';
+import { PageQuery, LimitQuery } from '../common/pipes/query-params.pipe';
 
 /** Converts a Mongoose document to a primitive-only plain object.
  *  plainToInstance (class-transformer) constructs new instances for any class-typed
@@ -246,18 +243,6 @@ export class OrdersController {
       'Retrieve paginated and filtered list of orders. Filters available based on user role.',
   })
   @ApiQuery({
-    name: 'page',
-    required: false,
-    type: Number,
-    description: 'Page number (default: 1)',
-  })
-  @ApiQuery({
-    name: 'limit',
-    required: false,
-    type: Number,
-    description: 'Results per page (default: 10, max: 50)',
-  })
-  @ApiQuery({
     name: 'status',
     required: false,
     type: String,
@@ -313,18 +298,6 @@ export class OrdersController {
     description: 'Retrieve paginated list of orders placed by the authenticated consumer',
   })
   @ApiQuery({
-    name: 'page',
-    required: false,
-    type: Number,
-    description: 'Page number (default: 1). Ignored when cursor is provided.',
-  })
-  @ApiQuery({
-    name: 'limit',
-    required: false,
-    type: Number,
-    description: 'Results per page (default: 10, max: 50)',
-  })
-  @ApiQuery({
     name: 'cursor',
     required: false,
     type: String,
@@ -338,14 +311,10 @@ export class OrdersController {
   @Roles(UserRole.CONSUMER)
   async getMyOrders(
     @Request() req: AuthenticatedRequest,
-    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
-    @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
+    @PageQuery() page: number,
+    @LimitQuery({ default: 10, max: 50 }) limit: number,
     @Query('cursor') cursor?: string,
   ) {
-    if (limit > 50) {
-      throw new BadRequestException(appError('LIMIT_TOO_HIGH'));
-    }
-
     if (cursor) {
       const result = await this.ordersService.findByCustomerCursor(req.user.userId, limit, cursor);
 
@@ -376,18 +345,6 @@ export class OrdersController {
     description: "Retrieve paginated list of orders for the authenticated merchant's establishment",
   })
   @ApiQuery({
-    name: 'page',
-    required: false,
-    type: Number,
-    description: 'Page number (default: 1)',
-  })
-  @ApiQuery({
-    name: 'limit',
-    required: false,
-    type: Number,
-    description: 'Results per page (default: 10, max: 50)',
-  })
-  @ApiQuery({
     name: 'establishmentId',
     required: false,
     type: String,
@@ -401,14 +358,10 @@ export class OrdersController {
   @Roles(UserRole.MERCHANT, UserRole.LOCATION_MANAGER)
   async getMerchantOrders(
     @Request() req: AuthenticatedRequest,
-    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
-    @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
+    @PageQuery() page: number,
+    @LimitQuery({ default: 10, max: 50 }) limit: number,
     @ObjectIdQuery('establishmentId', { optional: true }) establishmentId?: string,
   ) {
-    if (limit > 50) {
-      throw new BadRequestException(appError('LIMIT_TOO_HIGH'));
-    }
-
     // Location managers can only see their assigned establishment
     const effectiveEstablishmentId =
       (req.user as { role?: string; assignedEstablishmentId?: string }).role === 'location_manager'
@@ -563,12 +516,6 @@ export class OrdersController {
     description: 'Aggregates customer city distribution from merchant orders',
   })
   @ApiQuery({
-    name: 'limit',
-    required: false,
-    type: Number,
-    description: 'Max locations (default: 5)',
-  })
-  @ApiQuery({
     name: 'startDate',
     required: false,
     type: String,
@@ -581,7 +528,7 @@ export class OrdersController {
   @Roles(UserRole.MERCHANT, UserRole.ADMIN, UserRole.LOCATION_MANAGER)
   async getMerchantCustomerLocations(
     @Request() req: AuthenticatedRequest,
-    @Query('limit', new DefaultValuePipe(5), ParseIntPipe) limit: number,
+    @LimitQuery({ default: 5, max: 100 }) limit: number,
     @Query('startDate') startDateStr?: string,
   ): Promise<{
     statusCode: number;
@@ -608,8 +555,8 @@ export class OrdersController {
   @UseGuards(RolesGuard)
   @Roles(UserRole.ADMIN)
   async getPendingOrders(
-    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
-    @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit: number,
+    @PageQuery() page: number,
+    @LimitQuery({ default: 20, max: 100 }) limit: number,
   ) {
     const result = await this.ordersService.findAll(
       page,

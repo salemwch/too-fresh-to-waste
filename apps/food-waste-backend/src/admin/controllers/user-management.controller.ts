@@ -33,6 +33,7 @@ import {
   UserActivityData,
 } from '../services/user-management.service';
 import { ObjectIdParam } from '../../common/pipes/object-id.pipe';
+import { DaysQuery } from '../../common/pipes/query-params.pipe';
 
 @ApiTags('Admin User Management')
 @Controller('admin/users')
@@ -219,15 +220,9 @@ export class UserManagementController {
     description: 'User activity retrieved successfully',
   })
   @ApiParam({ name: 'userId', description: 'User ID' })
-  @ApiQuery({
-    name: 'days',
-    required: false,
-    type: Number,
-    description: 'Number of days to look back (default: 30)',
-  })
   async getUserActivity(
     @ObjectIdParam('userId') userId: string,
-    @Query('days') days: number = 30,
+    @DaysQuery({ default: 30 }) days: number,
   ): Promise<UserActivityData> {
     const result = await this.userManagementService.getUserActivity(userId, days);
     return result;

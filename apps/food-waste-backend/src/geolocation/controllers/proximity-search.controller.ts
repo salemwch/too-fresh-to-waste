@@ -8,11 +8,9 @@ import {
   Logger,
   HttpCode,
   HttpStatus,
-  ParseFloatPipe,
-  ParseIntPipe,
 } from '@nestjs/common';
-import { EstablishmentType } from '@foodwaste/shared';
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
+import { EstablishmentType, OFFER_CATEGORY_IDS, type OfferCategoryId } from '@foodwaste/shared';
+import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { Public } from '../../common/decorators/public.decorator';
@@ -28,7 +26,25 @@ import {
   ProximitySearchService,
   ProximitySearchOptions,
 } from '../services/proximity-search.service';
-import { ObjectIdQuery } from '../../common/pipes/object-id.pipe';
+import { LATITUDE, LONGITUDE } from '../../common/constants/coordinates.constant';
+import { ObjectIdParam } from '../../common/pipes/object-id.pipe';
+import { QueryList, QueryNumber } from '../../common/pipes/query-params.pipe';
+import { SEARCH_RADIUS_METERS, SEARCH_RESULT_LIMIT } from '../constants/search-bounds.constant';
+
+const ESTABLISHMENT_TYPES = Object.values(EstablishmentType);
+
+/** `nearby-establishments`'s radius when none is sent, in metres. */
+const NEARBY_DEFAULT_RADIUS_METERS = 2000;
+
+/** `quick-search`'s page size when none is sent. */
+const QUICK_SEARCH_DEFAULT_LIMIT = 20;
+
+/*
+ * No route takes `onlyActive`: a search lists ACTIVE shops only, whoever asks.
+ * The parameter used to widen it to every shop not REJECTED (PENDING,
+ * SUSPENDED, INACTIVE), on public routes. An `onlyActive` still sent in a
+ * query string is ignored like any undeclared key.
+ */
 
 @ApiTags('Proximity Search')
 @Controller('proximity-search')
@@ -119,16 +135,14 @@ export class ProximitySearchController {
   @ApiResponse({ status: 400, description: 'Invalid search parameters' })
   async searchEstablishments(
     @Body() searchDto: ProximitySearchDto,
-    @Query('establishmentTypes') establishmentTypes?: string[],
+    @QueryList('establishmentTypes', ESTABLISHMENT_TYPES) establishmentTypes?: EstablishmentType[],
     @Query('minRating') minRating?: number,
-    @Query('onlyActive') onlyActive?: boolean,
   ): Promise<ProximitySearchResult<EstablishmentGeoData>[]> {
     this.logger.log(`Searching establishments within ${searchDto.radius}m radius`);
 
     const options: ProximitySearchOptions = {
-      establishmentTypes: establishmentTypes?.length ? establishmentTypes : undefined,
+      establishmentTypes,
       minRating: minRating ? +minRating : undefined,
-      onlyActive: onlyActive !== false,
     };
 
     const result = await this.proximitySearchService.searchEstablishments(searchDto, options);
@@ -150,15 +164,14 @@ export class ProximitySearchController {
   @ApiResponse({ status: 400, description: 'Invalid search parameters' })
   async searchMapEstablishments(
     @Body() searchDto: ProximitySearchDto,
-    @Query('establishmentTypes') establishmentTypes?: string[],
+    @QueryList('establishmentTypes', ESTABLISHMENT_TYPES) establishmentTypes?: EstablishmentType[],
     @Query('minRating') minRating?: number,
   ): Promise<ProximitySearchResult<MapEstablishmentGeoData>[]> {
     this.logger.log(`Searching map establishments within ${searchDto.radius}m radius`);
 
     const options: ProximitySearchOptions = {
-      establishmentTypes: establishmentTypes?.length ? establishmentTypes : undefined,
+      establishmentTypes,
       minRating: minRating ? +minRating : undefined,
-      onlyActive: true,
     };
 
     const result = await this.proximitySearchService.searchMapEstablishments(searchDto, options);
@@ -268,16 +281,14 @@ export class ProximitySearchController {
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   async searchOffers(
     @Body() searchDto: ProximitySearchDto,
-    @Query('offerCategories') offerCategories?: string[],
+    @QueryList('offerCategories', OFFER_CATEGORY_IDS) offerCategories?: OfferCategoryId[],
     @Query('maxPrice') maxPrice?: number,
-    @Query('onlyActive') onlyActive?: boolean,
   ): Promise<ProximitySearchResult<OfferGeoData>[]> {
     this.logger.log(`Searching offers within ${searchDto.radius}m radius`);
 
     const options: ProximitySearchOptions = {
-      offerCategories: offerCategories?.length ? offerCategories : undefined,
+      offerCategories,
       maxPrice: maxPrice ? +maxPrice : undefined,
-      onlyActive: onlyActive !== false,
     };
 
     const result = await this.proximitySearchService.searchOffers(searchDto, options);
@@ -337,7 +348,6 @@ export class ProximitySearchController {
         : undefined,
       minRating: searchRequest.options.minRating,
       maxPrice: searchRequest.options.maxPrice,
-      onlyActive: searchRequest.options.onlyActive,
     };
 
     const result = await this.proximitySearchService.searchAll(searchRequest.searchParams, options);
@@ -350,12 +360,6 @@ export class ProximitySearchController {
   @ApiOperation({
     summary: 'Get nearby establishments for a specific offer',
     description: 'Find establishments near a specific offer location for recommendations',
-  })
-  @ApiQuery({
-    name: 'radius',
-    type: 'number',
-    required: false,
-    description: 'Search radius in meters (default: 2000)',
   })
   @ApiResponse({
     status: 200,
@@ -372,15 +376,17 @@ export class ProximitySearchController {
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   @ApiResponse({ status: 404, description: 'Offer not found' })
   async getNearbyEstablishments(
-    @ObjectIdQuery('offerId') offerId: string,
-    @Query('radius') radius?: number,
+    @ObjectIdParam('offerId') offerId: string,
+    @QueryNumber('radius', {
+      ...SEARCH_RADIUS_METERS,
+      default: NEARBY_DEFAULT_RADIUS_METERS,
+      description: 'Search radius in meters',
+    })
+    radius: number,
   ): Promise<ProximitySearchResult<EstablishmentGeoData>[]> {
     this.logger.log(`Finding establishments near offer ${offerId}`);
 
-    const result = await this.proximitySearchService.getNearbyEstablishments(
-      offerId,
-      radius ? +radius : 2000,
-    );
+    const result = await this.proximitySearchService.getNearbyEstablishments(offerId, radius);
     return result;
   }
 
@@ -427,27 +433,6 @@ export class ProximitySearchController {
     summary: 'Quick proximity search with query parameters',
     description: 'Quick search for establishments using query parameters instead of request body',
   })
-  @ApiQuery({ name: 'latitude', type: 'number', description: 'Search center latitude' })
-  @ApiQuery({ name: 'longitude', type: 'number', description: 'Search center longitude' })
-  @ApiQuery({ name: 'radius', type: 'number', description: 'Search radius in meters' })
-  @ApiQuery({
-    name: 'limit',
-    type: 'number',
-    required: false,
-    description: 'Max results (default: 20)',
-  })
-  @ApiQuery({
-    name: 'categories',
-    type: 'string',
-    required: false,
-    description: 'Comma-separated categories',
-  })
-  @ApiQuery({
-    name: 'onlyActive',
-    type: 'boolean',
-    required: false,
-    description: 'Only active establishments',
-  })
   @ApiResponse({
     status: 200,
     description: 'Quick search results',
@@ -460,27 +445,31 @@ export class ProximitySearchController {
     },
   })
   async quickSearch(
-    @Query('latitude', ParseFloatPipe) latitude: number,
-    @Query('longitude', ParseFloatPipe) longitude: number,
-    @Query('radius', ParseIntPipe) radius: number,
-    @Query('limit') limit?: number,
-    @Query('categories') categories?: string,
-    @Query('onlyActive') onlyActive?: boolean,
+    @QueryNumber('latitude', { ...LATITUDE, description: 'Search center latitude' })
+    latitude: number,
+    @QueryNumber('longitude', { ...LONGITUDE, description: 'Search center longitude' })
+    longitude: number,
+    @QueryNumber('radius', { ...SEARCH_RADIUS_METERS, description: 'Search radius in meters' })
+    radius: number,
+    @QueryNumber('limit', {
+      ...SEARCH_RESULT_LIMIT,
+      integer: true,
+      default: QUICK_SEARCH_DEFAULT_LIMIT,
+      description: 'Max results',
+    })
+    limit: number,
+    @QueryList('categories', ESTABLISHMENT_TYPES) categories?: EstablishmentType[],
   ): Promise<ProximitySearchResult<EstablishmentGeoData>[]> {
     this.logger.log(`Quick search at ${latitude},${longitude} within ${radius}m`);
 
     const searchDto: ProximitySearchDto = {
       center: { latitude, longitude },
       radius,
-      limit: limit ? +limit : 20,
-      categories: categories ? categories.split(',').map(c => c.trim()) : undefined,
+      limit,
+      categories,
     };
 
-    const options: ProximitySearchOptions = {
-      onlyActive: onlyActive !== false,
-    };
-
-    const result = await this.proximitySearchService.searchEstablishments(searchDto, options);
+    const result = await this.proximitySearchService.searchEstablishments(searchDto);
     return result;
   }
 }

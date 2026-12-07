@@ -83,12 +83,13 @@ export class KonnectService implements OnModuleInit {
     );
   }
 
+  /**
+   * Says whether the key is configured, never any part of it: twelve of its
+   * characters in every boot log narrowed a guess and outlived any rotation.
+   */
   onModuleInit() {
-    const masked = this.apiKey
-      ? `${this.apiKey.slice(0, 8)}...${this.apiKey.slice(-4)}`
-      : '(empty)';
     this.logger.log(
-      `Konnect config — apiKey: ${masked}, walletId: ${this.walletId || '(empty)'}, apiUrl: ${this.apiUrl}`,
+      `Konnect config — apiKey: ${this.apiKey ? 'set' : '(empty)'}, walletId: ${this.walletId || '(empty)'}, apiUrl: ${this.apiUrl}`,
     );
   }
 
@@ -183,10 +184,18 @@ export class KonnectService implements OnModuleInit {
       throw new ServiceUnavailableException(appError('PAYMENT_UNAVAILABLE'));
     }
 
+    // One path segment, whatever the caller passes: encoded, so `/`, `?` and
+    // `#` stay inside it, and never a dot segment, which encoding leaves as
+    // it is and the URL parser would resolve to another Konnect path.
+    const segment = encodeURIComponent(paymentId);
+    if (segment === '' || segment === '.' || segment === '..') {
+      throw new ServiceUnavailableException(appError('PAYMENT_VERIFY_FAILED'));
+    }
+
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), KONNECT_TIMEOUT_MS);
 
-    const response = await fetch(`${this.apiUrl}/payments/${paymentId}`, {
+    const response = await fetch(`${this.apiUrl}/payments/${segment}`, {
       method: 'GET',
       headers: {
         'x-api-key': this.apiKey,
