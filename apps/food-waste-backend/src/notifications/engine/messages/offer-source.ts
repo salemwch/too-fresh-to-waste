@@ -10,7 +10,7 @@ export interface OfferSource {
 }
 
 /** The shop fields every offer message reads (name, kind, whether it may be advertised, its owner). */
-export const SHOP_SOURCE_FIELDS = 'name type status isActive isDeleted ownerId';
+const SHOP_SOURCE_FIELDS = 'name type status isActive isDeleted ownerId';
 
 /**
  * The offer and its shop, read fresh for one dispatch: two lean reads by id,

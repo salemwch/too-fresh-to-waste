@@ -31,7 +31,7 @@ export interface PriceReducedFacts {
   ownerIds: readonly string[];
 }
 
-export type PriceReducedFactsReason = FactsReason | 'price_not_reduced';
+type PriceReducedFactsReason = FactsReason | 'price_not_reduced';
 
 export type PriceReducedFactsResult =
   { ok: true; facts: PriceReducedFacts } | { ok: false; reason: PriceReducedFactsReason };
@@ -43,7 +43,7 @@ export type PriceReducedFactsResult =
  * (`stoppedAt`): dynamic pricing did not lower that price, so the card says
  * nothing (`isPriceReduced`) and neither does the push.
  */
-export function startPriceOf(offer: Record<string, unknown>): number | null {
+function startPriceOf(offer: Record<string, unknown>): number | null {
   const pricing = offer['dynamicPricing'];
   if (isRecord(pricing) && pricing['stoppedAt'] instanceof Date) {
     return null;

@@ -52,7 +52,7 @@ function showFollowed(queryClient: QueryClient, shopId: string, isFollowed: bool
 }
 
 /** A shop's favourite: "Follow shop". */
-export const SHOP_FOLLOW: FavoriteKind = Object.freeze({
+const SHOP_FOLLOW: FavoriteKind = Object.freeze({
   type: FavoriteType.ESTABLISHMENT,
   queryKey: shopKey,
   show: showFollowed,
@@ -91,7 +91,7 @@ const isFollowedIn = (check: CheckFavoriteResponse): boolean => check.isFavorite
  * are: signed out, or mid-refresh, nothing is asked and the control shows
  * "Follow shop".
  */
-export function useIsShopFollowed(shopId: string): boolean {
+function useIsShopFollowed(shopId: string): boolean {
   const authState = useAppSelector(state => state.auth);
   const { isReady } = isAuthReadyForApiCalls(authState);
 

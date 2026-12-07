@@ -22,7 +22,7 @@ interface ToggleBody {
 }
 
 /** A toggle the server received: the favourite type and item id it was sent. */
-export interface ToggleSent {
+interface ToggleSent {
   readonly type: string;
   readonly itemId: string;
 }
@@ -124,7 +124,11 @@ async function post(url: string, body: unknown): Promise<unknown> {
   return envelope({ isFavorite, message: 'ok' });
 }
 
-/** The `@/services/apiClient` module, with only the favourites routes behind it. */
+/**
+ * The `@/services/apiClient` module, with only the favourites routes behind it.
+ *
+ * @public read through `jest.requireActual`, which knip cannot follow.
+ */
 export const apiClientModule = {
   apiClient: { get, post, put: jest.fn(), delete: jest.fn() },
   unwrapBackendResponse: (response: { data: { data: unknown } }) => response.data.data,

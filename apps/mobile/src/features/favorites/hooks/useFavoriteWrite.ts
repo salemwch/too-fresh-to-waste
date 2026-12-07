@@ -61,7 +61,7 @@ import { favoriteKeys } from './favoriteKeys';
 import { favoriteQueueId } from './queuedFavorites';
 
 /** The kinds of favourite the app writes. */
-export type WrittenFavoriteType = FavoriteType.OFFER | FavoriteType.ESTABLISHMENT;
+type WrittenFavoriteType = FavoriteType.OFFER | FavoriteType.ESTABLISHMENT;
 
 /** The i18n keys a kind's messages use. */
 interface FavoriteKindCopy {

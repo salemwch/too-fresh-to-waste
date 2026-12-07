@@ -12,7 +12,7 @@ import type { MessageDefinition } from './message-definition';
 export type HandlerOfferCheck<F> =
   { ok: true; facts: F } | { ok: false; reason: EngineOfferCheckReason };
 
-export interface ComposeInput {
+interface ComposeInput {
   locale: AppLocale;
   now: Date;
   settings: EngineSettings;

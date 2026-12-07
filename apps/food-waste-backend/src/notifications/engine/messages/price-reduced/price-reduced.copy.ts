@@ -2,7 +2,7 @@ import { APP_LOCALES, type AppLocale } from '../../../../common/i18n/request-loc
 import type { SlotRule } from '../../copy/copy-guard';
 import { FAVORITE_BACK_DEFAULT_COPY } from '../favorite-back/favorite-back.copy';
 
-export type PriceReducedPickupSlot = 'pickupToday' | 'pickupTomorrow' | 'pickupDate';
+type PriceReducedPickupSlot = 'pickupToday' | 'pickupTomorrow' | 'pickupDate';
 export type PriceReducedSlot = 'title' | 'body' | PriceReducedPickupSlot;
 
 export interface PriceReducedLocaleCopy {

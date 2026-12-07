@@ -11,9 +11,9 @@ import { PRICE_REDUCED_DEFAULT_COPY, type PriceReducedLocaleCopy } from './price
 import type { PriceReducedFacts } from './price-reduced.facts';
 
 /** A shop name longer than this is cut, with an ellipsis (favourite-back's limit). */
-export const PRICE_REDUCED_SHOP_MAX = 24;
+const PRICE_REDUCED_SHOP_MAX = 24;
 /** A bag name longer than this is cut, so the body stays inside its limit in every language. */
-export const PRICE_REDUCED_BAG_MAX = 20;
+const PRICE_REDUCED_BAG_MAX = 20;
 
 /** Private-use marks placed after `{shop}` and the price while measuring; never sent. */
 const SHOP_MARK = '';

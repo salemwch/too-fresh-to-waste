@@ -11,7 +11,7 @@ import { isRecord } from '../../../common/utils/is-record.util';
 
 /** The message types the admin switches on and off: every type the engine sends. */
 export const ENGINE_MESSAGE_TYPES = Object.freeze(['favorite_back', 'price_reduced'] as const);
-export type EngineMessageType = (typeof ENGINE_MESSAGE_TYPES)[number];
+type EngineMessageType = (typeof ENGINE_MESSAGE_TYPES)[number];
 
 export interface QuietHours {
   /** "HH:mm", Tunis. */
