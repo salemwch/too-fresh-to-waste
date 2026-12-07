@@ -24,6 +24,12 @@ module.exports = {
   // Timeouts
   testTimeout: 10_000,
 
+  // Workers: the git hooks set JEST_MAX_WORKERS=2. Uncapped, Jest starts one
+  // worker per core but one, and a hook runs it beside ESLint, tsc and other
+  // Jest runs: the laptop crashed inside a hook three times (2026-11-30 twice,
+  // 2026-12-07). Unset, nothing changes (CI and a plain `pnpm test`).
+  ...(process.env.JEST_MAX_WORKERS ? { maxWorkers: process.env.JEST_MAX_WORKERS } : {}),
+
   // Coverage
   coverageDirectory: 'coverage',
   coverageReporters: ['text', 'lcov', 'clover', 'html'],
