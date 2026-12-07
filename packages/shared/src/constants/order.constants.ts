@@ -48,20 +48,28 @@ export const DRIVER_REPORT_ERROR_CODES = Object.freeze([
 export type DriverReportErrorCode = (typeof DRIVER_REPORT_ERROR_CODES)[number];
 
 /**
- * Orders that can be reviewed: the food reached the customer. The end of the
- * pickup chain (PICKED_UP, or COMPLETED once settled) and of the delivery
- * chain (DELIVERED). Every other status, terminal or not, has nothing to
- * review yet or never will.
+ * Orders where the food reached a person: the end of the pickup chain
+ * (PICKED_UP, or COMPLETED once settled) and of the delivery chain
+ * (DELIVERED). Nothing else is "rescued": one definition for every figure
+ * built on rescued bags (impact totals, the Heroes Wall, leaderboards,
+ * analytics), so the homepage and the wall cannot disagree about what counts.
+ */
+export const FULFILLED_ORDER_STATUSES: readonly OrderStatus[] = Object.freeze([
+  OrderStatus.PICKED_UP,
+  OrderStatus.DELIVERED,
+  OrderStatus.COMPLETED,
+]);
+
+/**
+ * Orders that can be reviewed: the food reached the customer, so exactly the
+ * fulfilled ones. Every other status, terminal or not, has nothing to review
+ * yet or never will.
  *
  * One list for the server (`ReviewsService.create`, which answers
  * REVIEW_ORDER_NOT_COMPLETED otherwise) and the app (`canReviewOrder`), so
  * the app never offers a review the server refuses, nor hides one it accepts.
  */
-export const REVIEWABLE_ORDER_STATUSES: readonly OrderStatus[] = Object.freeze([
-  OrderStatus.PICKED_UP,
-  OrderStatus.DELIVERED,
-  OrderStatus.COMPLETED,
-]);
+export const REVIEWABLE_ORDER_STATUSES: readonly OrderStatus[] = FULFILLED_ORDER_STATUSES;
 
 /**
  * Orders that ended without the food being paid for: cancelled, expired or
@@ -82,6 +90,19 @@ export const ENDED_ORDER_STATUSES: readonly OrderStatus[] = Object.freeze([
  */
 export const PAID_ORDER_STATUSES: readonly OrderStatus[] = Object.freeze(
   Object.values(OrderStatus).filter(status => !ENDED_ORDER_STATUSES.includes(status)),
+);
+
+/**
+ * Orders still on their way to the person: placed, paid or unpaid, being
+ * prepared, ready, or with a driver. Each still holds its bags in the offer's
+ * `reservedQuantity` (an order reserves at creation and ends that reservation
+ * when it is fulfilled or ends). Derived from the enum, so a status added
+ * later counts as open until someone decides otherwise.
+ */
+export const OPEN_ORDER_STATUSES: readonly OrderStatus[] = Object.freeze(
+  Object.values(OrderStatus).filter(
+    status => !FULFILLED_ORDER_STATUSES.includes(status) && !ENDED_ORDER_STATUSES.includes(status),
+  ),
 );
 
 /**

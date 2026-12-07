@@ -2124,7 +2124,9 @@
         "reserve": "Reserve",
         "cancel": "Release",
         "reserved": "Quantity reserved successfully",
-        "cancelled": "Reservation cancelled successfully"
+        "cancelled": "Reservation cancelled successfully",
+        "reserveFailed": "The bags could not be reserved. Please try again.",
+        "cancelFailed": "The reservation could not be released. Please try again."
       },
       "status": {
         "active": "Active",

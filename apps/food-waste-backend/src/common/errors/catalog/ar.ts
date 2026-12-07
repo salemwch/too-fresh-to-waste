@@ -201,6 +201,8 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   LOCATION_PREFERENCES_NOT_FOUND: 'تعذّر العثور على إعدادات موقعك.',
   STOCK_INSUFFICIENT: 'لا يوجد مخزون كافٍ.',
   STOCK_RESERVATION_INVALID: 'المخزون المحجوز لا يطابق هذا التغيير.',
+  RESERVATION_HELD_BY_ORDERS:
+    'طلبات الزبائن تحجز بعض هذه السلال. يمكنك تحرير {releasable} على الأكثر.',
   INVENTORY_ITEM_NOT_FOUND: 'لم نعثر على هذا العنصر في مخزونك.',
   LOYALTY_INSUFFICIENT_POINTS: 'ليست لديك نقاط كافية. رصيدك المتاح {available} نقطة.',
   LOYALTY_NOT_ENOUGH_POINTS: 'ليست لديك نقاط كافية لذلك.',

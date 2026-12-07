@@ -1,6 +1,7 @@
 import {
-  SUPPORT_EMAIL,
   type EstablishmentSuspensionKind,
+  FULFILLED_ORDER_STATUSES,
+  SUPPORT_EMAIL,
   type SuspensionOpenOrderChoice,
 } from '@foodwaste/shared';
 import {
@@ -74,7 +75,6 @@ import {
 import type { AppLocale } from '../../common/i18n/request-locale';
 import { configuredWebsiteLink } from '../../common/utils/website-link';
 import { Offer, OfferDocument, OfferStatus } from '../../offers/schemas/offer.schema';
-import { FULFILLED_STATUSES } from '../../orders/constants/fulfilled-statuses.constant';
 import { Order, OrderDocument, OrderStatus } from '../../orders/schemas/order.schema';
 import {
   ApproveEstablishmentDto,
@@ -1107,7 +1107,7 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
           totalRevenue: { $sum: '$pricing.total' },
           completedOrders: {
             $sum: {
-              $cond: [{ $in: ['$status', [...FULFILLED_STATUSES]] }, 1, 0],
+              $cond: [{ $in: ['$status', [...FULFILLED_ORDER_STATUSES]] }, 1, 0],
             },
           },
           cancelledOrders: {
@@ -1201,7 +1201,7 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
       const matchFilter: OrderMatchFilter = {
         establishmentId,
         createdAt: dateFilter,
-        status: { $in: [...FULFILLED_STATUSES] },
+        status: { $in: [...FULFILLED_ORDER_STATUSES] },
       };
 
       const pipeline: EstablishmentPipeline = [
@@ -1247,7 +1247,7 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
       const matchFilter: OrderMatchFilter = {
         establishmentId,
         createdAt: dateFilter,
-        status: { $in: [...FULFILLED_STATUSES] },
+        status: { $in: [...FULFILLED_ORDER_STATUSES] },
       };
 
       const pipeline: EstablishmentPipeline = [
@@ -1305,7 +1305,7 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
       const matchFilter: OrderMatchFilter = {
         establishmentId,
         createdAt: dateFilter,
-        status: { $in: [...FULFILLED_STATUSES] },
+        status: { $in: [...FULFILLED_ORDER_STATUSES] },
       };
 
       const pipeline: EstablishmentPipeline = [

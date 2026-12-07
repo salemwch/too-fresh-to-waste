@@ -2,8 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 
-import { PaymentStatus } from '@foodwaste/shared';
-import { FULFILLED_STATUSES } from '../../orders/constants/fulfilled-statuses.constant';
+import { FULFILLED_ORDER_STATUSES, PaymentStatus } from '@foodwaste/shared';
 import {
   LoyaltyAccount,
   LoyaltyAccountDocument,
@@ -140,7 +139,7 @@ export class LeaderboardManagementService {
     const results = await this.orderModel.aggregate([
       {
         $match: {
-          status: { $in: FULFILLED_STATUSES },
+          status: { $in: FULFILLED_ORDER_STATUSES },
           paymentStatus: PaymentStatus.PAID,
           isDeleted: { $ne: true },
           establishmentId: { $exists: true, $ne: null },

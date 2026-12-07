@@ -271,10 +271,11 @@ D-1..D-9, Lens 3 F-1..F-11, Lens 4 RG/MA/BV). Two agents, split by files.
       (18 by default); claim, claim status, my-prize, admin list and the push
       read one list; real-MongoDB tests for 17 / 18 bags, 0 bags, a bar of 5,
       the default 18 and fewer qualified than slots.
+- [x] Admin `cancel-reservation` can release bags orders hold (L16, pre-existing
+      endpoint). Fixed 2026-12-07 in `close-open-work` Wave 3.
 - [ ] Recorded, not in this wave: admin UI for `tallyAttempts` /
       `tallyLastError` and `completionPending.parkedAt` (MA-1, MA-2: a design
-      decision); admin `cancel-reservation` can release bags orders hold (L16,
-      pre-existing endpoint).
+      decision).
 
 ## Decisions
 

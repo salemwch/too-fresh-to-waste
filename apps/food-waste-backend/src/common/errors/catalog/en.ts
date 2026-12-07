@@ -222,6 +222,8 @@ export const EN = {
   LOCATION_PREFERENCES_NOT_FOUND: 'Your location settings could not be found.',
   STOCK_INSUFFICIENT: 'There is not enough stock left.',
   STOCK_RESERVATION_INVALID: 'The reserved stock does not match this change.',
+  RESERVATION_HELD_BY_ORDERS:
+    "Customers' orders hold some of these bags. You can release up to {releasable}.",
   INVENTORY_ITEM_NOT_FOUND: 'We could not find this item in your stock.',
   LOYALTY_INSUFFICIENT_POINTS:
     'You do not have enough points. You have {available} points available.',

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { EstablishmentStatus, UserRole } from '@foodwaste/shared';
+import { EstablishmentStatus, FULFILLED_ORDER_STATUSES, UserRole } from '@foodwaste/shared';
 import { Model, PipelineStage, Types } from 'mongoose';
 
 import { Geozone, GeozoneDocument, GeozoneStatus } from '../admin/schemas/geozone.schema';
@@ -15,7 +15,6 @@ import {
   Establishment,
   EstablishmentDocument,
 } from '../establishments/schemas/establishment.schema';
-import { FULFILLED_STATUSES } from '../orders/constants/fulfilled-statuses.constant';
 import { Order, OrderDocument } from '../orders/schemas/order.schema';
 import { CLOSED_ACCOUNT_STATUSES } from '../users/constants/closed-account-statuses.constant';
 import { User, UserDocument } from '../users/schemas/user.schema';
@@ -110,7 +109,7 @@ export class PublicService {
      * figure to `status` would make it move every time an account is paused.
      */
     const bagPipeline: PipelineStage[] = [
-      { $match: { status: { $in: FULFILLED_STATUSES } } },
+      { $match: { status: { $in: FULFILLED_ORDER_STATUSES } } },
       {
         $lookup: {
           from: 'establishments',
@@ -359,7 +358,7 @@ export class PublicService {
     const pipeline: PipelineStage[] = [
       {
         $match: {
-          status: { $in: FULFILLED_STATUSES },
+          status: { $in: FULFILLED_ORDER_STATUSES },
           establishmentId: {
             $in: [...zoneByEstablishment.keys()].map(id => new Types.ObjectId(id)),
           },

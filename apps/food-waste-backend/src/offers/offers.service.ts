@@ -19,7 +19,7 @@ import {
   UpdateQuery,
 } from 'mongoose';
 
-import { UserRole, millimesOf, offerCategoriesOf } from '@foodwaste/shared';
+import { OPEN_ORDER_STATUSES, UserRole, millimesOf, offerCategoriesOf } from '@foodwaste/shared';
 import { CronLockName, CronLockTtl } from '../common/constants/cron-lock.constant';
 import { CronSchedule } from '../common/constants/cron-schedule.constant';
 import { CacheService } from '../common/services/cache.service';
@@ -3825,20 +3825,26 @@ export class OffersService {
    * the bags come back, so the status follows them (`writeWithStockSync`):
    * an offer the reservation sold out is on sale again.
    *
-   * Never more bags than are reserved, so the count never goes below zero
-   * (the offer would show bags it does not have): the write carries the
-   * check, so a reservation ending meanwhile is judged on the count as it is.
-   * QUANTITY_ABOVE_ZERO for a quantity of 0 or less (a negative one would
-   * add reservations), STOCK_RESERVATION_INVALID when fewer are reserved.
+   * `reservedQuantity` also counts the bags customers' open orders hold, so
+   * only what is left above them is the administrator's to release: releasing
+   * an order's bags would sell them twice. The orders are read in the same
+   * transaction as the write, and an order placed or ended meanwhile writes
+   * the same offer, so one of the two transactions retries on the other's
+   * result. Never more bags than are reserved, so the count never goes below
+   * zero. QUANTITY_ABOVE_ZERO for a quantity of 0 or less (a negative one
+   * would add reservations), RESERVATION_HELD_BY_ORDERS when orders hold the
+   * bags asked for, STOCK_RESERVATION_INVALID when fewer are reserved.
    */
   async cancelReservation(id: string, quantity: number): Promise<OfferDocument> {
     if (quantity <= 0) {
       throw new BadRequestException(appError('QUANTITY_ABOVE_ZERO'));
     }
+    let heldByOrders = 0;
     const written = await this.writeWithStockSync(async session => {
+      heldByOrders = await this.bagsHeldByOpenOrders(id, session);
       const offer = await this.offerModel
         .findOneAndUpdate(
-          { _id: new Types.ObjectId(id), reservedQuantity: { $gte: quantity } },
+          { _id: new Types.ObjectId(id), reservedQuantity: { $gte: quantity + heldByOrders } },
           { $inc: { reservedQuantity: -quantity } },
           { new: true, session },
         )
@@ -3847,14 +3853,54 @@ export class OffersService {
     });
 
     if (!written) {
-      const exists = await this.offerModel.exists({ _id: id });
-      throw exists
-        ? new BadRequestException(appError('STOCK_RESERVATION_INVALID'))
-        : new NotFoundException(appError('OFFER_NOT_FOUND'));
+      const offer = await this.offerModel.findById(id).select('reservedQuantity').lean().exec();
+      if (!offer) {
+        throw new NotFoundException(appError('OFFER_NOT_FOUND'));
+      }
+      const reserved = offer.reservedQuantity ?? 0;
+      throw new BadRequestException(
+        heldByOrders > 0 && quantity <= reserved
+          ? appError('RESERVATION_HELD_BY_ORDERS', {
+              releasable: Math.max(reserved - heldByOrders, 0),
+            })
+          : appError('STOCK_RESERVATION_INVALID'),
+      );
     }
     await this.afterStockSync(id, written.transitions, 'a cancelled reservation');
 
     return written.offer;
+  }
+
+  /**
+   * The bags of this offer that customers' open orders hold
+   * (`OPEN_ORDER_STATUSES`: placed and not yet fulfilled or ended), all of
+   * them inside `reservedQuantity`. Read through the shop's orders
+   * (`establishmentId, status` index), as `paidPriceStages` does.
+   */
+  private async bagsHeldByOpenOrders(id: string, session: ClientSession): Promise<number> {
+    const [row] = await this.offerModel
+      .aggregate<{ held: number }>([
+        { $match: { _id: new Types.ObjectId(id) } },
+        {
+          $lookup: {
+            from: 'orders',
+            localField: 'establishmentId',
+            foreignField: 'establishmentId',
+            let: { offerId: '$_id' },
+            pipeline: [
+              { $match: { status: { $in: OPEN_ORDER_STATUSES } } },
+              { $unwind: '$items' },
+              { $match: { $expr: { $eq: ['$items.offerId', '$$offerId'] } } },
+              { $group: { _id: null, held: { $sum: '$items.quantity' } } },
+            ],
+            as: 'open',
+          },
+        },
+        { $project: { _id: 0, held: { $ifNull: [{ $first: '$open.held' }, 0] } } },
+      ])
+      .session(session)
+      .exec();
+    return row?.held ?? 0;
   }
 
   /**

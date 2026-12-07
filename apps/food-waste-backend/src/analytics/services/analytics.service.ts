@@ -1,4 +1,4 @@
-import { UserRole } from '@foodwaste/shared';
+import { FULFILLED_ORDER_STATUSES, UserRole } from '@foodwaste/shared';
 import {
   Injectable,
   Logger,
@@ -18,7 +18,6 @@ import {
 import type { SalesPeriod } from '../../merchant-sales/merchant-sales.period';
 import { MerchantSalesService } from '../../merchant-sales/merchant-sales.service';
 import { Offer, OfferDocument } from '../../offers/schemas/offer.schema';
-import { FULFILLED_STATUSES } from '../../orders/constants/fulfilled-statuses.constant';
 import { Order, OrderDocument } from '../../orders/schemas/order.schema';
 import { Payment, PaymentDocument, PaymentStatus } from '../../payments/schemas/payment.schema';
 import { User, UserDocument } from '../../users/schemas/user.schema';
@@ -671,7 +670,7 @@ export class AnalyticsService {
             _id: null,
             totalOrders: { $sum: 1 },
             completedOrders: {
-              $sum: { $cond: [{ $in: ['$status', [...FULFILLED_STATUSES]] }, 1, 0] },
+              $sum: { $cond: [{ $in: ['$status', [...FULFILLED_ORDER_STATUSES]] }, 1, 0] },
             },
           },
         },
@@ -763,7 +762,7 @@ export class AnalyticsService {
         ...matchPipeline,
         {
           $match: {
-            status: { $in: FULFILLED_STATUSES }, // Only orders that reached the customer
+            status: { $in: FULFILLED_ORDER_STATUSES }, // Only orders that reached the customer
             paymentStatus: 'paid',
           },
         },

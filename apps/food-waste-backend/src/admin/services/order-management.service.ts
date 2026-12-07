@@ -1,13 +1,16 @@
 import { Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types, PipelineStage, isValidObjectId } from 'mongoose';
-import { OrderStatus, PaymentStatus as OrderPaymentStatus } from '@foodwaste/shared';
+import {
+  FULFILLED_ORDER_STATUSES,
+  OrderStatus,
+  PaymentStatus as OrderPaymentStatus,
+} from '@foodwaste/shared';
 
 import { OrderRefundedEvent } from '../../common/events';
 import { EventBusService } from '../../common/services/event-bus/event-bus.service';
 import { RegexSecurityUtil } from '../../common/utils/regex-security.util';
 import { Offer, type OfferDocument } from '../../offers/schemas/offer.schema';
-import { FULFILLED_STATUSES } from '../../orders/constants/fulfilled-statuses.constant';
 import { Order, OrderDocument } from '../../orders/schemas/order.schema';
 import { releaseReservation } from '../../orders/utils/offer-inventory.util';
 import {
@@ -324,7 +327,11 @@ export class OrderManagementService {
                   totalOrders: { $sum: 1 },
                   totalRevenue: {
                     $sum: {
-                      $cond: [{ $in: ['$status', [...FULFILLED_STATUSES]] }, '$pricing.total', 0],
+                      $cond: [
+                        { $in: ['$status', [...FULFILLED_ORDER_STATUSES]] },
+                        '$pricing.total',
+                        0,
+                      ],
                     },
                   },
                   cancelledCount: {
@@ -598,7 +605,7 @@ export class OrderManagementService {
     dto: AdminRefundOrderDto,
     audit: AuditContext,
   ): Promise<Record<string, unknown>> {
-    const completed: string[] = [...FULFILLED_STATUSES];
+    const completed: string[] = [...FULFILLED_ORDER_STATUSES];
     if (!completed.includes(order.status)) {
       throw new BadRequestException(appError('CASH_REFUND_NOT_COMPLETED'));
     }

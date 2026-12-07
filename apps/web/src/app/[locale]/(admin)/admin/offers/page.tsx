@@ -701,6 +701,7 @@ function OfferDetailSheet({ offerId, onClose }: { offerId: string | null; onClos
   const offerTypeLabel = useOfferTypeLabel();
   const { data: offer, isLoading } = useOfferDetail(offerId);
   const statusView = offer ? adminOfferStatusView(offer.status) : null;
+  const failureCopy = useFailureCopy();
   const reserveMutation = useReserveOfferQuantity();
   const cancelReservationMutation = useCancelOfferReservation();
   const [reserveQty, setReserveQty] = useState('1');
@@ -894,7 +895,11 @@ function OfferDetailSheet({ offerId, onClose }: { offerId: string | null; onClos
                       onClick={() => {
                         reserveMutation.mutate(
                           { id: offer._id, quantity: Number(reserveQty) },
-                          { onSuccess: () => toast.success(t('reservation.reserved')) },
+                          {
+                            onSuccess: () => toast.success(t('reservation.reserved')),
+                            onError: error =>
+                              toastFailure(failureCopy(error, t('reservation.reserveFailed'))),
+                          },
                         );
                       }}
                     >
@@ -923,7 +928,13 @@ function OfferDetailSheet({ offerId, onClose }: { offerId: string | null; onClos
                       onClick={() => {
                         cancelReservationMutation.mutate(
                           { id: offer._id, quantity: Number(cancelQty) },
-                          { onSuccess: () => toast.success(t('reservation.cancelled')) },
+                          {
+                            onSuccess: () => toast.success(t('reservation.cancelled')),
+                            // The server says why: more than are reserved, or bags
+                            // customers' orders hold, with how many are free.
+                            onError: error =>
+                              toastFailure(failureCopy(error, t('reservation.cancelFailed'))),
+                          },
                         );
                       }}
                     >

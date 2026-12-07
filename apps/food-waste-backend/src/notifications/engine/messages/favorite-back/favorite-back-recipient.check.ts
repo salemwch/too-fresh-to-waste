@@ -1,4 +1,9 @@
-import { ENGINE_RECIPIENT_REASONS, UserRole, UserStatus } from '@foodwaste/shared';
+import {
+  ENGINE_RECIPIENT_REASONS,
+  OPEN_ORDER_STATUSES,
+  UserRole,
+  UserStatus,
+} from '@foodwaste/shared';
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
@@ -11,7 +16,6 @@ import {
   FavoriteDocument,
   FavoriteType,
 } from '../../../../favorites/schemas/favorite.schema';
-import { OPEN_ORDER_STATUSES } from '../../../../orders/constants/open-order-statuses.constant';
 import { Order, OrderDocument } from '../../../../orders/schemas/order.schema';
 import { User, UserDocument } from '../../../../users/schemas/user.schema';
 import {

@@ -121,7 +121,14 @@ is closed with the reason; only the owner can do it, it moves to
 
 ### Wave 3 - bugs and missing behaviour (M)
 
-- [ ] Admin cancel-reservation never frees bags that customers' orders hold.
+- [x] Admin cancel-reservation never frees bags that customers' orders hold.
+      Done 2026-12-07: `cancelReservation` reads the bags open orders hold in
+      the same transaction and releases only what is above them; refused with
+      `RESERVATION_HELD_BY_ORDERS` ("you can release up to N", en / fr / ar).
+      The admin sheet now shows why a reserve or release failed (it showed
+      nothing before). `offer-counts-integrity.integration.spec.ts`: 9 cases red
+      on the old code, every open, fulfilled and ended status, a mutant counting
+      fulfilled orders caught.
 - [ ] `ProSubscriptionGuard`: the shop the request is about, and the plan's
       status and expiry, not only the tier.
 - [ ] Query-parameter sanitization that holds under Express 5
@@ -169,6 +176,13 @@ is closed with the reason; only the owner can do it, it moves to
   the change moves at most the first hour of the 1st into the right month of the
   report and changes no amount owed. The allowance is gone; reverting is one
   line.
+
+- 2026-12-07: `FULFILLED_ORDER_STATUSES` and `OPEN_ORDER_STATUSES` moved from
+  the backend's `orders/constants` to `packages/shared`, because
+  `cancelReservation` (offers) needs the open set and lint forbids offers to
+  import orders. `REVIEWABLE_ORDER_STATUSES` is now the fulfilled set itself
+  (its spec already pinned them equal); `order-status-sets.spec.ts` in shared
+  pins all of them and that open, fulfilled and ended split every status.
 
 ## Open questions
 
