@@ -22,7 +22,7 @@ import {
 } from 'class-validator';
 
 /** The fields the admin shop list can be sorted by; each becomes a `$sort` field name. */
-export const ESTABLISHMENT_SORT_KEYS = ['createdAt', 'updatedAt', 'name', 'status'] as const;
+const ESTABLISHMENT_SORT_KEYS = ['createdAt', 'updatedAt', 'name', 'status'] as const;
 
 export type EstablishmentSortKey = (typeof ESTABLISHMENT_SORT_KEYS)[number];
 

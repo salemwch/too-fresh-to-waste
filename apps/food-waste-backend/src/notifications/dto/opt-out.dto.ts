@@ -18,7 +18,7 @@ import {
 } from 'class-validator';
 
 /** The fields the opt-out list can be sorted by; each becomes a `.sort()` field name. */
-export const OPT_OUT_SORT_KEYS = ['createdAt', 'updatedAt', 'optedOutAt', 'phoneNumber'] as const;
+const OPT_OUT_SORT_KEYS = ['createdAt', 'updatedAt', 'optedOutAt', 'phoneNumber'] as const;
 
 export type OptOutSortKey = (typeof OPT_OUT_SORT_KEYS)[number];
 import { Types } from 'mongoose';

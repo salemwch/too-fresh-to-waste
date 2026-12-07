@@ -26,7 +26,7 @@ import {
 } from 'class-validator';
 
 /** The inventory list's sorts: a field name, `-` first for descending. */
-export const INVENTORY_SORT_KEYS = [
+const INVENTORY_SORT_KEYS = [
   '-createdAt',
   'createdAt',
   'currentStock',

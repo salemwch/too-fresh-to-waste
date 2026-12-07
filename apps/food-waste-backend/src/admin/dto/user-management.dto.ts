@@ -14,7 +14,7 @@ import {
 } from 'class-validator';
 
 /** The fields the admin user list can be sorted by; each becomes a `$sort` field name. */
-export const USER_SORT_KEYS = [
+const USER_SORT_KEYS = [
   'createdAt',
   'updatedAt',
   'lastLoginAt',

@@ -32,7 +32,7 @@ import {
  * newest first). `.sort()` reads a string as space-separated field names, so
  * only these exact values reach it.
  */
-export const FAVORITE_SORT_KEYS = ['-addedAt', 'addedAt'] as const;
+const FAVORITE_SORT_KEYS = ['-addedAt', 'addedAt'] as const;
 
 export type FavoriteSortKey = (typeof FAVORITE_SORT_KEYS)[number];
 

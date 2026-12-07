@@ -12,12 +12,12 @@ import {
 } from 'class-validator';
 
 /** The fields the report list can be sorted by; each becomes a `$sort` field name. */
-export const REPORT_SORT_KEYS = ['createdAt', 'updatedAt', 'priority', 'status', 'type'] as const;
+const REPORT_SORT_KEYS = ['createdAt', 'updatedAt', 'priority', 'status', 'type'] as const;
 
 export type ReportSortKey = (typeof REPORT_SORT_KEYS)[number];
 
 /** The fields the moderation action list can be sorted by. */
-export const MODERATION_ACTION_SORT_KEYS = [
+const MODERATION_ACTION_SORT_KEYS = [
   'createdAt',
   'updatedAt',
   'severity',
