@@ -156,6 +156,102 @@ describe('Dynamic pricing: the "Price reduced" notice (real MongoDB)', () => {
     expect(await notices(s)).toHaveLength(0);
   });
 
+  describe('the day turns at midnight in Tunis (UTC+1), not in UTC', () => {
+    // A bag sold 22:00-02:00 in Tunis: fifths at 22:48, 23:36, 00:24 and 01:12.
+    const NIGHT = {
+      availableFrom: new Date('2026-10-29T21:00:00.000Z'),
+      availableUntil: new Date('2026-10-30T01:00:00.000Z'),
+    };
+    /** 23:37 in Tunis on the 29th: UTC is on the 29th too. */
+    const BEFORE_MIDNIGHT = new Date('2026-10-29T22:37:00.000Z');
+    /** 00:25 in Tunis on the 30th: UTC is still on the 29th. */
+    const AFTER_MIDNIGHT = new Date('2026-10-29T23:25:00.000Z');
+    /** 01:13 in Tunis on the 30th: UTC has turned to the 30th too. */
+    const AFTER_UTC_MIDNIGHT = new Date('2026-10-30T00:13:00.000Z');
+
+    it('a drop after midnight in Tunis is a new day: one more notice, on the new day', async () => {
+      const s = await fan(NIGHT);
+
+      await expect(sweep.run(BEFORE_MIDNIGHT)).resolves.toEqual({
+        judged: 1,
+        lowered: 1,
+        noticed: 1,
+      });
+      expect((await offerNow(s)).dynamicPricing.noticeDate).toBe('2026-10-29');
+
+      // The same UTC day, a new Tunis day.
+      await expect(sweep.run(AFTER_MIDNIGHT)).resolves.toEqual({
+        judged: 1,
+        lowered: 1,
+        noticed: 1,
+      });
+      expect((await offerNow(s)).dynamicPricing.noticeDate).toBe('2026-10-30');
+      const keys = (await notices(s)).map(row => String(row['sendKey'])).sort();
+      expect(keys).toEqual([
+        `price_reduced:${s.userId}:${s.offerId}:2026-10-29`,
+        `price_reduced:${s.userId}:${s.offerId}:2026-10-30`,
+      ]);
+    });
+
+    it('a second drop the same Tunis day plans nothing, though UTC turned to a new day between them', async () => {
+      const s = await fan(NIGHT);
+      const planForOffer = jest.spyOn(h.priceReduced, 'planForOffer');
+
+      await expect(sweep.run(AFTER_MIDNIGHT)).resolves.toEqual({
+        judged: 1,
+        lowered: 1,
+        noticed: 1,
+      });
+      await expect(sweep.run(AFTER_UTC_MIDNIGHT)).resolves.toEqual({
+        judged: 1,
+        lowered: 1,
+        noticed: 0,
+      });
+
+      // Stopped by the offer's own day claim, not only by the engine's send key.
+      expect(planForOffer).toHaveBeenCalledTimes(1);
+      planForOffer.mockRestore();
+      expect((await offerNow(s)).pricing.discountedPrice).toBe(5.6);
+      expect((await offerNow(s)).dynamicPricing.noticeDate).toBe('2026-10-30');
+      expect(await notices(s)).toHaveLength(1);
+    });
+
+    it('a night notice waits for the end of quiet hours, and is dropped when the pickup is over by then', async () => {
+      const s = await fan(NIGHT);
+      await sweep.run(BEFORE_MIDNIGHT);
+      const [row] = await notices(s);
+      const id = String(row?._id);
+
+      // 23:37: quiet hours (22:00-08:00) hold it until 08:00 in Tunis.
+      await expect(h.engine.process(id, BEFORE_MIDNIGHT)).resolves.toEqual({
+        status: 'held',
+        until: new Date('2026-10-30T07:00:00.000Z'),
+      });
+      // 08:00: the bag's pickup ended at 02:00, so nobody is told about it.
+      await expect(h.engine.process(id, new Date('2026-10-30T07:00:00.000Z'))).resolves.toEqual({
+        status: 'skipped',
+        reason: 'not_orderable',
+      });
+      expect(mockFcmSend).not.toHaveBeenCalled();
+    });
+
+    it('a day claimed but not sent before midnight does not block the next day', async () => {
+      const s = await fan(NIGHT);
+      // Yesterday's claim left on the offer: the planning failed after it.
+      await offerModel.collection.updateOne(
+        { _id: oid(s.offerId) },
+        { $set: { 'dynamicPricing.noticeDate': '2026-10-29' } },
+      );
+
+      await expect(sweep.run(AFTER_MIDNIGHT)).resolves.toEqual({
+        judged: 1,
+        lowered: 1,
+        noticed: 1,
+      });
+      expect(await notices(s)).toHaveLength(1);
+    });
+  });
+
   it('a notice that fails to plan keeps the lower price and is not tried again that day', async () => {
     const s = await fan();
     const planForOffer = jest.spyOn(h.priceReduced, 'planForOffer');

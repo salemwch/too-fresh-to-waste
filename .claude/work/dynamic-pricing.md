@@ -322,11 +322,18 @@ Lens 3 falsified seven claims; each fixed in the code or in the claim:
    on the map, the shop line on the offer screen), as a DESIGN.md §20 decision.
    Rejected for now: sending it to people who saved an earlier day's offer of
    the bag (each day is a new offer; not what was agreed).
-8. **Non-blocking: review gaps still open.** Lens 4 named tests that do not
-   exist yet: the sold-out average and admin average discount on paid prices; a
-   pickup-ending and a cap-full case for the price-reduced planner; a bag
-   listing created with dynamic pricing over HTTP; `priceReduced` through the
-   real search and map pipelines (today a source scan plus the presenter); the
-   notice day crossing Tunis midnight; which cache namespace a step purges. The
-   first three were written on 2026-12-07; the last three are still open. Lenses
-   2 and 3 ran on 2026-12-07; their findings are fixed above.
+8. ~~Review gaps~~ - all written on 2026-12-07. Lens 4 had named: the sold-out
+   average and admin average discount on paid prices; a pickup-ending and a
+   cap-full case for the price-reduced planner; a bag listing created with
+   dynamic pricing over HTTP; `priceReduced` on 19 card routes over HTTP
+   (`offer-card-price-reduced.integration.spec.ts`, 11 cases, 12 mutants
+   killed); the Tunis day at midnight, and a night notice held by quiet hours
+   then dropped once the pickup is over (`dynamic-pricing-notice`); the two
+   cached lists a step clears, on real Redis (`discovery-cache-race`: which
+   lists, steps and refusals that clear nothing, slow read, slow and lost Redis;
+   4 mutants killed). Lenses 2 and 3 ran the same day; their findings are fixed
+   above.
+9. **Non-blocking: `GET /offers/:id` has no `priceReduced`.** It sends the
+   stored offer, not a card, and no screen shows the label there today. Add it
+   (or compute it on the client from `dynamicPricing`) if the offer screen ever
+   shows "Price reduced".
