@@ -450,6 +450,14 @@ export class User {
   @Prop({ type: Date, default: null })
   erasureNotifiedAt?: Date | null;
 
+  /**
+   * When the welcome email was claimed for this account (`claimWelcomeEmail`,
+   * a compare-and-set): at most one welcome, whichever sign-up path made the
+   * account usable first. Null: not sent.
+   */
+  @Prop({ type: Date, default: null })
+  welcomeEmailSentAt?: Date | null;
+
   // Security & Audit Fields
   @Prop({
     type: [

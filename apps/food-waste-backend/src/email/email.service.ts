@@ -7,7 +7,13 @@ import {
   GoogleLinkedEmail,
   OAuthSignInEmail,
   MfaChangedEmail,
+  AccountClosedEmail,
+  AccountNoticeEmail,
+  accountClosedText,
+  accountNoticeCopy,
+  accountNoticeText,
   emailMessages,
+  formatEmailDate,
   formatEmailDateTime,
   mfaChangeCopy,
   mfaChangedText,
@@ -16,6 +22,7 @@ import {
   oauthProviderLabel,
   plainTextEmail,
   toEmailLocale,
+  type AccountNotice,
   type EmailLocale,
   type MfaChange,
 } from '@foodwaste/email-templates';
@@ -369,6 +376,68 @@ export class EmailService implements IEmailService {
       subject: mfaChangeCopy(emailMessages(locale), change).subject,
       html,
       text: mfaChangedText(locale, props),
+    });
+  }
+
+  /**
+   * Tells the account's owner that its password was changed, that it was
+   * restored, or that someone signed in to it sent too many wrong passwords
+   * (`notice`), and when (Tunis time), with the same way back as the two-step
+   * notice (`mfaRecoveryFor`). `signedOut`: whether the event ended the other
+   * sessions (the line is said only then). Carries no code, secret or IP
+   * address. Who is mailed is the caller's rule.
+   */
+  async sendAccountNoticeEmail(
+    user: Pick<User, 'email' | 'firstName' | 'preferences' | 'authProvider' | 'role'>,
+    notice: AccountNotice,
+    at: Date,
+    signedOut: boolean,
+  ): Promise<boolean> {
+    const locale = this.localeOf(user);
+    const props = {
+      firstName: this.nameOf(user.firstName, locale),
+      notice,
+      time: formatEmailDateTime(at, locale),
+      recovery: mfaRecoveryFor(
+        socialSignInProvider(user),
+        this.websiteUrl(locale, '/forgot-password'),
+        user.role,
+      ),
+      signedOut,
+      supportEmail: SUPPORT_EMAIL,
+    };
+    const html = await render(React.createElement(AccountNoticeEmail, { ...props, locale }));
+    return this.sendEmail({
+      to: user.email,
+      subject: accountNoticeCopy(emailMessages(locale), notice).subject,
+      html,
+      text: accountNoticeText(locale, props),
+    });
+  }
+
+  /**
+   * Tells the account's owner that the account was closed (`closedAt`), and
+   * that support can restore it until the end of `restoreUntil` (Tunis day).
+   * Sent to a closed account on purpose: it is about that state.
+   */
+  async sendAccountClosedEmail(
+    user: Pick<User, 'email' | 'firstName' | 'preferences'>,
+    closedAt: Date,
+    restoreUntil: Date,
+  ): Promise<boolean> {
+    const locale = this.localeOf(user);
+    const props = {
+      firstName: this.nameOf(user.firstName, locale),
+      time: formatEmailDateTime(closedAt, locale),
+      restoreUntil: formatEmailDate(restoreUntil, locale),
+      supportEmail: SUPPORT_EMAIL,
+    };
+    const html = await render(React.createElement(AccountClosedEmail, { ...props, locale }));
+    return this.sendEmail({
+      to: user.email,
+      subject: emailMessages(locale).accountClosed.subject,
+      html,
+      text: accountClosedText(locale, props),
     });
   }
 }

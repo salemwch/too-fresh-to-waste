@@ -49,6 +49,19 @@ Written after the open question is answered.
   the plan retires them in favour of that switch (export and compliance report
   read the notification preference).
 
+- 2026-12-07, owner answer to the blocking question (in session): live GPS and a
+  hand-picked place stay as they are; no GPS movement history is kept, and no
+  repeated coordinates in profiles, search logs or analytics; a hand-picked
+  place may be kept as one editable preference. Personalised suggestions
+  (searches, views, favourites, orders) are a new feature with one switch in
+  Privacy settings, off by default until the Tunisian consent requirements are
+  verified; turning it off stops collection and deletes the personalisation
+  data, never order or payment records; popular searches stay anonymous and
+  aggregated, with rare queries hidden; raw events kept 90 days. The owner then
+  said not to build anything new in this session: the personalisation feature
+  waits for its own session, and no production data is changed without the
+  owner's go-ahead.
+
 ## Open questions
 
 - Blocking: on or off for someone who never chose. The stored defaults are

@@ -97,6 +97,30 @@ export interface EmailMessages {
     providerNotice: string;
     providerNoticeWebsite: string;
   };
+  /**
+   * Account notices that read as the two-step one: each is a subject, an
+   * inbox preview and a first paragraph, followed by `mfaChanged`'s shared
+   * lines (greeting, when, signed out, "was this not you"). Never a code, a
+   * secret or an IP address. `reauthLocked`: someone signed in to the account
+   * sent ten wrong passwords to a sensitive change within 15 minutes.
+   */
+  accountNotice: {
+    passwordChanged: MfaChangeCopy;
+    restored: MfaChangeCopy;
+    reauthLocked: MfaChangeCopy;
+  };
+  /**
+   * The account was closed. {time}: when (Tunis time); {date}: the last day
+   * support can restore it, after which it is anonymised; {email}: support.
+   */
+  accountClosed: {
+    subject: string;
+    preview: string;
+    greeting: string;
+    body: string;
+    restore: string;
+    notice: string;
+  };
   oauthSignIn: {
     subject: string;
     preview: string;
@@ -248,6 +272,32 @@ const en: EmailMessages = {
       '**Was this not you?** Secure your {provider} account now: change its password and check the devices signed in to it. That signs no one out here: sign out the devices you do not recognise on the Security screen in our app, or contact us at {email} and we will.',
     providerNoticeWebsite:
       '**Was this not you?** Secure your {provider} account now: change its password and check the devices signed in to it. That signs no one out here: sign out the devices you do not recognise on the Security screen in our app or in your settings on our website, or contact us at {email} and we will.',
+  },
+  accountNotice: {
+    passwordChanged: {
+      subject: 'Your Too Fresh To Waste password was changed',
+      preview: 'The password of your account was changed',
+      body: 'The password of your Too Fresh To Waste account was changed.',
+    },
+    restored: {
+      subject: 'Your Too Fresh To Waste account is open again',
+      preview: 'Your account was restored',
+      body: 'Your Too Fresh To Waste account was restored. You can sign in to it again.',
+    },
+    reauthLocked: {
+      subject: 'Too many wrong passwords on your Too Fresh To Waste account',
+      preview: 'Someone signed in to your account typed a wrong password 10 times',
+      body: 'Someone signed in to your account typed a wrong password 10 times in 15 minutes while confirming a sensitive change (closing the account, signing devices out or turning on two-step verification). For your safety, those changes are paused for 15 minutes.',
+    },
+  },
+  accountClosed: {
+    subject: 'Your Too Fresh To Waste account was closed',
+    preview: 'Your account was closed. It can still be restored until {date}',
+    greeting: 'Hi {name},',
+    body: 'Your Too Fresh To Waste account was closed on {time} (Tunis time). You can no longer sign in to it.',
+    restore:
+      '**Changed your mind?** Write to us at {email} before the end of {date} and we will restore your account. After that day, your personal details are erased for good.',
+    notice: '**Was this not you?** Write to us at {email} straight away.',
   },
   oauthSignIn: {
     subject: 'Sign in to Too Fresh To Waste with {provider}',
@@ -433,6 +483,32 @@ const fr: EmailMessages = {
     providerNoticeWebsite:
       "**Ce n'était pas vous ?** Sécurisez dès maintenant votre compte {provider} : changez son mot de passe et vérifiez les appareils qui y sont connectés. Cela ne déconnecte personne ici : déconnectez les appareils que vous ne reconnaissez pas depuis l'écran Sécurité de notre application ou depuis vos paramètres sur notre site, ou écrivez-nous à {email} et nous le ferons.",
   },
+  accountNotice: {
+    passwordChanged: {
+      subject: 'Le mot de passe de votre compte Too Fresh To Waste a été modifié',
+      preview: 'Le mot de passe de votre compte a été modifié',
+      body: 'Le mot de passe de votre compte Too Fresh To Waste a été modifié.',
+    },
+    restored: {
+      subject: 'Votre compte Too Fresh To Waste est de nouveau ouvert',
+      preview: 'Votre compte a été restauré',
+      body: 'Votre compte Too Fresh To Waste a été restauré. Vous pouvez de nouveau vous y connecter.',
+    },
+    reauthLocked: {
+      subject: 'Trop de mots de passe incorrects sur votre compte Too Fresh To Waste',
+      preview: 'Une personne connectée à votre compte a saisi un mauvais mot de passe 10 fois',
+      body: "Une personne connectée à votre compte a saisi un mauvais mot de passe 10 fois en 15 minutes en confirmant une modification sensible (fermeture du compte, déconnexion d'appareils ou activation de la validation en deux étapes). Par sécurité, ces modifications sont suspendues pendant 15 minutes.",
+    },
+  },
+  accountClosed: {
+    subject: 'Votre compte Too Fresh To Waste a été fermé',
+    preview: "Votre compte a été fermé. Il peut encore être restauré jusqu'au {date}",
+    greeting: 'Bonjour {name},',
+    body: 'Votre compte Too Fresh To Waste a été fermé le {time} (heure de Tunis). Vous ne pouvez plus vous y connecter.',
+    restore:
+      "**Vous avez changé d'avis ?** Écrivez-nous à {email} avant la fin du {date} et nous restaurerons votre compte. Après ce jour, vos données personnelles sont effacées définitivement.",
+    notice: "**Ce n'était pas vous ?** Écrivez-nous immédiatement à {email}.",
+  },
   oauthSignIn: {
     subject: 'Connectez-vous à Too Fresh To Waste avec {provider}',
     preview: 'Connectez-vous à Too Fresh To Waste avec {provider}',
@@ -612,6 +688,32 @@ const ar: EmailMessages = {
       '**لست أنت من قام بذلك؟** أمّن حسابك على {provider} الآن: غيّر كلمة مروره وتحقّق من الأجهزة المتصلة به. هذا لا يُخرج أحدًا من حسابك لدينا: سجّل خروج الأجهزة التي لا تعرفها من شاشة «الأمان» في تطبيقنا، أو راسلنا على {email} وسنقوم بذلك.',
     providerNoticeWebsite:
       '**لست أنت من قام بذلك؟** أمّن حسابك على {provider} الآن: غيّر كلمة مروره وتحقّق من الأجهزة المتصلة به. هذا لا يُخرج أحدًا من حسابك لدينا: سجّل خروج الأجهزة التي لا تعرفها من شاشة «الأمان» في تطبيقنا أو من إعداداتك على موقعنا، أو راسلنا على {email} وسنقوم بذلك.',
+  },
+  accountNotice: {
+    passwordChanged: {
+      subject: 'تمّ تغيير كلمة مرور حسابك على Too Fresh To Waste',
+      preview: 'تمّ تغيير كلمة مرور حسابك',
+      body: 'تمّ تغيير كلمة مرور حسابك على Too Fresh To Waste.',
+    },
+    restored: {
+      subject: 'أُعيد فتح حسابك على Too Fresh To Waste',
+      preview: 'تمّت استعادة حسابك',
+      body: 'تمّت استعادة حسابك على Too Fresh To Waste. يمكنك تسجيل الدخول إليه من جديد.',
+    },
+    reauthLocked: {
+      subject: 'كلمات مرور خاطئة كثيرة على حسابك في Too Fresh To Waste',
+      preview: 'أدخل شخص متصل بحسابك كلمة مرور خاطئة 10 مرات',
+      body: 'أدخل شخص متصل بحسابك كلمة مرور خاطئة 10 مرات خلال 15 دقيقة أثناء تأكيد تغيير حسّاس (إغلاق الحساب أو تسجيل خروج الأجهزة أو تفعيل التحقق بخطوتين). من أجل أمانك، أُوقفت هذه التغييرات لمدة 15 دقيقة.',
+    },
+  },
+  accountClosed: {
+    subject: 'تمّ إغلاق حسابك على Too Fresh To Waste',
+    preview: 'تمّ إغلاق حسابك. لا يزال بالإمكان استعادته حتى {date}',
+    greeting: 'مرحبًا {name}،',
+    body: 'تمّ إغلاق حسابك على Too Fresh To Waste في {time} (بتوقيت تونس). لم يعد بإمكانك تسجيل الدخول إليه.',
+    restore:
+      '**غيّرت رأيك؟** راسلنا على {email} قبل نهاية يوم {date} وسنستعيد حسابك. بعد هذا اليوم تُحذف بياناتك الشخصية نهائيًا.',
+    notice: '**لست أنت من قام بذلك؟** راسلنا فورًا على {email}.',
   },
   oauthSignIn: {
     subject: 'سجّل الدخول إلى Too Fresh To Waste عبر {provider}',

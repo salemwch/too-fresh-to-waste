@@ -144,8 +144,10 @@ is closed with the reason; only the owner can do it, it moves to
       (`privacy-opt-outs.md`, draft: marketing already works through the
       notification preferences; location and analytics wait on the owner's
       opt-in or opt-out answer).
-- [ ] Account emails: password changed, locked, deletion requested, restored,
-      welcome; en / fr / ar.
+- [x] Account emails: password changed, locked, deletion requested, restored,
+      welcome; en / fr / ar. Done 2026-12-07 (`account-emails.md`): the locked
+      email for the re-authentication lock only (owner); the welcome for
+      consumers.
 - [ ] The remaining items the audits list as NOT DONE (web-performance finding
       20, axe checks, route pipes, organization-billing read-only pieces), each
       checked and finished or asked.

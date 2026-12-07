@@ -19,6 +19,7 @@ import { ResourceOwnershipGuard } from './guards/resource-ownership.guard';
 import { RolesGuard } from './guards/roles.guard';
 import { TenantIsolationGuard } from './guards/tenant-isolation.guard';
 import { PASSWORD_POLICY_SERVICE_TOKEN, TOKEN_SERVICE_TOKEN } from './interfaces';
+import { AccountEmailsListener } from './listeners/account-emails.listener';
 import { AdminUserEventsListener } from './listeners/admin-user-events.listener';
 import { TenantContextMiddleware } from './middleware/tenant-context.middleware';
 import { RefreshToken, RefreshTokenSchema } from './schemas/refresh-token.schema';
@@ -124,6 +125,7 @@ import type { StringValue } from 'ms';
 
     // Event Listeners
     AdminUserEventsListener,
+    AccountEmailsListener,
   ],
   exports: [
     AuthService,

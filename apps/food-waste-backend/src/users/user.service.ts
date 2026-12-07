@@ -29,7 +29,9 @@ import {
 } from '../common/constants/document-limits.constant';
 import { AdminUserDeletedEvent, AdminUserRestoredEvent } from '../common/events/admin-user.events';
 import {
+  USER_PASSWORD_CHANGED_EVENT,
   USER_STATUS_WRITTEN_EVENT,
+  UserPasswordChangedEvent,
   UserStatusWrittenEvent,
 } from '../common/events/user-status.events';
 import { USER_EXCLUDED_FIELDS } from '../common/utils/query-optimization.util';
@@ -1094,11 +1096,12 @@ export class UsersService implements IUsersService {
     // `accountLockedUntil` had the same problem — a locked account could not be
     // freed by resetting its password even though failedLoginAttempts (0, not
     // undefined, so it did apply) was being cleared right beside it.
+    const changedAt = new Date();
     const updateObj: Record<string, unknown> = {
       $set: {
         password: hashedPassword,
         failedLoginAttempts: 0, // Reset failed attempts on password change
-        'securitySettings.lastPasswordChange': new Date(),
+        'securitySettings.lastPasswordChange': changedAt,
         'securitySettings.passwordHistory': updatedHistory,
       },
       $unset: {
@@ -1136,6 +1139,40 @@ export class UsersService implements IUsersService {
       historyTracked: updatedHistory.length,
       historyLimit: this.passwordHistoryService.getPasswordHistoryCount(),
     });
+    // The owner's notice (AccountEmailsListener): in the background, so a
+    // mail failure never reads as the change failing.
+    await this.eventBus.emit(
+      USER_PASSWORD_CHANGED_EVENT,
+      new UserPasswordChangedEvent(userId, changedAt),
+    );
+  }
+
+  /**
+   * Claims the welcome email for an account that has just become usable: a
+   * consumer, ACTIVE, its email verified, never welcomed. A compare-and-set on
+   * `welcomeEmailSentAt`, so two paths or two replicas racing send one welcome
+   * at most. Null when it is not due (already claimed, another role, not
+   * active or not verified). A merchant, a driver or staff is not welcomed:
+   * the welcome's copy is a shopper's.
+   */
+  async claimWelcomeEmail(userId: string): Promise<User | null> {
+    const claimed = await this.userModel
+      .findOneAndUpdate(
+        {
+          _id: userId,
+          role: UserRole.CONSUMER,
+          status: UserStatus.ACTIVE,
+          isEmailVerified: true,
+          deletedAt: null,
+          welcomeEmailSentAt: null,
+        },
+        { $set: { welcomeEmailSentAt: new Date() } },
+        { new: true, timestamps: false },
+      )
+      .select('email firstName preferences')
+      .lean<User>()
+      .exec();
+    return claimed;
   }
 
   async update(id: string, updateUserDto: UpdateUserDto): Promise<User> {
