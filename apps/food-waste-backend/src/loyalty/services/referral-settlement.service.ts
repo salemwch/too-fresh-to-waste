@@ -2,7 +2,7 @@ import { PointReasonCode } from '@foodwaste/shared';
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { FilterQuery, Model, Types, UpdateQuery } from 'mongoose';
+import { FilterQuery, Model, PipelineStage, Types, UpdateQuery } from 'mongoose';
 
 import { CronLockName, CronLockTtl } from '../../common/constants/cron-lock.constant';
 import { appError } from '../../common/errors';
@@ -32,7 +32,7 @@ interface ReferralCredit {
 }
 
 /** Referrals the daily run settles at most; the next run takes the rest. */
-const SETTLEMENT_BATCH = 500;
+export const SETTLEMENT_BATCH = 500;
 
 /** A friend referral still waiting for the friend's confirmation. */
 const pendingFriend = (friendUserId?: Types.ObjectId) => ({
@@ -50,6 +50,21 @@ const pendingShop = (businessUserId?: Types.ObjectId) => ({
 
 /** An account that counts as confirmed: ACTIVE with its email verified. */
 const CONFIRMED_ACCOUNT = { status: UserStatus.ACTIVE, isEmailVerified: true } as const;
+
+/** A referrer who can be paid. */
+const ACTIVE_REFERRER = { status: UserStatus.ACTIVE } as const;
+
+/**
+ * Something a referral needs before it pays, read by the daily run in the same
+ * query as the referral: a document in `from` whose `foreignField` equals the
+ * referral's `localField` and that matches `match`.
+ */
+interface PaymentCondition {
+  from: string;
+  localField: string;
+  foreignField: string;
+  match: Record<string, unknown>;
+}
 
 /**
  * A shop that counts as approved: ACTIVE and not deleted. A `findOne` on shops
@@ -113,7 +128,7 @@ export class ReferralSettlementService {
     const [friendConfirmed, friendAccount, referrerActive] = await Promise.all([
       this.userModel.exists({ _id: friendId, ...CONFIRMED_ACCOUNT }),
       this.loyaltyModel.exists({ userId: friendId }),
-      this.userModel.exists({ _id: referrer.userId, status: UserStatus.ACTIVE }),
+      this.userModel.exists({ _id: referrer.userId, ...ACTIVE_REFERRER }),
     ]);
     if (!friendConfirmed || !friendAccount || !referrerActive) {
       return false;
@@ -170,7 +185,7 @@ export class ReferralSettlementService {
         .findOne({ ownerId, ...APPROVED_SHOP })
         .select('_id')
         .lean(),
-      this.userModel.exists({ _id: referrer.userId, status: UserStatus.ACTIVE }),
+      this.userModel.exists({ _id: referrer.userId, ...ACTIVE_REFERRER }),
     ]);
     if (!shop || !referrerActive) {
       return false;
@@ -219,18 +234,42 @@ export class ReferralSettlementService {
   async runSettlement(): Promise<void> {
     const expired = await this.expireOldRuleReferrals();
 
-    const friends = await this.dueReferrals('friendReferrals', 'friendUserId', {
-      from: this.userModel.collection.name,
+    const users = this.userModel.collection.name;
+    // The referrer, on the account document the referral is in.
+    const referrerActive: PaymentCondition = {
+      from: users,
+      localField: 'userId',
       foreignField: '_id',
-      match: CONFIRMED_ACCOUNT,
-      qualifies: pendingFriend(),
-    });
-    const shops = await this.dueReferrals('businessReferrals', 'businessUserId', {
-      from: this.establishmentModel.collection.name,
-      foreignField: 'ownerId',
-      match: APPROVED_SHOP,
-      qualifies: pendingShop(),
-    });
+      match: ACTIVE_REFERRER,
+    };
+    // Every condition `settleFriendReferral` / `settleBusinessReferral` checks,
+    // so a referral they would refuse (the referrer suspended, the friend's
+    // points account missing) never takes a place in the batch: a pile of those
+    // read every night would otherwise starve the payable ones.
+    const friends = await this.dueReferrals('friendReferrals', 'friendUserId', pendingFriend(), [
+      {
+        from: users,
+        localField: 'friendReferrals.friendUserId',
+        foreignField: '_id',
+        match: CONFIRMED_ACCOUNT,
+      },
+      {
+        from: this.loyaltyModel.collection.name,
+        localField: 'friendReferrals.friendUserId',
+        foreignField: 'userId',
+        match: {},
+      },
+      referrerActive,
+    ]);
+    const shops = await this.dueReferrals('businessReferrals', 'businessUserId', pendingShop(), [
+      {
+        from: this.establishmentModel.collection.name,
+        localField: 'businessReferrals.businessUserId',
+        foreignField: 'ownerId',
+        match: APPROVED_SHOP,
+      },
+      referrerActive,
+    ]);
 
     let paid = 0;
     for (const [ids, settle] of [
@@ -285,36 +324,36 @@ export class ReferralSettlementService {
   }
 
   /**
-   * The invited users whose referral is PENDING and whose person has joined
-   * (a confirmed account, an approved shop), read in one aggregation.
+   * The invited users whose referral is PENDING and meets every condition of
+   * its payment, read in one aggregation: one `$lookup` per condition (each on
+   * an indexed field), and a referral missing any is left out.
    */
   private async dueReferrals(
     path: 'friendReferrals' | 'businessReferrals',
     idField: 'friendUserId' | 'businessUserId',
-    joined: {
-      from: string;
-      foreignField: string;
-      match: Record<string, unknown>;
-      qualifies: Record<string, unknown>;
-    },
+    qualifies: Record<string, unknown>,
+    conditions: readonly PaymentCondition[],
   ): Promise<string[]> {
     const elem = Object.fromEntries(
-      Object.entries(joined.qualifies).map(([key, value]) => [`${path}.${key}`, value]),
+      Object.entries(qualifies).map(([key, value]) => [`${path}.${key}`, value]),
     );
-    const rows = await this.loyaltyModel.aggregate<{ id: Types.ObjectId }>([
-      { $match: { [path]: { $elemMatch: joined.qualifies } } },
-      { $unwind: `$${path}` },
-      { $match: elem },
+    const checks = conditions.flatMap((condition, i): PipelineStage[] => [
       {
         $lookup: {
-          from: joined.from,
-          localField: `${path}.${idField}`,
-          foreignField: joined.foreignField,
-          pipeline: [{ $match: joined.match }, { $limit: 1 }, { $project: { _id: 1 } }],
-          as: 'joined',
+          from: condition.from,
+          localField: condition.localField,
+          foreignField: condition.foreignField,
+          pipeline: [{ $match: condition.match }, { $limit: 1 }, { $project: { _id: 1 } }],
+          as: `met${i}`,
         },
       },
-      { $match: { 'joined.0': { $exists: true } } },
+      { $match: { [`met${i}.0`]: { $exists: true } } },
+    ]);
+    const rows = await this.loyaltyModel.aggregate<{ id: Types.ObjectId }>([
+      { $match: { [path]: { $elemMatch: qualifies } } },
+      { $unwind: `$${path}` },
+      { $match: elem },
+      ...checks,
       { $limit: SETTLEMENT_BATCH },
       { $project: { _id: 0, id: `$${path}.${idField}` } },
     ]);

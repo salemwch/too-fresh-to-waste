@@ -61,7 +61,10 @@ import {
 } from '../schemas/referred-identity.schema';
 import { GamificationService } from '../services/gamification.service';
 import type { LeaderboardNotificationService } from '../services/leaderboard-notification.service';
-import { ReferralSettlementService } from '../services/referral-settlement.service';
+import {
+  ReferralSettlementService,
+  SETTLEMENT_BATCH,
+} from '../services/referral-settlement.service';
 
 const MONGO_URI = requireMongoTestUri();
 
@@ -441,6 +444,141 @@ describe('referrals pay when the invited person joins (real MongoDB)', () => {
         FriendReferralStatus.EXPIRED,
       );
     });
+  });
+
+  describe('the daily run', () => {
+    /** `count` confirmed friends, with a points account or without one. */
+    const confirmedFriends = async (
+      count: number,
+      withAccount: boolean,
+    ): Promise<Types.ObjectId[]> => {
+      const ids = Array.from({ length: count }, () => new Types.ObjectId());
+      await users.collection.insertMany(
+        ids.map(_id => ({
+          _id,
+          email: `stuck-${_id.toHexString()}@test.tn`,
+          firstName: 'Amira',
+          role: 'consumer',
+          authProvider: 'local',
+          status: UserStatus.ACTIVE,
+          isEmailVerified: true,
+          deletedAt: null,
+        })),
+      );
+      if (withAccount) {
+        await accounts.collection.insertMany(
+          ids.map(userId => ({
+            userId,
+            totalPoints: 0,
+            availablePoints: 0,
+            lifetimePointsEarned: 0,
+            pointsHistory: [],
+            badges: [],
+            currentTier: 'Bronze',
+            isActive: true,
+          })),
+        );
+      }
+      return ids;
+    };
+
+    const referFriends = async (
+      referrer: Types.ObjectId,
+      friends: Types.ObjectId[],
+    ): Promise<void> => {
+      await accounts.updateOne(
+        { userId: referrer },
+        {
+          $push: {
+            friendReferrals: {
+              $each: friends.map(friendUserId => ({
+                friendUserId,
+                referredAt: new Date(),
+                friendBagCount: 0,
+                status: FriendReferralStatus.PENDING,
+                qualifiesOn: ReferralQualifier.EMAIL_VERIFIED,
+                pointsAwarded: 0,
+              })),
+            },
+          },
+        },
+      );
+    };
+
+    // A referral the payment refuses (its referrer suspended, its friend with
+    // no points account) stays PENDING and is read again every night. A full
+    // batch of those, read first, must not keep a payable referral waiting.
+    it.each([
+      ['their referrer is suspended', true, true],
+      ['their friend has no points account', false, false],
+    ] as const)(
+      'a full batch of friend referrals that cannot pay because %s does not keep a payable one waiting',
+      async (_reason, friendsHaveAccounts, suspendReferrer) => {
+        const stuck = await aReferrer();
+        if (suspendReferrer) {
+          await users.updateOne({ _id: stuck.id }, { $set: { status: UserStatus.SUSPENDED } });
+        }
+        // Each kind alone fills the batch.
+        await referFriends(stuck.id, await confirmedFriends(SETTLEMENT_BATCH, friendsHaveAccounts));
+        const payable = await aReferrer();
+        const [friend] = await confirmedFriends(1, true);
+        if (!friend) {
+          throw new Error('no friend created');
+        }
+        await referFriends(payable.id, [friend]);
+
+        await settlement.runSettlement();
+
+        expect(await pointsOf(payable.id)).toBe(50);
+        expect(await pointsOf(friend)).toBe(50);
+        expect(await pointsOf(stuck.id)).toBe(0);
+        const stillWaiting = (await accountOf(stuck.id))?.friendReferrals.filter(
+          r => r.status === FriendReferralStatus.PENDING,
+        );
+        expect(stillWaiting).toHaveLength(SETTLEMENT_BATCH);
+      },
+      60_000,
+    );
+
+    it('a full batch of shop referrals whose referrer is suspended does not keep a payable one waiting', async () => {
+      const suspended = await aReferrer();
+      await users.updateOne({ _id: suspended.id }, { $set: { status: UserStatus.SUSPENDED } });
+      const owners = Array.from({ length: SETTLEMENT_BATCH }, () => new Types.ObjectId());
+      await shops.collection.insertMany(
+        owners.map(ownerId => ({
+          ownerId,
+          name: 'Shop',
+          status: EstablishmentStatus.ACTIVE,
+          isDeleted: false,
+        })),
+      );
+      await accounts.updateOne(
+        { userId: suspended.id },
+        {
+          $push: {
+            businessReferrals: {
+              $each: owners.map(businessUserId => ({
+                businessUserId,
+                referredAt: new Date(),
+                businessOrderCount: 0,
+                status: BusinessReferralStatus.PENDING,
+                qualifiesOn: ReferralQualifier.SHOP_APPROVED,
+                pointsAwarded: 0,
+              })),
+            },
+          },
+        },
+      );
+      const payable = await aReferrer();
+      const merchant = await aUser({ role: 'merchant', status: UserStatus.ACTIVE });
+      await registered(merchant, payable.code, 'merchant');
+      await aShop(merchant, EstablishmentStatus.ACTIVE);
+
+      await settlement.runSettlement();
+
+      expect(await pointsOf(payable.id)).toBe(50);
+      expect(await pointsOf(suspended.id)).toBe(0);
+    }, 60_000);
   });
 
   describe('a shop', () => {

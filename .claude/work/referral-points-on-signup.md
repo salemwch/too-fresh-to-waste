@@ -73,6 +73,11 @@ purchase, no sale, no time limit.
 - 2026-12-08: the approval event has one name,
   `ADMIN_ESTABLISHMENT_APPROVED_EVENT`, used by the emitter and both listeners;
   the parity table covers the new one.
+- 2026-12-08: the daily run reads only referrals that meet every condition of
+  their payment (one `$lookup` each: friend confirmed, friend's points account,
+  referrer ACTIVE; shop approved, referrer ACTIVE), so a referral it cannot pay
+  never takes one of the 500 places. Proven by two full-batch cases in
+  `referral-signup-payout`, each red with its condition removed.
 
 ## Open questions
 
@@ -81,9 +86,10 @@ purchase, no sale, no time limit.
 - Non-blocking (owner): the daily run marks every referral stored before the
   deploy EXPIRED (they stay unpaid, as chosen). It writes production data on its
   first midnight.
-- Non-blocking: the daily run settles at most 500 due referrals; one whose
-  friend has no points account, or whose referrer stays not ACTIVE, is read
-  again each night. 500 such stuck referrals would starve the rest.
+- Resolved 2026-12-08: the daily run settles at most 500 due referrals, and one
+  its payment refused (referrer not ACTIVE, friend with no points account) was
+  read again each night, so 500 of them would have starved the rest. See
+  Decisions.
 - Non-blocking, noticed, not in scope (owner): `POST /loyalty/account` with
   `referredBy` still pays the legacy 200-point `REFERRAL_BONUS` to any user id
   named, for a caller with no points account yet (in practice a merchant).
