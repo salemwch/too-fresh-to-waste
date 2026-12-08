@@ -3,6 +3,7 @@ import { randomBytes } from 'crypto';
 import { ConfigService } from '@nestjs/config';
 import type { Connection } from 'mongoose';
 
+import type { EmailService } from '../../../email/email.service';
 import type { RedisService } from '../../../redis/redis.service';
 import type { UsersService } from '../../../users/user.service';
 import { MFA_DEVELOPMENT_KEY } from '../../utils/mfa-secret-vault';
@@ -107,7 +108,12 @@ describe('MfaService configuration', () => {
       },
     } as unknown as TokenService;
     // An account without a password: re-authentication reads its sign-in time, never Redis.
-    const reauthentication = new ReauthenticationService(users, tokens, {} as RedisService);
+    const reauthentication = new ReauthenticationService(
+      users,
+      tokens,
+      {} as RedisService,
+      {} as EmailService,
+    );
     const service = new MfaService(
       users,
       reauthentication,

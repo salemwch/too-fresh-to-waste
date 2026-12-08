@@ -5044,11 +5044,7 @@ export interface paths {
      */
     get: operations['UserLocationController_getLocationHistory_api/v1'];
     put?: never;
-    /**
-     * Record location in history
-     * @description Add a location entry to the user's location history
-     */
-    post: operations['UserLocationController_recordLocationHistory_api/v1'];
+    post?: never;
     /**
      * Clear location history
      * @description Clear all location history entries for the user
@@ -24149,38 +24145,6 @@ export interface operations {
       };
     };
   };
-  'UserLocationController_recordLocationHistory_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Location recorded successfully */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Invalid location data */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
   'UserLocationController_clearLocationHistory_api/v1': {
     parameters: {
       query?: never;
@@ -26182,7 +26146,15 @@ export interface operations {
         /** @description Last login date from (ISO string) */
         lastLoginAfter?: string;
         /** @description Sort field */
-        sortBy?: string;
+        sortBy?:
+          | 'createdAt'
+          | 'updatedAt'
+          | 'lastLoginAt'
+          | 'email'
+          | 'firstName'
+          | 'lastName'
+          | 'role'
+          | 'status';
         /** @description Sort order */
         sortOrder?: string;
         /** @description Page number */
@@ -26410,7 +26382,7 @@ export interface operations {
         /** @description Filter by active status */
         isActive?: boolean;
         /** @description Sort field */
-        sortBy?: string;
+        sortBy?: 'createdAt' | 'updatedAt' | 'name' | 'status';
         /** @description Sort order */
         sortOrder?: string;
         /** @description Page number */
@@ -28619,7 +28591,13 @@ export interface operations {
         expiringInDays?: number;
         page?: number;
         limit?: number;
-        sortBy?: string;
+        sortBy?:
+          | '-createdAt'
+          | 'createdAt'
+          | 'currentStock'
+          | '-currentStock'
+          | 'expiryDate'
+          | '-expiryDate';
       };
       header?: never;
       path?: never;
@@ -29122,7 +29100,7 @@ export interface operations {
         isActive?: boolean;
         page?: number;
         limit?: number;
-        sortBy?: string;
+        sortBy?: '-addedAt' | 'addedAt';
         /** @description Filter by establishment type (e.g., restaurant, bakery) */
         establishmentType?:
           | 'restaurant'

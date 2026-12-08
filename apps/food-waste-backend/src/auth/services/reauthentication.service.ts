@@ -1,8 +1,10 @@
 import { HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
 
 import { appError, hasErrorCode } from '../../common/errors';
+import { EmailService } from '../../email/email.service';
 import { RedisService } from '../../redis/redis.service';
 import { UsersService } from '../../users/user.service';
+import { sendAccountNoticeInBackground } from '../utils/account-emails';
 import { withFailClosedRedis, type RedisClient } from '../utils/fail-closed-redis';
 import { GIVE_BACK_SCRIPT, RESERVE_FAILURE_SCRIPT } from '../utils/failure-window-scripts';
 import {
@@ -43,6 +45,8 @@ export function reauthFailuresKey(userId: string): string {
  * 2. a wrong password stays counted (400 CURRENT_PASSWORD_INCORRECT);
  * 3. a right password is never counted: it clears the count;
  * 4. a check that could not run gives its slot back, and its error stands.
+ * The wrong password that takes the last slot locks the account, and its
+ * owner is emailed then, once per lock (`reauth-locked`).
  * No password at all (an app that does not know yet whether the account has
  * one asks first) and an account without one (a recent sign-in instead) are
  * not counted. Redis down: 503 SERVICE_UNAVAILABLE, never a pass.
@@ -55,6 +59,7 @@ export class ReauthenticationService {
     private readonly usersService: UsersService,
     private readonly tokenService: TokenService,
     private readonly redisService: RedisService,
+    private readonly emailService: EmailService,
   ) {}
 
   /** Reads what re-authentication needs of the account, then `assertFor`. */
@@ -109,6 +114,17 @@ export class ReauthenticationService {
     } catch (error) {
       if (hasErrorCode(error, 'CURRENT_PASSWORD_INCORRECT')) {
         this.logger.warn('Re-authentication password wrong', { userId, failures: slot });
+        if (slot === REAUTH_MAX_FAILURES) {
+          // This wrong password locked the account: the owner is told once
+          // per lock (the reserve script hands out each slot once per window).
+          sendAccountNoticeInBackground(
+            { users: this.usersService, email: this.emailService, logger: this.logger },
+            userId,
+            'reauth-locked',
+            new Date(),
+            false,
+          );
+        }
       } else {
         await this.giveBack(key);
       }

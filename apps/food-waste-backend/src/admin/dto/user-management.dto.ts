@@ -4,6 +4,7 @@ import { Type } from 'class-transformer';
 import {
   IsNotEmpty,
   IsOptional,
+  IsIn,
   IsEnum,
   IsString,
   MaxLength,
@@ -11,6 +12,20 @@ import {
   IsDateString,
   IsArray,
 } from 'class-validator';
+
+/** The fields the admin user list can be sorted by; each becomes a `$sort` field name. */
+const USER_SORT_KEYS = [
+  'createdAt',
+  'updatedAt',
+  'lastLoginAt',
+  'email',
+  'firstName',
+  'lastName',
+  'role',
+  'status',
+] as const;
+
+export type UserSortKey = (typeof USER_SORT_KEYS)[number];
 
 export class UpdateUserStatusDto {
   @ApiProperty({
@@ -181,11 +196,12 @@ export class UserSearchDto {
 
   @ApiPropertyOptional({
     description: 'Sort field',
-    example: 'createdAt',
+    enum: USER_SORT_KEYS,
+    default: 'createdAt',
   })
   @IsOptional()
-  @IsString()
-  sortBy?: string = 'createdAt';
+  @IsIn(USER_SORT_KEYS)
+  sortBy?: UserSortKey = 'createdAt';
 
   @ApiPropertyOptional({
     description: 'Sort order',

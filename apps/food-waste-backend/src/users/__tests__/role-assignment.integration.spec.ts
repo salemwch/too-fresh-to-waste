@@ -169,6 +169,17 @@ describe('Role assignment - public registration and self-service cannot grant pr
       const sent = await Promise.resolve(true);
       return sent;
     }),
+    // The welcome, once an account becomes usable (`sendWelcomeInBackground`).
+    sendWelcomeEmail: jest.fn(async (_user: { email: string }) => {
+      const sent = await Promise.resolve(true);
+      return sent;
+    }),
+  };
+
+  /** How many welcomes went to `email`, after the background send had time to run. */
+  const welcomesTo = async (email: string): Promise<number> => {
+    await new Promise(resolve => setTimeout(resolve, 300));
+    return emailService.sendWelcomeEmail.mock.calls.filter(([user]) => user.email === email).length;
   };
 
   let seq = 0;
@@ -524,6 +535,18 @@ describe('Role assignment - public registration and self-service cannot grant pr
       const second = await call('POST', '/auth/verify-email', { token });
       expect(second.status).toBe(400);
       expect(second.body['tokens']).toBeUndefined();
+    });
+
+    it('verifying a consumer sends one welcome; the used link again sends none', async () => {
+      const { status, email } = await register({});
+      expect(status).toBe(201);
+      const token = await mailFor(email);
+
+      expect((await call('POST', '/auth/verify-email', { token })).status).toBe(200);
+      expect((await call('POST', '/auth/verify-email', { token })).status).toBe(400);
+
+      expect(await welcomesTo(email)).toBe(1);
+      expect((await stored(email))?.welcomeEmailSentAt).toBeInstanceOf(Date);
     });
 
     // The link was read, then written unconditionally: every request that read
@@ -1291,6 +1314,36 @@ describe('Role assignment - public registration and self-service cannot grant pr
         );
       },
     );
+
+    it('Google sign-up of a new consumer sends one welcome; signing in again sends none', async () => {
+      const email = freshEmail();
+      googleVouchesFor(email);
+
+      expect((await call('POST', '/auth/google', { idToken: 'google-id-token' })).status).toBe(200);
+      expect((await call('POST', '/auth/google', { idToken: 'google-id-token' })).status).toBe(200);
+
+      expect(await welcomesTo(email)).toBe(1);
+    });
+
+    it('Google recovering a pending consumer is its sign-up: one welcome', async () => {
+      const account = await storedPendingAccount(UserRole.CONSUMER);
+      googleVouchesFor(account.email);
+
+      expect((await call('POST', '/auth/google', { idToken: 'google-id-token' })).status).toBe(200);
+
+      expect(await welcomesTo(account.email)).toBe(1);
+    });
+
+    it('verifying a merchant sends no welcome: its copy is for shoppers', async () => {
+      const account = await storedPendingAccount(UserRole.MERCHANT);
+      expect(
+        (await call('POST', '/auth/resend-verification', { email: account.email })).status,
+      ).toBe(200);
+
+      await verify(account.email);
+
+      expect(await welcomesTo(account.email)).toBe(0);
+    });
 
     it('Google sign-in still creates a consumer for an address with no account', async () => {
       const email = freshEmail();

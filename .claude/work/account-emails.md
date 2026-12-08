@@ -1,5 +1,5 @@
 ---
-status: ready-for-dev
+status: done
 scope: backend
 gate:
   pnpm --filter @foodwaste/backend check:ts && pnpm --filter @foodwaste/backend
@@ -43,18 +43,56 @@ to do if it was not them. Two-step on / off is already sent
 
 ## Tasks & Acceptance
 
-- [ ] Welcome: once per account (stamp `welcomeEmailSentAt`), en / fr / ar, for
-      every `authProvider`; not for an account an admin creates (staff).
-- [ ] Password changed: change, reset and first linked password; the time, and
-      the recovery path for the account kind.
-- [ ] Account closed: the date it can be restored until, how to restore.
-- [ ] Account restored: who restored it is not named; how to secure it.
-- [ ] Account locked: after the owner's answer.
-- [ ] `close-open-work.md` item ticked.
+- [x] Welcome: once per account (stamp `welcomeEmailSentAt`), en / fr / ar; not
+      for an account an admin creates (staff). Done 2026-12-07: claimed by
+      compare-and-set (`UsersService.claimWelcomeEmail`) where a consumer
+      becomes usable: email verified (`verifyEmailByToken`), Google sign-up and
+      Google recovery of a pending account. Facebook and Apple have no sign-up
+      path. Consumers only (Decisions).
+- [x] Password changed: change and reset; the time, and the recovery path for
+      the account kind. Done 2026-12-07: `UsersService.updatePassword` publishes
+      `user.password_changed`; no route sets a first password on a social
+      account, so there is no third path.
+- [x] Account closed: the date it can be restored until, how to restore. Done
+      2026-12-07: restore is admin-only, so the email says to write to support
+      before the end of the last whole day of the window.
+- [x] Account restored: who restored it is not named; how to secure it.
+- [x] Account locked: owner answer (2026-12-07), the re-authentication lock
+      only, once per lock (the wrong password that takes slot 10).
+- [x] `close-open-work.md` item ticked.
 
 ## Decisions
 
+- 2026-12-07, owner: the locked email is for the re-authentication lock only.
+  The sign-in limit (`LOGIN_TEMPORARILY_BLOCKED`) sends none: anyone can trip it
+  for any address.
+- 2026-12-07: one template under every security notice. The two-step email's
+  body moved to `SecurityNoticeEmail` (`MfaChangedEmail` wraps it; its 218 email
+  cases pass unchanged); password changed, restored and re-auth locked are a
+  subject / preview / body over it, so they share its greeting, time, "signed
+  out" and "was this not you" lines in three languages. The closure email is its
+  own (`AccountClosedEmail`): its way back is support, not a reset.
+- 2026-12-07: password, closure and restore are sent by `AccountEmailsListener`
+  (auth) on the events `UsersService` publishes, not by a new `UsersService`
+  dependency (every TestingModule that builds it would change). The lock is sent
+  by `ReauthenticationService`, which gained `EmailService`; every spec that
+  builds it already provides one. Sending, the status rule and logging live once
+  in `auth/utils/account-emails.ts`; `MAILABLE_STATUSES` moved to
+  `auth/constants/mailable-statuses.constant.ts`.
+- 2026-12-07: the welcome goes to consumers only: its copy is a shopper's
+  (offers, meals at up to 70% off). A merchant welcome needs its own copy (open
+  question). An admin closing an account sends the same closure email as the
+  owner closing it; it does not say who closed it.
+- 2026-12-07, tests: `auth/__tests__/account-emails.integration.spec.ts` (23
+  cases, real MongoDB, real listener bound by `@OnEvent`, real EmailService),
+  four welcome cases over HTTP in `role-assignment.integration.spec.ts`, three
+  lock cases in `reauthentication.service.spec.ts`. Mutants caught: the lock at
+  slot 9, the password event renamed, the welcome without its compare-and-set,
+  each welcome call site removed.
+
 ## Open questions
+
+- Answered (owner, 2026-12-08): no welcome email for merchants.
 
 - Blocking for the locked email only: what "account locked" means. Nothing
   writes `accountLockedUntil` (read in `auth.service.ts:543`, `:672` and

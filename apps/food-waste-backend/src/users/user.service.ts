@@ -25,11 +25,12 @@ import {
 import {
   USER_AUDIT_LOG_MAX,
   USER_LOGIN_HISTORY_MAX,
-  USER_LOCATION_HISTORY_MAX,
 } from '../common/constants/document-limits.constant';
 import { AdminUserDeletedEvent, AdminUserRestoredEvent } from '../common/events/admin-user.events';
 import {
+  USER_PASSWORD_CHANGED_EVENT,
   USER_STATUS_WRITTEN_EVENT,
+  UserPasswordChangedEvent,
   UserStatusWrittenEvent,
 } from '../common/events/user-status.events';
 import { USER_EXCLUDED_FIELDS } from '../common/utils/query-optimization.util';
@@ -1094,11 +1095,12 @@ export class UsersService implements IUsersService {
     // `accountLockedUntil` had the same problem — a locked account could not be
     // freed by resetting its password even though failedLoginAttempts (0, not
     // undefined, so it did apply) was being cleared right beside it.
+    const changedAt = new Date();
     const updateObj: Record<string, unknown> = {
       $set: {
         password: hashedPassword,
         failedLoginAttempts: 0, // Reset failed attempts on password change
-        'securitySettings.lastPasswordChange': new Date(),
+        'securitySettings.lastPasswordChange': changedAt,
         'securitySettings.passwordHistory': updatedHistory,
       },
       $unset: {
@@ -1136,6 +1138,40 @@ export class UsersService implements IUsersService {
       historyTracked: updatedHistory.length,
       historyLimit: this.passwordHistoryService.getPasswordHistoryCount(),
     });
+    // The owner's notice (AccountEmailsListener): in the background, so a
+    // mail failure never reads as the change failing.
+    await this.eventBus.emit(
+      USER_PASSWORD_CHANGED_EVENT,
+      new UserPasswordChangedEvent(userId, changedAt),
+    );
+  }
+
+  /**
+   * Claims the welcome email for an account that has just become usable: a
+   * consumer, ACTIVE, its email verified, never welcomed. A compare-and-set on
+   * `welcomeEmailSentAt`, so two paths or two replicas racing send one welcome
+   * at most. Null when it is not due (already claimed, another role, not
+   * active or not verified). A merchant, a driver or staff is not welcomed:
+   * the welcome's copy is a shopper's.
+   */
+  async claimWelcomeEmail(userId: string): Promise<User | null> {
+    const claimed = await this.userModel
+      .findOneAndUpdate(
+        {
+          _id: userId,
+          role: UserRole.CONSUMER,
+          status: UserStatus.ACTIVE,
+          isEmailVerified: true,
+          deletedAt: null,
+          welcomeEmailSentAt: null,
+        },
+        { $set: { welcomeEmailSentAt: new Date() } },
+        { new: true, timestamps: false },
+      )
+      .select('email firstName preferences')
+      .lean<User>()
+      .exec();
+    return claimed;
   }
 
   async update(id: string, updateUserDto: UpdateUserDto): Promise<User> {
@@ -1282,7 +1318,8 @@ export class UsersService implements IUsersService {
    * Facebook/Instagram pattern: User sets location once, works everywhere.
    *
    * @param userId - User ID
-   * @param preferences - Location preferences (coordinates, radius, history)
+   * @param preferences - Location preferences (coordinates, radius). The place
+   *   replaces the one stored; no history of places is kept (owner, 2026-12-07).
    * @returns Success status
    */
   async updateLocationPreferences(
@@ -1290,13 +1327,6 @@ export class UsersService implements IUsersService {
     preferences: {
       defaultLocation?: { latitude: number; longitude: number } | undefined;
       searchRadius?: number | undefined;
-      locationHistory?:
-        | Array<{
-            coordinates: { latitude: number; longitude: number };
-            timestamp: Date;
-            source?: string | undefined;
-          }>
-        | undefined;
     },
   ): Promise<void> {
     const updateData: Record<string, unknown> = { updatedAt: new Date() };
@@ -1309,18 +1339,7 @@ export class UsersService implements IUsersService {
       updateData['locationPreferences.searchRadius'] = preferences.searchRadius;
     }
 
-    const updateOptions: Record<string, unknown> = { $set: updateData };
-
-    if (preferences.locationHistory) {
-      updateOptions['$push'] = {
-        'locationPreferences.locationHistory': {
-          $each: preferences.locationHistory,
-          $slice: -USER_LOCATION_HISTORY_MAX,
-        },
-      };
-    }
-
-    await this.userModel.findByIdAndUpdate(userId, updateOptions, { new: true });
+    await this.userModel.findByIdAndUpdate(userId, { $set: updateData }, { new: true });
     this.logger.log(`Location preferences updated for user: ${userId}`);
   }
 
@@ -1340,7 +1359,8 @@ export class UsersService implements IUsersService {
   }> {
     const timestamp = new Date();
 
-    // Update locationPreferences.defaultLocation
+    // The place replaces the one stored: no history of places is kept (owner,
+    // 2026-12-07; .claude/work/privacy-opt-outs.md).
     const updateData: Record<string, unknown> = {
       'locationPreferences.defaultLocation': {
         latitude: locationData.latitude,
@@ -1349,31 +1369,8 @@ export class UsersService implements IUsersService {
       updatedAt: timestamp,
     };
 
-    // Optionally add location to history for tracking
-    const historyEntry = {
-      coordinates: {
-        latitude: locationData.latitude,
-        longitude: locationData.longitude,
-      },
-      timestamp,
-      accuracy: null,
-      source: locationData.source ?? 'manual',
-    };
-
     const user = await this.userModel
-      .findByIdAndUpdate(
-        userId,
-        {
-          $set: updateData,
-          $push: {
-            'locationPreferences.locationHistory': {
-              $each: [historyEntry],
-              $slice: -USER_LOCATION_HISTORY_MAX,
-            },
-          },
-        },
-        { new: true },
-      )
+      .findByIdAndUpdate(userId, { $set: updateData }, { new: true })
       .select('locationPreferences updatedAt')
       .exec();
 

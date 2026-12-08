@@ -21,6 +21,11 @@ import {
   Max,
 } from 'class-validator';
 
+/** The fields the admin shop list can be sorted by; each becomes a `$sort` field name. */
+const ESTABLISHMENT_SORT_KEYS = ['createdAt', 'updatedAt', 'name', 'status'] as const;
+
+export type EstablishmentSortKey = (typeof ESTABLISHMENT_SORT_KEYS)[number];
+
 import {
   EstablishmentStatus,
   EstablishmentType,
@@ -188,11 +193,12 @@ export class EstablishmentSearchDto {
 
   @ApiPropertyOptional({
     description: 'Sort field',
-    example: 'createdAt',
+    enum: ESTABLISHMENT_SORT_KEYS,
+    default: 'createdAt',
   })
   @IsOptional()
-  @IsString()
-  sortBy?: string = 'createdAt';
+  @IsIn(ESTABLISHMENT_SORT_KEYS)
+  sortBy?: EstablishmentSortKey = 'createdAt';
 
   @ApiPropertyOptional({
     description: 'Sort order',

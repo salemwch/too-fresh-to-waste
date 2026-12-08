@@ -13,6 +13,11 @@ import {
   Min,
 } from 'class-validator';
 
+import {
+  ORDER_SORT_KEYS,
+  type OrderSortKey,
+} from '../../orders/constants/order-sort-keys.constant';
+
 export class AdminOrderQueryDto {
   @ApiPropertyOptional({ enum: OrderStatus })
   @IsOptional()
@@ -61,12 +66,12 @@ export class AdminOrderQueryDto {
   dateTo?: string;
 
   @ApiPropertyOptional({
-    enum: ['createdAt', 'pricing.total', 'status'],
+    enum: ORDER_SORT_KEYS,
     default: 'createdAt',
   })
   @IsOptional()
-  @IsIn(['createdAt', 'pricing.total', 'status'])
-  sortBy?: string = 'createdAt';
+  @IsIn(ORDER_SORT_KEYS)
+  sortBy?: OrderSortKey = 'createdAt';
 
   @ApiPropertyOptional({ enum: ['asc', 'desc'], default: 'desc' })
   @IsOptional()

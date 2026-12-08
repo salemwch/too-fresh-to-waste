@@ -57,6 +57,8 @@ import {
 import { assertSignupOpen } from '../app-config/signup-policy';
 import { appError } from '../common/errors';
 import { maskEmail } from '../common/utils/mask-email';
+import { MAILABLE_STATUSES } from './constants/mailable-statuses.constant';
+import { sendWelcomeInBackground } from './utils/account-emails';
 import { deviceInfoFrom } from './utils/device-info';
 import { signupPhoneE164 } from './utils/signup-phone';
 import { loginFailureReason, type LoginFailureReason } from './utils/login-failure';
@@ -130,19 +132,6 @@ export type LogoutTarget =
   | { kind: 'session'; userId: string; sessionId: string }
   /** A token from before `sid`: `ver` is the revocation version it was issued at. */
   | { kind: 'all-devices'; userId: string; ver: number };
-
-/**
- * Account states allowed to receive authentication mail (password reset,
- * verification).
- *
- * PENDING is included deliberately: a user who registered but has not verified
- * yet is precisely who needs a verification — or reset — link. Every other
- * state (suspended, blocked, deleted, anonymized) describes a disabled account,
- * and a working link would hand back a way in.
- *
- * @see .claude/rules/auth-scenarios.md — "Never send auth emails to inactive accounts"
- */
-const MAILABLE_STATUSES: ReadonlySet<UserStatus> = new Set([UserStatus.ACTIVE, UserStatus.PENDING]);
 
 /**
  * What the proven owner of an account that is not ACTIVE is told, with a 401:
@@ -357,6 +346,12 @@ export class AuthService {
       });
       throw inactiveAccountError(status);
     }
+
+    // The account is usable now: the welcome, once (a consumer only).
+    sendWelcomeInBackground(
+      { users: this.usersService, email: this.emailService, logger: this.logger },
+      user._id.toString(),
+    );
 
     // AUTO-LOGIN: Generate tokens so user goes directly to home
     // This is the same pattern used in login() for seamless UX

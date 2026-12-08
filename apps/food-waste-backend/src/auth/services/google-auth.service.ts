@@ -34,6 +34,7 @@ import {
   UNPARSEABLE_LIFETIME_SECONDS,
 } from '../../config/token-lifetimes';
 import { maskEmail } from '../../common/utils/mask-email';
+import { sendWelcomeInBackground } from '../utils/account-emails';
 import { deviceInfoFrom } from '../utils/device-info';
 import { googleTokenFailure } from '../utils/google-token-failure';
 import { signupPhoneE164 } from '../utils/signup-phone';
@@ -155,6 +156,7 @@ export class GoogleAuthService {
             existing._id.toString(),
             googleId,
           );
+          this.welcome(user._id.toString());
         }
       } else {
         // Case 4: no account — create new
@@ -171,6 +173,7 @@ export class GoogleAuthService {
 
         // Loyalty account creation and referral handled by the loyalty listener
         await this.announceRegistered(user, referralCode);
+        this.welcome(user._id.toString());
       }
     }
     // Case 1: found by googleId — fall through
@@ -292,6 +295,14 @@ export class GoogleAuthService {
 
     const result = await this.issueSession(user, requestInfo);
     return result;
+  }
+
+  /** The welcome for a consumer account Google just made usable, once (`claimWelcomeEmail`). */
+  private welcome(userId: string): void {
+    sendWelcomeInBackground(
+      { users: this.usersService, email: this.emailService, logger: this.logger },
+      userId,
+    );
   }
 
   private assertGoogleSignInOn(): void {

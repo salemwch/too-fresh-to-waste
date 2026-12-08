@@ -12,6 +12,7 @@ import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   IsOptional,
+  IsIn,
   IsString,
   IsNumber,
   Min,
@@ -23,6 +24,18 @@ import {
   IsInt,
   IsMongoId,
 } from 'class-validator';
+
+/** The inventory list's sorts: a field name, `-` first for descending. */
+const INVENTORY_SORT_KEYS = [
+  '-createdAt',
+  'createdAt',
+  'currentStock',
+  '-currentStock',
+  'expiryDate',
+  '-expiryDate',
+] as const;
+
+export type InventorySortKey = (typeof INVENTORY_SORT_KEYS)[number];
 
 import { InventoryStatus, StockUpdateReason } from '../schemas/inventory-item.schema';
 import { QueryBoolean } from '../../common/decorators/query-boolean.decorator';
@@ -322,10 +335,10 @@ export class InventoryFiltersDto implements InventoryFiltersInput {
   @Max(100)
   limit!: number;
 
-  @ApiProperty({ required: false, default: '-createdAt' })
+  @ApiProperty({ required: false, enum: INVENTORY_SORT_KEYS, default: '-createdAt' })
   @IsOptional()
-  @IsString()
-  sortBy!: string;
+  @IsIn(INVENTORY_SORT_KEYS)
+  sortBy!: InventorySortKey;
 }
 
 export class AcknowledgeAlertDto implements AcknowledgeAlertInput {

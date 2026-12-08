@@ -137,14 +137,19 @@ is closed with the reason; only the owner can do it, it moves to
       do, so the guard and the figures read the same shops.
       `pro-subscription.guard.integration.spec.ts` (22 cases, 10 red on the old
       guard, 5 mutants caught) and two route cases red without the narrowing.
-- [ ] Query-parameter sanitization that holds under Express 5
-      (`query-parameter-sanitization.md`).
+- [x] Query-parameter sanitization that holds under Express 5
+      (`query-parameter-sanitization.md`). Done 2026-12-07: the last eight list
+      sorts allowlisted; `sort-key-allowlists.spec.ts`.
 - [ ] Privacy opt-outs applied: analytics, marketing, location history
       (`privacy-opt-outs.md`, draft: marketing already works through the
       notification preferences; location and analytics wait on the owner's
-      opt-in or opt-out answer).
-- [ ] Account emails: password changed, locked, deletion requested, restored,
-      welcome; en / fr / ar.
+      opt-in or opt-out answer). 2026-12-07: location history no longer written
+      (owner answer); deleting the stored history waits for the owner; analytics
+      and personalisation are a later session.
+- [x] Account emails: password changed, locked, deletion requested, restored,
+      welcome; en / fr / ar. Done 2026-12-07 (`account-emails.md`): the locked
+      email for the re-authentication lock only (owner); the welcome for
+      consumers.
 - [ ] The remaining items the audits list as NOT DONE (web-performance finding
       20, axe checks, route pipes, organization-billing read-only pieces), each
       checked and finished or asked.

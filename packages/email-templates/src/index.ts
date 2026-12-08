@@ -19,13 +19,31 @@ export type { OAuthSignInEmailProps } from './templates/OAuthSignInEmail';
 export {
   MFA_CHANGES,
   MfaChangedEmail,
-  formatEmailDateTime,
   mfaChangeCopy,
   mfaChangeSignsOut,
   mfaChangedText,
-  mfaRecoveryFor,
 } from './templates/MfaChangedEmail';
-export type { MfaChange, MfaChangedEmailProps, MfaRecovery } from './templates/MfaChangedEmail';
+export type { MfaChange, MfaChangedEmailProps } from './templates/MfaChangedEmail';
+
+export {
+  SecurityNoticeEmail,
+  mfaRecoveryFor,
+  securityNoticeText,
+} from './templates/SecurityNoticeEmail';
+export type { MfaRecovery, SecurityNoticeEmailProps } from './templates/SecurityNoticeEmail';
+
+export {
+  ACCOUNT_NOTICES,
+  AccountNoticeEmail,
+  accountNoticeCopy,
+  accountNoticeText,
+} from './templates/AccountNoticeEmail';
+export type { AccountNotice, AccountNoticeEmailProps } from './templates/AccountNoticeEmail';
+
+export { AccountClosedEmail, accountClosedText } from './templates/AccountClosedEmail';
+export type { AccountClosedEmailProps } from './templates/AccountClosedEmail';
+
+export { formatEmailDate, formatEmailDateTime } from './i18n/date';
 
 export {
   DEFAULT_EMAIL_LOCALE,

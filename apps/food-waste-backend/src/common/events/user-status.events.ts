@@ -13,3 +13,18 @@ export const USER_STATUS_WRITTEN_EVENT = 'user.status_written';
 export class UserStatusWrittenEvent {
   constructor(public readonly userId: string) {}
 }
+
+/**
+ * Published after an account's password is written (`UsersService.updatePassword`):
+ * changed in the app with the current one, or reset by link. Both end every
+ * session (the revocation version is bumped after it). `changedAt` is the
+ * time stored as `securitySettings.lastPasswordChange`.
+ */
+export const USER_PASSWORD_CHANGED_EVENT = 'user.password_changed';
+
+export class UserPasswordChangedEvent {
+  constructor(
+    public readonly userId: string,
+    public readonly changedAt: Date,
+  ) {}
+}

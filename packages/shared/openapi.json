@@ -1789,11 +1789,7 @@
                         "latitude": 36.8065,
                         "longitude": 10.1815
                       },
-                      "searchRadius": 25,
-                      "lastKnownLocation": {
-                        "latitude": 36.8065,
-                        "longitude": 10.1815
-                      }
+                      "searchRadius": 25
                     },
                     "timestamp": "2026-10-25T10:00:00.000Z"
                   }
@@ -12235,29 +12231,6 @@
       }
     },
     "/api/v1/user-locations/history": {
-      "post": {
-        "description": "Add a location entry to the user's location history",
-        "operationId": "UserLocationController_recordLocationHistory_api/v1",
-        "parameters": [],
-        "responses": {
-          "201": {
-            "description": "Location recorded successfully"
-          },
-          "400": {
-            "description": "Invalid location data"
-          },
-          "401": {
-            "description": "Unauthorized"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Record location in history",
-        "tags": ["User Locations"]
-      },
       "get": {
         "description": "Retrieve user's location history with optional limit",
         "operationId": "UserLocationController_getLocationHistory_api/v1",
@@ -15239,8 +15212,18 @@
             "in": "query",
             "description": "Sort field",
             "schema": {
-              "example": "createdAt",
-              "type": "string"
+              "default": "createdAt",
+              "type": "string",
+              "enum": [
+                "createdAt",
+                "updatedAt",
+                "lastLoginAt",
+                "email",
+                "firstName",
+                "lastName",
+                "role",
+                "status"
+              ]
             }
           },
           {
@@ -15626,8 +15609,9 @@
             "in": "query",
             "description": "Sort field",
             "schema": {
-              "example": "createdAt",
-              "type": "string"
+              "default": "createdAt",
+              "type": "string",
+              "enum": ["createdAt", "updatedAt", "name", "status"]
             }
           },
           {
@@ -19153,7 +19137,15 @@
             "in": "query",
             "schema": {
               "default": "-createdAt",
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "-createdAt",
+                "createdAt",
+                "currentStock",
+                "-currentStock",
+                "expiryDate",
+                "-expiryDate"
+              ]
             }
           }
         ],
@@ -19749,7 +19741,8 @@
             "in": "query",
             "schema": {
               "default": "-addedAt",
-              "type": "string"
+              "type": "string",
+              "enum": ["-addedAt", "addedAt"]
             }
           },
           {
