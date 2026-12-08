@@ -8,17 +8,6 @@
 import { z } from 'zod';
 
 // ============================================================================
-// Create Loyalty Account
-// ============================================================================
-
-export const CreateLoyaltyAccountSchema = z.object({
-  userId: z.string().min(1),
-  referredBy: z.string().optional(),
-});
-
-export type CreateLoyaltyAccountInput = z.infer<typeof CreateLoyaltyAccountSchema>;
-
-// ============================================================================
 // Add Points
 // ============================================================================
 

@@ -1129,4 +1129,88 @@ describe('Heroes Wall - consent and the public wall', () => {
       expect(namesOn(await getWall())).toEqual(['Lina', 'Other']);
     });
   });
+
+  // The old POST /loyalty/account paid 200 points to any id its caller named
+  // (`referredBy`) and a 100-point welcome bonus, outside the referral rules.
+  // No app called it; an account is created at sign-up. Removed 2026-12-08.
+  describe('points come only from the paths that check them', () => {
+    const pointsOf = async (userId: Types.ObjectId): Promise<number | undefined> => {
+      const doc = await accounts().findOne({ userId });
+      return doc?.['totalPoints'] as number | undefined;
+    };
+
+    it('POST /loyalty/account is gone: a merchant naming anyone pays nobody and opens no account', async () => {
+      const named = await seedHero();
+      const merchant = { userId: new Types.ObjectId(), email: nextEmail() };
+      await users().insertOne(
+        userDoc({ role: UserRole.MERCHANT }, merchant.userId, merchant.email),
+      );
+      const token = await tokenFor(merchant, UserRole.MERCHANT);
+
+      const reply = await call(
+        'POST',
+        '/loyalty/account',
+        { userId: String(merchant.userId), referredBy: String(named.userId) },
+        token,
+      );
+
+      expect(reply.status).toBe(404);
+      expect(await pointsOf(named.userId)).toBe(0);
+      expect(await accounts().findOne({ userId: merchant.userId })).toBeNull();
+    });
+
+    it('an admin still adds points by hand, with the reason they typed', async () => {
+      const customer = await seedHero();
+      const admin = await seedHero({ role: UserRole.ADMIN });
+
+      const reply = await call(
+        'POST',
+        `/loyalty/points/add/${String(customer.userId)}`,
+        { amount: 75, reason: 'Goodwill for a late pickup' },
+        await tokenFor(admin, UserRole.ADMIN),
+      );
+
+      expect(reply.status).toBe(200);
+      expect(await pointsOf(customer.userId)).toBe(75);
+      const doc = await accounts().findOne({ userId: customer.userId });
+      expect(doc?.['pointsHistory']).toEqual([
+        expect.objectContaining({
+          amount: 75,
+          type: 'earned',
+          reason: 'Goodwill for a late pickup',
+          reasonCode: 'ADMIN_ADJUSTMENT',
+        }),
+      ]);
+    });
+
+    it.each([UserRole.CONSUMER, UserRole.MERCHANT, UserRole.MODERATOR])(
+      'a %s cannot add points, to anyone',
+      async role => {
+        const customer = await seedHero();
+        const caller = await seedHero({ role });
+
+        const reply = await call(
+          'POST',
+          `/loyalty/points/add/${String(customer.userId)}`,
+          { amount: 75, reason: 'Free points' },
+          await tokenFor(caller, role),
+        );
+
+        expect(reply.status).toBe(403);
+        expect(await pointsOf(customer.userId)).toBe(0);
+      },
+    );
+
+    it('nobody signed out can add points', async () => {
+      const customer = await seedHero();
+
+      const reply = await call('POST', `/loyalty/points/add/${String(customer.userId)}`, {
+        amount: 75,
+        reason: 'Free points',
+      });
+
+      expect(reply.status).toBe(401);
+      expect(await pointsOf(customer.userId)).toBe(0);
+    });
+  });
 });

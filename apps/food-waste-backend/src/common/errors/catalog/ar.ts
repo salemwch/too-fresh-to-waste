@@ -205,7 +205,6 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   INVENTORY_ITEM_NOT_FOUND: 'لم نعثر على هذا العنصر في مخزونك.',
   LOYALTY_INSUFFICIENT_POINTS: 'ليست لديك نقاط كافية. رصيدك المتاح {available} نقطة.',
   LOYALTY_NOT_ENOUGH_POINTS: 'ليست لديك نقاط كافية لذلك.',
-  LOYALTY_ACCOUNT_EXISTS: 'لهذا الحساب حساب ولاء بالفعل.',
   LOYALTY_ACCOUNT_NOT_FOUND: 'حساب الولاء الخاص بك غير مُنشأ بعد.',
   CHALLENGE_NOT_ENDED: 'لم ينتهِ أي تحدٍّ بعد، لذا لا توجد جائزة للمطالبة بها.',
   REFERRER_NOT_FOUND: 'رابط الإحالة هذا غير صالح.',

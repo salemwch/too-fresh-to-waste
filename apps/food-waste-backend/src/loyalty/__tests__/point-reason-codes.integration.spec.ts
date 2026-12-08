@@ -273,32 +273,6 @@ describe('Points transaction reason codes - against a real MongoDB replica set',
     });
   });
 
-  describe('account creation', () => {
-    it('codes the welcome bonus, with no params', async () => {
-      const userId = new Types.ObjectId();
-
-      await loyalty.createLoyaltyAccount({ userId: userId.toHexString() });
-
-      const row = await lastRowOf(userId);
-      expect(row).toMatchObject({ reasonCode: 'WELCOME_BONUS', reason: 'Welcome bonus' });
-      expect(row).not.toHaveProperty('reasonParams');
-    });
-
-    it("codes the referrer's signup referral bonus", async () => {
-      const referrer = await accountFor();
-      const userId = new Types.ObjectId();
-
-      await loyalty.createLoyaltyAccount({
-        userId: userId.toHexString(),
-        referredBy: referrer.toHexString(),
-      });
-
-      const row = await lastRowOf(referrer);
-      expect(row).toMatchObject({ reasonCode: 'REFERRAL_BONUS', reason: 'Referral bonus' });
-      expect(row).not.toHaveProperty('reasonParams');
-    });
-  });
-
   describe('gamification', () => {
     it('codes the daily login streak with the day reached', async () => {
       const now = new Date();

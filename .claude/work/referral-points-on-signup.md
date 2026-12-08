@@ -78,6 +78,13 @@ purchase, no sale, no time limit.
   referrer ACTIVE; shop approved, referrer ACTIVE), so a referral it cannot pay
   never takes one of the 500 places. Proven by two full-batch cases in
   `referral-signup-payout`, each red with its condition removed.
+- 2026-12-08 (owner: "remove it if not used by web or mobile"):
+  `POST /loyalty/account` removed with its DTO, shared schema, error code and
+  spec entry; no app called it. The admin's `POST /loyalty/points/add/:userId`
+  stays (admin only). Stored `WELCOME_BONUS` / `REFERRAL_BONUS` rows keep their
+  codes and labels. Proven in `hero-wall.integration.spec.ts` over HTTP: the
+  route answers 404 and pays nobody; the admin adds points; consumer, merchant,
+  moderator get 403, signed out 401. Both red when mutated.
 
 ## Open questions
 
@@ -90,6 +97,5 @@ purchase, no sale, no time limit.
   its payment refused (referrer not ACTIVE, friend with no points account) was
   read again each night, so 500 of them would have starved the rest. See
   Decisions.
-- Non-blocking, noticed, not in scope (owner): `POST /loyalty/account` with
-  `referredBy` still pays the legacy 200-point `REFERRAL_BONUS` to any user id
-  named, for a caller with no points account yet (in practice a merchant).
+- Resolved 2026-12-08: the old `POST /loyalty/account` (200 points to any
+  `referredBy`, a 100-point welcome bonus) is removed. See Decisions.

@@ -24,7 +24,6 @@ import {
 import { type LoyaltyTier, loyaltyTierFor } from './constants/loyalty-tiers';
 
 import {
-  CreateLoyaltyAccountDto,
   AddPointsDto,
   LoyaltyStatsDto,
   DonatePointsDto,
@@ -49,7 +48,6 @@ import {
   type OrderCompletionWork,
   type OrderEffect,
 } from './utils/order-points-row.util';
-import { PRODUCT_NAME } from '../common/constants/product.constant';
 import { customerImpact } from './utils/customer-impact.util';
 
 /** A customer's rescued food on `GET /loyalty/account`: kg of food, kg of CO2e, litres. */
@@ -136,49 +134,6 @@ export class LoyaltyService {
     private readonly leaderboardCache: LeaderboardCacheService,
     private readonly leaderboardNotification: LeaderboardNotificationService,
   ) {}
-
-  /**
-   * Create a new loyalty account for a user
-   * Awards welcome bonus and handles referral bonuses
-   */
-  async createLoyaltyAccount(createDto: CreateLoyaltyAccountDto): Promise<LoyaltyAccountDocument> {
-    try {
-      const existingAccount = await this.loyaltyModel.findOne({ userId: createDto.userId });
-      if (existingAccount) {
-        throw new BadRequestException(appError('LOYALTY_ACCOUNT_EXISTS'));
-      }
-
-      const loyaltyAccount = new this.loyaltyModel({
-        ...createDto,
-        userId: new Types.ObjectId(createDto.userId),
-        referredBy: createDto.referredBy ? new Types.ObjectId(createDto.referredBy) : undefined,
-        badges: [this.createWelcomeBadge()],
-      });
-
-      const saved = await loyaltyAccount.save();
-
-      // Handle referral bonus if applicable
-      if (createDto.referredBy) {
-        await this.handleReferralBonus(createDto.referredBy, createDto.userId);
-      }
-
-      // Award welcome bonus
-      await this.addPoints(
-        createDto.userId,
-        { amount: 100, reason: 'Welcome bonus' },
-        { code: PointReasonCode.WELCOME_BONUS },
-      );
-
-      this.logger.log(`Loyalty account created for user: ${createDto.userId}`);
-      return saved;
-    } catch (error) {
-      this.logger.error(
-        `Error creating loyalty account: ${error instanceof Error ? error.message : 'Unknown error'}`,
-        error instanceof Error ? error.stack : undefined,
-      );
-      throw error;
-    }
-  }
 
   /**
    * Retrieve a user's loyalty account
@@ -741,36 +696,6 @@ export class LoyaltyService {
   /** The tier `totalPoints` reaches (one table for this service and the migrations). */
   private getCurrentTier(totalPoints: number): LoyaltyTier {
     return loyaltyTierFor(totalPoints);
-  }
-
-  /**
-   * Create welcome badge for new users
-   */
-  private createWelcomeBadge() {
-    return {
-      type: BadgeType.NEWCOMER,
-      earnedAt: new Date(),
-      name: `Welcome to ${PRODUCT_NAME}`,
-      description: 'Joined the fight against food waste',
-      iconUrl: '/badges/newcomer.png',
-    };
-  }
-
-  /**
-   * Handle referral bonus when a new user signs up with a referral
-   */
-  private async handleReferralBonus(referrerId: string, _newUserId: string): Promise<void> {
-    await Promise.all([
-      this.addPoints(
-        referrerId,
-        { amount: 200, reason: 'Referral bonus' },
-        { code: PointReasonCode.REFERRAL_BONUS },
-      ),
-      this.loyaltyModel.findOneAndUpdate(
-        { userId: new Types.ObjectId(referrerId) },
-        { $inc: { referralCount: 1 } },
-      ),
-    ]);
   }
 
   /**

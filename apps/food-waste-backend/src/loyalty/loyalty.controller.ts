@@ -19,7 +19,6 @@ import { Roles } from '../common/decorators/roles.decorator';
 import { PRODUCT_WEBSITE_URL } from '../common/constants/product.constant';
 
 import {
-  CreateLoyaltyAccountDto,
   AddPointsDto,
   DonatePointsDto,
   DonatePointsResponseDto,
@@ -57,17 +56,6 @@ export class LoyaltyController {
   // =============================================================================
   // CORE LOYALTY ENDPOINTS
   // =============================================================================
-
-  @Post('account')
-  @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: 'Create loyalty account' })
-  @ApiResponse({ status: 201, description: 'Loyalty account created successfully' })
-  @ApiResponse({ status: 400, description: 'Account already exists' })
-  async createAccount(@Body() createDto: CreateLoyaltyAccountDto, @GetUser('id') userId: string) {
-    createDto.userId = userId;
-    const account = await this.loyaltyService.createLoyaltyAccount(createDto);
-    return { message: 'Loyalty account created successfully', data: account };
-  }
 
   @Get('account')
   @HttpCode(HttpStatus.OK)

@@ -205,13 +205,12 @@ discounts**.
 
 ### Earning Points
 
-**Welcome Bonus** (`loyalty.service.ts:66`)
-
-- 100 points on account creation
-
-**Legacy Referral** (deprecated - use gamification referrals instead)
-
-- 200 points when referred user signs up
+No points are paid for creating an account. The account is created at sign-up
+(`GamificationService.createLoyaltyAccountForNewUser`, from `user.registered`);
+referrals pay through `ReferralSettlementService` (see Referrals). The old
+`POST /loyalty/account`, which paid a 100-point welcome bonus and 200 points to
+any `referredBy` its caller named, was removed on 2026-12-08: no app called it.
+Rows stored with `WELCOME_BONUS` / `REFERRAL_BONUS` keep their codes.
 
 **Order Completion** (called by OrderService)
 
@@ -464,13 +463,6 @@ authentication required.
 
 ### Core Loyalty
 
-**POST /loyalty/account**
-
-- Summary: Create loyalty account
-- Body: `CreateLoyaltyAccountDto` (userId, optional referredBy)
-- Response: 201 - LoyaltyAccount created with 100 point welcome bonus
-- Error: 400 - Account already exists
-
 **GET /loyalty/account**
 
 - Summary: Get user loyalty account
@@ -639,46 +631,13 @@ if (pointsAccount !== undefined) {
 }
 ```
 
-### 4. UserService Integration
+### 4. Registration
 
-**On user registration** → Handle referral code:
-
-```typescript
-// In user.service.ts register() method
-async register(registerDto: RegisterDto) {
-  // ... user creation ...
-
-  // Create loyalty account
-  const loyaltyDto: CreateLoyaltyAccountDto = {
-    userId: user._id.toString(),
-  };
-
-  // If user provided referral code, find referrer
-  if (registerDto.referralCode) {
-    const referrer = await this.gamificationService.findReferrerByCode(registerDto.referralCode);
-
-    if (referrer) {
-      // Register friend referral
-      await this.gamificationService.registerFriendReferral(
-        referrer.userId.toString(),
-        user._id.toString()
-      );
-
-      // If user is registering as merchant, also register business referral
-      if (registerDto.role === UserRole.MERCHANT) {
-        await this.gamificationService.registerBusinessReferral(
-          referrer.userId.toString(),
-          user._id.toString()
-        );
-      }
-    }
-  }
-
-  await this.loyaltyService.createLoyaltyAccount(loyaltyDto);
-
-  return user;
-}
-```
+`user.registered` → `UserEventsListener`: creates the consumer's points account
+(`createLoyaltyAccountForNewUser`; a merchant gets none), then, with a referral
+code, records the referral (`checkAndRecordReferredIdentity`, then
+`registerFriendReferral` / `registerBusinessReferral`) and pays it at once if
+the person has already joined (`ReferralSettlementService`).
 
 ## Cron Jobs
 
@@ -754,8 +713,6 @@ loyaltyModel.updateMany(
 
 **LoyaltyService:**
 
-- `createLoyaltyAccount()` - Welcome bonus, duplicate detection, referral
-  handling
 - `addPoints()` - Tier multiplier application, point history tracking
 - `donatePoints()` - Conversion rate, pool integration, insufficient points
 - `getCurrentTier()` - Tier thresholds

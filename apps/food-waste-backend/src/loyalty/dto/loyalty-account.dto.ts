@@ -1,5 +1,4 @@
 import type {
-  CreateLoyaltyAccountInput,
   AddPointsInput,
   DonatePointsInput,
   LoyaltyStats,
@@ -16,17 +15,6 @@ import {
   IsDateString,
   IsMongoId,
 } from 'class-validator';
-
-export class CreateLoyaltyAccountDto implements CreateLoyaltyAccountInput {
-  @ApiProperty()
-  @IsMongoId()
-  userId!: string;
-
-  @ApiProperty({ type: String, required: false })
-  @IsOptional()
-  @IsMongoId()
-  referredBy?: string | undefined;
-}
 
 export class AddPointsDto implements AddPointsInput {
   @ApiProperty()
