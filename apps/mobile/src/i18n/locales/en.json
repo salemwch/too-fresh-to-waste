@@ -1453,8 +1453,8 @@
     "copied": "Copied!",
     "copy": "Copy",
     "share": "Share",
-    "referralFriendRule": "Friend buys 2 bags in first month = +50 pts",
-    "referralBusinessRule": "Business sells 14 bags in first month = +50 pts",
+    "referralFriendRule": "A friend signs up and confirms their email = +50 pts each",
+    "referralBusinessRule": "A shop signs up and is approved = +50 pts",
     "streakDays_one": "{{count}} day",
     "streakDays_other": "{{count}} days",
     "streakBags_one": "{{count}} bag",
@@ -1481,7 +1481,10 @@
       "reviewSubmitted": "Review submitted",
       "socialVideo": "Video post approved",
       "socialPhoto": "Photo post approved",
-      "donation": "Donated to community food relief"
+      "donation": "Donated to community food relief",
+      "friendJoined": "A friend joined with your invite",
+      "joinedWithInvite": "Joined with an invite",
+      "shopJoined": "A shop joined with your invite"
     },
     "earnWriteReviewUpTo_one": "Up to {{sign}}{{count}} pt",
     "earnWriteReviewUpTo_other": "Up to {{sign}}{{count}} pts",

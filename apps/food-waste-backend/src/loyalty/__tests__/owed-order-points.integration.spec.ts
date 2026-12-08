@@ -187,14 +187,7 @@ describe('Owed order points are paid from the orders - real MongoDB replica set'
       sideChannel<LeaderboardCacheService>(),
       sideChannel<LeaderboardNotificationService>(),
     );
-    gamification = new (GamificationService as unknown as Ctor<GamificationService>)(
-      accounts,
-      {},
-      {},
-      loyalty,
-      {},
-      cycles,
-    );
+    gamification = new GamificationService(accounts, {} as never, {} as never, loyalty, cycles);
     listener = new OrderEventsListener(
       loyalty,
       gamification,

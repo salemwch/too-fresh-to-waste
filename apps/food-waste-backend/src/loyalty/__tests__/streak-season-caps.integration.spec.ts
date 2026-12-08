@@ -63,7 +63,6 @@ const S2_END = new Date('2027-04-01T00:00:00.000Z');
 /** A stored document, read as data: the spec must compile against the old schema too. */
 type Row = Record<string, unknown>;
 type Stats = Record<string, Record<string, unknown>>;
-type GamificationCtor = new (...args: unknown[]) => GamificationService;
 /** `updatePurchaseStreak` with the pickup's completion time, widened so the spec also runs on HEAD. */
 type PurchaseAt = (
   userId: string,
@@ -311,16 +310,7 @@ describe('Streak caps per season - against a real MongoDB replica set', () => {
       {} as unknown as LeaderboardCacheService,
       {} as unknown as LeaderboardNotificationService,
     );
-    // Built through a widened constructor so this spec also compiles, and
-    // runs, against the service before the season model was injected.
-    gamification = new (GamificationService as unknown as GamificationCtor)(
-      accounts,
-      {},
-      {},
-      loyalty,
-      {},
-      cycles,
-    );
+    gamification = new GamificationService(accounts, {} as never, {} as never, loyalty, cycles);
   });
 
   afterEach(() => {
@@ -1931,9 +1921,6 @@ describe('Streak caps per season - against a real MongoDB replica set', () => {
     const now = new Date('2026-12-15T10:00:00.000Z');
 
     const listenerFor = (): OrderEventsListener => {
-      // Not under test here, and built on models this spec does not create.
-      jest.spyOn(gamification, 'updateFriendBagCount').mockResolvedValue(undefined as never);
-      jest.spyOn(gamification, 'updateBusinessOrderCount').mockResolvedValue(undefined as never);
       return new OrderEventsListener(
         loyalty,
         gamification,

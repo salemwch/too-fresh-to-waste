@@ -194,10 +194,21 @@ export class Tier {
 // GAMIFICATION: Friend Referral Tracking
 // =============================================================================
 
+/**
+ * What a referral waits for before it pays (owner, 2026-12-08): the friend's
+ * account confirmed, or the shop approved. A referral stored without one was
+ * made under the old rule (the friend buys, the shop sells, within 30 days):
+ * it is never paid, and the daily settlement expires it.
+ */
+export enum ReferralQualifier {
+  EMAIL_VERIFIED = 'email_verified',
+  SHOP_APPROVED = 'shop_approved',
+}
+
 export enum FriendReferralStatus {
-  PENDING = 'pending', // Friend signed up, hasn't bought 2 bags yet
-  COMPLETED = 'completed', // Friend bought 2 bags, points awarded
-  EXPIRED = 'expired', // First month passed without 2 bags
+  PENDING = 'pending', // Friend signed up, account not confirmed yet
+  COMPLETED = 'completed', // Friend confirmed, both paid
+  EXPIRED = 'expired', // Made under the old rule and never paid
 }
 
 @Schema({ _id: false })
@@ -208,9 +219,14 @@ export class FriendReferral {
   @Prop({ required: true })
   referredAt!: Date;
 
-  @Prop({ required: true })
-  expiresAt!: Date; // 30 days from referredAt
+  /** Old rule only: its 30-day deadline. A referral under the new rule has none. */
+  @Prop({ type: Date })
+  expiresAt?: Date | undefined;
 
+  @Prop({ type: String, enum: ReferralQualifier })
+  qualifiesOn?: ReferralQualifier | undefined;
+
+  /** Old rule only: the bags the friend bought. */
   @Prop({ required: true, default: 0 })
   friendBagCount!: number;
 
@@ -237,9 +253,9 @@ export class FriendReferral {
 // =============================================================================
 
 export enum BusinessReferralStatus {
-  PENDING = 'pending', // Business signed up, hasn't sold 14 bags in first month from first sale
-  COMPLETED = 'completed', // Business sold 14 bags from first sale, points awarded
-  EXPIRED = 'expired', // 30 days from first sale passed without 14 bags
+  PENDING = 'pending', // Business signed up, no shop approved yet
+  COMPLETED = 'completed', // A shop approved, referrer paid
+  EXPIRED = 'expired', // Made under the old rule and never paid
 }
 
 @Schema({ _id: false })
@@ -253,9 +269,14 @@ export class BusinessReferral {
   @Prop({ required: true })
   referredAt!: Date;
 
-  @Prop({ required: true })
-  expiresAt!: Date; // 30 days from referredAt
+  /** Old rule only: its 30-day deadline. A referral under the new rule has none. */
+  @Prop({ type: Date })
+  expiresAt?: Date | undefined;
 
+  @Prop({ type: String, enum: ReferralQualifier })
+  qualifiesOn?: ReferralQualifier | undefined;
+
+  /** Old rule only: the bags the business sold. */
   @Prop({ required: true, default: 0 })
   businessOrderCount!: number;
 

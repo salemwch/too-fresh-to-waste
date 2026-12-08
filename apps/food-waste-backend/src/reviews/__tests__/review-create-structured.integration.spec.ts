@@ -144,13 +144,13 @@ describe('Creating a review: stars and highlights only (real MongoDB, HTTP)', ()
       sideChannel<LeaderboardCacheService>(),
       sideChannel<LeaderboardNotificationService>(),
     );
-    const gamification = new (GamificationService as unknown as Ctor<GamificationService>)(
-      accounts,
-      {},
-      {},
+    const gamification = new GamificationService(
+      // A model built from the schema alone; the document type is the same at run time.
+      accounts as never,
+      {} as never,
+      {} as never,
       loyalty,
-      {},
-      seasons,
+      seasons as never,
     );
     // The notice job runs as soon as it is queued; what it would send is captured.
     const notifier: ReviewOwnerNotifier = new ReviewOwnerNotifier(

@@ -57,7 +57,6 @@ import { ReviewSchema, ReviewStatus } from '../schemas/review.schema';
 const MONGO_URI = requireMongoTestUri();
 
 type Json = Record<string, unknown>;
-type Ctor<T> = new (...args: unknown[]) => T;
 
 interface Caller {
   userId: string;
@@ -132,13 +131,13 @@ describe('Moderators on the admin reviews page; review points kept (real MongoDB
       sideChannel<LeaderboardCacheService>(),
       sideChannel<LeaderboardNotificationService>(),
     );
-    const gamification = new (GamificationService as unknown as Ctor<GamificationService>)(
-      accounts,
-      {},
-      {},
+    const gamification = new GamificationService(
+      // A model built from the schema alone; the document type is the same at run time.
+      accounts as never,
+      {} as never,
+      {} as never,
       loyalty,
-      {},
-      seasons,
+      seasons as never,
     );
     const service = new ReviewsService(
       reviewModel as never,

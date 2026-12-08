@@ -5777,15 +5777,15 @@
       "eyebrow": "Programme de parrainage",
       "titleStart": "Partagez le lien.",
       "titleEm": "Vous gagnez tous les deux.",
-      "lede": "Invitez un ami avec votre lien de parrainage. Quand il sauve son premier panier, vous gagnez tous les deux des points bonus - et vous vous rapprochez du haut du classement.",
+      "lede": "Invitez un ami avec votre lien de parrainage. Quand il s’inscrit et confirme son e-mail, vous gagnez tous les deux des points bonus - et vous vous rapprochez du haut du classement.",
       "steps": [
         "Partagez votre lien unique avec qui vous voulez",
-        "Il sauve son premier panier - vous gagnez tous les deux des points bonus",
+        "Il s’inscrit et confirme son e-mail - vous gagnez tous les deux des points bonus",
         "Plus de points = meilleur rang = plus gros prix au Drop"
       ],
       "cta": "Télécharger et commencer →",
       "cardPoints": "+50 pts pour vous",
-      "cardNote": "par ami qui sauve son premier panier",
+      "cardNote": "par ami qui s’inscrit, et +50 pour lui",
       "cardFooter": "Votre lien se trouve dans votre profil, dans l’application"
     },
     "finalCta": {

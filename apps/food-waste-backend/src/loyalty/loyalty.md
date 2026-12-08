@@ -13,7 +13,7 @@ donate points to community food relief.
 - Points donation to community food relief (100 points = 1 TND)
 - Gamification: referral codes, login streaks, purchase streaks, review rewards
 - Badge achievements for milestones
-- Friend and business referral tracking with time-bound rewards
+- Friend and business referrals, paid when the person invited joins
 
 ## Architecture
 
@@ -29,7 +29,8 @@ loyalty/
 ├── schemas/
 │   └── loyalty-account.schema.ts  # Mongoose schema with gamification tracking
 └── services/
-    └── gamification.service.ts    # Referrals, streaks, review points, cron jobs
+    ├── gamification.service.ts    # Referral codes and registration, streaks, review points
+    └── referral-settlement.service.ts # Pays a referral when the person joins; daily run
 ```
 
 ### Dependencies
@@ -37,7 +38,7 @@ loyalty/
 - **DonationsModule** - Points donation integration (forwardRef for circular
   dependency)
 - **MongooseModule** - LoyaltyAccount schema registration
-- **@nestjs/schedule** - Cron jobs for expiring stale referrals
+- **@nestjs/schedule** - The daily referral settlement
 
 ## Database Schema
 
@@ -76,11 +77,11 @@ reviewTracking: ReviewTracking           // Review history and points
 - `{ currentTier: 1 }` - Tier filtering
 - `{ referralCode: 1 }` - Unique, sparse (only set when generated)
 - `{ 'friendReferrals.friendUserId': 1 }` - Friend lookup
-- `{ 'friendReferrals.status': 1, 'friendReferrals.expiresAt': 1 }` - Expiry
-  queries
+- `{ 'friendReferrals.status': 1, 'friendReferrals.expiresAt': 1 }` - Pending
+  referrals (daily run) queries
 - `{ 'businessReferrals.businessUserId': 1 }` - Business lookup
-- `{ 'businessReferrals.status': 1, 'businessReferrals.expiresAt': 1 }` - Expiry
-  queries
+- `{ 'businessReferrals.status': 1, 'businessReferrals.expiresAt': 1 }` -
+  Pending referrals (daily run) queries
 
 ### Sub-Schemas
 
@@ -118,29 +119,31 @@ for them, for a code it does not know, and for the free-text codes
 reason as a required third argument, so a new caller cannot skip it. Covered by
 `__tests__/point-reason-codes.integration.spec.ts`.
 
-**FriendReferral** (`loyalty-account.schema.ts:86`)
+**FriendReferral** (`loyalty-account.schema.ts`)
 
 ```typescript
 friendUserId: ObjectId
 referredAt: Date
-expiresAt: Date              // 30 days from referredAt
-friendBagCount: number       // Progress: 0-10
+qualifiesOn?: 'email_verified' // absent: made under the old rule, never paid
+expiresAt?: Date             // old rule only
+friendBagCount: number       // old rule only
 status: 'pending' | 'completed' | 'expired'
 completedAt?: Date
-pointsAwarded: number        // 15 points when completed
+pointsAwarded: number        // 50 when completed
 ```
 
-**BusinessReferral** (`loyalty-account.schema.ts:120`)
+**BusinessReferral** (`loyalty-account.schema.ts`)
 
 ```typescript
 businessUserId: ObjectId
-establishmentId?: ObjectId
+establishmentId?: ObjectId   // the approved shop that paid it
 referredAt: Date
-expiresAt: Date              // 30 days from referredAt
-businessOrderCount: number   // Progress: 0-30
+qualifiesOn?: 'shop_approved'  // absent: made under the old rule, never paid
+expiresAt?: Date             // old rule only
+businessOrderCount: number   // old rule only
 status: 'pending' | 'completed' | 'expired'
 completedAt?: Date
-pointsAwarded: number        // 30 points when completed
+pointsAwarded: number        // 50 when completed
 ```
 
 **LoginStreak** (`loyalty-account.schema.ts:151`)
@@ -265,54 +268,36 @@ Constants defined in `gamification.service.ts:17`
 - New users enter code during signup
 - Endpoint: `GET /loyalty/referral-code` returns user's code
 
-### 2. Friend Referral Program
+### 2. Referrals pay when the person joins (owner, 2026-12-08)
 
-**Rules:**
+`ReferralSettlementService`, points in `constants/referral-points.ts`. No
+purchase, no sale, no deadline, no limit per referrer.
 
-- Friend must buy **10 bags** within **30 days** of signup
-- Referrer earns **15 points** when completed
-- Status: PENDING → COMPLETED or EXPIRED
+- **A friend** (a consumer who signs up with the code): once their account is
+  ACTIVE and its email verified (a Google sign-up is verified at once), the
+  referrer gets 50 (`FRIEND_JOINED`) and the friend 50 (`JOINED_WITH_INVITE`).
+- **A shop** (a merchant who signs up with the code): once they have an ACTIVE
+  shop (approved by an admin), the referrer gets 50 (`SHOP_JOINED`). The
+  merchant gets nothing; merchants have no points account.
+- A referrer whose own account is not ACTIVE is not paid; the referral waits.
 
-**Flow:**
+**When it pays:** at registration when the person has already joined;
+`user.status_written` (email confirmation, Google take-over) and
+`admin.establishment.approved` (`ReferralEventsListener`); and the daily run
+(`settleDailyReferrals`, midnight, lock `loyalty.referral-settlement`) for what
+the events missed. The claim PENDING -> COMPLETED and every credit commit in one
+transaction, so a referral pays once however often it runs.
 
-1. Friend signs up with referral code → `registerFriendReferral()`
-2. Each time friend picks up order → `updateFriendBagCount()` (called from
-   OrderService)
-3. When `friendBagCount >= 10` → Award points, mark COMPLETED
-4. If 30 days pass without completion → Cron job marks EXPIRED
-
-**Integration Point:** OrderService must call
-`gamificationService.updateFriendBagCount(userId, bagsCount)` on pickup
-confirmation
-
-### 3. Business Referral Program
-
-**Rules:**
-
-- Business must complete **30 orders** within **30 days** of signup
-- Referrer earns **30 points** when completed
-- Status: PENDING → COMPLETED or EXPIRED
-
-**Flow:**
-
-1. Business signs up with referral code → `registerBusinessReferral()`
-2. Each time business completes order → `updateBusinessOrderCount()` (called
-   from OrderService)
-3. When `businessOrderCount >= 30` → Award points, mark COMPLETED
-4. If 30 days pass without completion → Cron job marks EXPIRED
-
-**Integration Point:** OrderService must call
-`gamificationService.updateBusinessOrderCount(merchantUserId)` on pickup
-confirmation
+**Referrals made before the change** carry no `qualifiesOn`: they are never paid
+(owner, 2026-12-08), and the daily run marks them EXPIRED.
 
 ### Order completion work is retried from MongoDB
 
 `order.completed` runs in process (EventEmitter2), so nothing redelivers it. The
 order's points row is written with `completionPending` (merchant, completion
 time, bags, `nextAttemptAt`), in the same update as the points. When every step
-(friend bag count, purchase streak, business order count, community goal, season
-bags, merchant leaderboard) succeeds it is removed; otherwise
-`OrderCompletionSweepTask` (every 5 minutes,
+(purchase streak, community goal, season bags, merchant leaderboard) succeeds it
+is removed; otherwise `OrderCompletionSweepTask` (every 5 minutes,
 `CronSchedule.LOYALTY_ORDER_COMPLETION_SWEEP`) runs the steps again at 5m, 15m,
 1h, 3h and 6h, then parks the row (`parkedAt`) and logs it for a person. Every
 step keys on the order, so a retry pays exactly once.
@@ -330,11 +315,9 @@ starts again at its start, so a failed order is retried. An order of a closed or
 anonymised account (or with no user row) is not paid, and no loyalty account is
 opened for it.
 
-A referral bonus is claimed (PENDING -> COMPLETED) and paid in one transaction.
-A payment that fails rolls the claim back and fails the order's step, so the
-order's retry claims and pays it, once.
+An order no longer counts toward a referral (see 2.).
 
-### 4. Login Streak
+### 3. Login Streak
 
 **Rules:**
 
@@ -361,7 +344,7 @@ order's retry claims and pays it, once.
 **Integration Point:** AuthService should call
 `gamificationService.recordDailyLogin(userId)` after successful login
 
-### 5. Purchase Streak
+### 4. Purchase Streak
 
 **Rules:**
 
@@ -387,7 +370,7 @@ order's retry claims and pays it, once.
 `gamificationService.updatePurchaseStreak(userId, bagsCount)` on pickup
 confirmation
 
-### 6. Review Rewards
+### 5. Review Rewards
 
 **Rules:**
 
@@ -615,18 +598,10 @@ async confirmPickup(orderId: string) {
   const order = await this.orderModel.findById(orderId).populate('userId');
   const userId = order.userId._id.toString();
 
-  // 1. Update friend referral progress (if referred user)
-  await this.gamificationService.updateFriendBagCount(userId, order.bagsCount);
-
-  // 2. Update business referral progress (if merchant)
-  if (order.merchantUserId) {
-    await this.gamificationService.updateBusinessOrderCount(order.merchantUserId.toString());
-  }
-
-  // 3. Update purchase streak
+  // 1. Update purchase streak (an order no longer counts toward a referral)
   await this.gamificationService.updatePurchaseStreak(userId, order.bagsCount);
 
-  // 4. Award order points (if applicable). The third argument is required:
+  // 2. Award order points (if applicable). The third argument is required:
   // the reason code the apps translate (see PointTransaction above).
   await this.loyaltyService.addPoints(
     userId,

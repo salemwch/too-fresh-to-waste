@@ -130,13 +130,12 @@ describe('Social post points (real MongoDB, HTTP)', () => {
       sideChannel<LeaderboardCacheService>(),
       sideChannel<LeaderboardNotificationService>(),
     );
-    const gamification = new (GamificationService as unknown as Ctor<GamificationService>)(
+    const gamification = new GamificationService(
       accounts,
-      {},
-      {},
+      {} as never,
+      {} as never,
       loyalty,
-      {},
-      {},
+      {} as never,
     );
     const service = new (SocialPostsService as unknown as Ctor<SocialPostsService>)(
       claims,

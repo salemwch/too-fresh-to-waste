@@ -5772,15 +5772,15 @@
       "eyebrow": "Referral Program",
       "titleStart": "Share the link.",
       "titleEm": "Both win.",
-      "lede": "Invite a friend with your personal referral link. When they save their first bag, you both earn bonus points - pushing you closer to the top of the Drop.",
+      "lede": "Invite a friend with your personal referral link. When they join and confirm their email, you both earn bonus points - pushing you closer to the top of the Drop.",
       "steps": [
         "Share your unique link with anyone",
-        "They rescue their first bag - you both earn bonus points",
+        "They join and confirm their email - you both earn bonus points",
         "More points = higher rank = bigger prizes in the Drop"
       ],
       "cta": "Download & start collecting →",
       "cardPoints": "+50 pts for you",
-      "cardNote": "per friend who saves their first bag",
+      "cardNote": "per friend who joins, and +50 for them",
       "cardFooter": "Your link is available in your profile inside the app"
     },
     "finalCta": {

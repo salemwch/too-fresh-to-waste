@@ -122,21 +122,15 @@ export interface GamificationStats {
     pending: number;
     completed: number;
     pointsReward: number;
-    pendingDetails: Array<{
-      friendBagCount: number;
-      bagsRequired: number;
-      expiresAt: string;
-    }>;
+    /** Each invited friend not yet confirmed: a referral pays when they are. */
+    pendingDetails: Array<{ referredAt: string }>;
   };
   businessReferrals: {
     pending: number;
     completed: number;
     pointsReward: number;
-    pendingDetails: Array<{
-      businessOrderCount: number;
-      ordersRequired: number;
-      expiresAt: string;
-    }>;
+    /** Each invited shop not yet approved: a referral pays when it is. */
+    pendingDetails: Array<{ referredAt: string }>;
   };
   loginStreak: {
     currentStreak: number;

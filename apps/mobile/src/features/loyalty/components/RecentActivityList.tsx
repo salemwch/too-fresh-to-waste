@@ -98,6 +98,9 @@ export const REASON_LABELS: Readonly<Record<PointReasonCode, ReasonLabel>> = {
   [PointReasonCode.SOCIAL_PHOTO]: { labelKey: 'loyalty.activity.socialPhoto' },
   [PointReasonCode.DONATION]: { labelKey: 'loyalty.activity.donation' },
   [PointReasonCode.DONATION_MESSAGE]: { labelKey: null },
+  [PointReasonCode.FRIEND_JOINED]: { labelKey: 'loyalty.activity.friendJoined' },
+  [PointReasonCode.JOINED_WITH_INVITE]: { labelKey: 'loyalty.activity.joinedWithInvite' },
+  [PointReasonCode.SHOP_JOINED]: { labelKey: 'loyalty.activity.shopJoined' },
   [PointReasonCode.ADMIN_ADJUSTMENT]: { labelKey: null },
 };
 

@@ -16,6 +16,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types, PipelineStage } from 'mongoose';
 
 import {
+  ADMIN_ESTABLISHMENT_APPROVED_EVENT,
   AdminEstablishmentApprovedEvent,
   AdminEstablishmentRejectedEvent,
   AdminEstablishmentStatusChangedEvent,
@@ -1996,7 +1997,7 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
 
       if (approveDto.approved) {
         await this.eventBus.emit(
-          'admin.establishment.approved',
+          ADMIN_ESTABLISHMENT_APPROVED_EVENT,
           new AdminEstablishmentApprovedEvent(
             establishment._id.toString(),
             adminId,

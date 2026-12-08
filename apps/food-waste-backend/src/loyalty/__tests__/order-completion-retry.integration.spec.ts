@@ -4,8 +4,8 @@
  *
  * Every event runs in process (EventEmitter2, since the RabbitMQ transport was
  * removed on 2026-10-26): nothing redelivers it. Once an order's points are
- * paid, the rest of its work (friend bag count, purchase streak, business
- * order count, community goal, season bags) must not be lost when a step
+ * paid, the rest of its work (purchase streak, community goal, season bags)
+ * must not be lost when a step
  * fails. The order's points row carries what the retry needs
  * (`completionPending`), written in the same update as the points, and a
  * catch-up sweep runs the steps again until they all succeed. Every step keys
@@ -124,7 +124,11 @@ describe('A failed order.completed step is retried from MongoDB - real MongoDB r
 
   const inMinutes = (minutes: number): Date => new Date(Date.now() + minutes * MINUTE_MS);
 
-  /** A friend referral and a business referral this order feeds, a goal and a season. */
+  /**
+   * A goal and a season, and a friend and a business referral of the buyer and
+   * the shop: an order no longer counts toward either (a referral pays when the
+   * invited person joins, `referral-signup-payout.integration.spec.ts`).
+   */
   const setUp = async (
     business: Row = {},
   ): Promise<{ userId: string; referrerId: string; merchantId: string; orderId: string }> => {
@@ -195,10 +199,10 @@ describe('A failed order.completed step is retried from MongoDB - real MongoDB r
     };
   };
 
-  /** 1 bag: the friend count, 15 streak bags (one bonus), the business count, goal, season. */
+  /** 1 bag: 15 streak bags (one bonus), goal, season; the referrals untouched. */
   const ALL_DONE_ONCE = {
-    friendBagCount: 1,
-    businessOrderCount: 1,
+    friendBagCount: 0,
+    businessOrderCount: 0,
     streakBags: 0,
     goalCount: 1,
     seasonBagProgress: 1,
@@ -240,14 +244,7 @@ describe('A failed order.completed step is retried from MongoDB - real MongoDB r
       sideChannel<LeaderboardCacheService>(),
       sideChannel<LeaderboardNotificationService>(),
     );
-    gamification = new (GamificationService as unknown as Ctor<GamificationService>)(
-      accounts,
-      {},
-      {},
-      loyalty,
-      {},
-      cycles,
-    );
+    gamification = new GamificationService(accounts, {} as never, {} as never, loyalty, cycles);
     const voting = new (VotingService as unknown as Ctor<VotingService>)(
       cycles,
       { findOne: jest.fn().mockResolvedValue(null) },
@@ -275,28 +272,27 @@ describe('A failed order.completed step is retried from MongoDB - real MongoDB r
     await connection.close();
   });
 
-  describe.each([
-    ['the friend bag count', 'updateFriendBagCount'],
-    ['the purchase streak', 'updatePurchaseStreak'],
-    ['the business order count', 'updateBusinessOrderCount'],
-  ] as const)('%s fails once on the in-process event', (_label, step) => {
-    it('the sweep finishes the order, every counter changes once, and nothing is left pending', async () => {
-      const { userId, referrerId, merchantId, orderId } = await setUp();
-      jest.spyOn(gamification, step).mockRejectedValueOnce(new Error('write conflict'));
+  describe.each([['the purchase streak', 'updatePurchaseStreak']] as const)(
+    '%s fails once on the in-process event',
+    (_label, step) => {
+      it('the sweep finishes the order, every counter changes once, and nothing is left pending', async () => {
+        const { userId, referrerId, merchantId, orderId } = await setUp();
+        jest.spyOn(gamification, step).mockRejectedValueOnce(new Error('write conflict'));
 
-      await listener.handleOrderCompletedLegacy(completed(userId, orderId, merchantId, 1));
-      expect(await orderRow(userId, orderId)).toHaveProperty('completionPending');
+        await listener.handleOrderCompletedLegacy(completed(userId, orderId, merchantId, 1));
+        expect(await orderRow(userId, orderId)).toHaveProperty('completionPending');
 
-      expect(await sweep(inMinutes(6))).toBe(1);
-      expect(await sweep(inMinutes(60 * 24))).toBe(0);
-      await listener.handleOrderCompletedLegacy(completed(userId, orderId, merchantId, 1));
+        expect(await sweep(inMinutes(6))).toBe(1);
+        expect(await sweep(inMinutes(60 * 24))).toBe(0);
+        await listener.handleOrderCompletedLegacy(completed(userId, orderId, merchantId, 1));
 
-      expect(await countersOf(referrerId, userId)).toEqual(ALL_DONE_ONCE);
-      expect(await rowsWithCode(userId, 'ORDER_PICKUP')).toHaveLength(1);
-      expect(await rowsWithCode(userId, 'PURCHASE_STREAK')).toHaveLength(1);
-      expect(await orderRow(userId, orderId)).not.toHaveProperty('completionPending');
-    });
-  });
+        expect(await countersOf(referrerId, userId)).toEqual(ALL_DONE_ONCE);
+        expect(await rowsWithCode(userId, 'ORDER_PICKUP')).toHaveLength(1);
+        expect(await rowsWithCode(userId, 'PURCHASE_STREAK')).toHaveLength(1);
+        expect(await orderRow(userId, orderId)).not.toHaveProperty('completionPending');
+      });
+    },
+  );
 
   // The community goal and the season bags were "non-blocking": a failure was
   // logged and the order counted as done.
@@ -368,59 +364,43 @@ describe('A failed order.completed step is retried from MongoDB - real MongoDB r
     });
   });
 
-  it('a business referral that completes on the retry pays its bonus once', async () => {
-    const { userId, referrerId, merchantId, orderId } = await setUp({ businessOrderCount: 13 });
-    jest
-      .spyOn(gamification, 'updateBusinessOrderCount')
-      .mockRejectedValueOnce(new Error('write conflict'));
-
-    await listener.handleOrderCompletedLegacy(completed(userId, orderId, merchantId, 1));
-    await Promise.all([sweep(inMinutes(6)), sweep(inMinutes(6))]);
-    await sweep(inMinutes(60 * 24));
-
-    const business = ((await stored(referrerId))['businessReferrals'] as Row[])[0];
-    expect(business).toMatchObject({ businessOrderCount: 14, status: 'completed' });
-    expect(await rowsWithCode(referrerId, 'BUSINESS_REFERRAL')).toHaveLength(1);
-  });
-
   it('an order whose steps all succeed leaves nothing for the sweep', async () => {
     const { userId, merchantId, orderId } = await setUp();
     await listener.handleOrderCompletedLegacy(completed(userId, orderId, merchantId, 1));
-    const friendCount = jest.spyOn(gamification, 'updateFriendBagCount');
+    const streak = jest.spyOn(gamification, 'updatePurchaseStreak');
 
     expect(await sweep(inMinutes(60 * 24))).toBe(0);
 
-    expect(friendCount).not.toHaveBeenCalled();
+    expect(streak).not.toHaveBeenCalled();
     expect(await orderRow(userId, orderId)).not.toHaveProperty('completionPending');
   });
 
   // Mutation: the row is written due now, and the sweep races the first delivery.
   it('the sweep leaves an order alone until its retry is due', async () => {
     const { userId, merchantId, orderId } = await setUp();
-    jest
-      .spyOn(gamification, 'updateBusinessOrderCount')
+    const streak = jest
+      .spyOn(gamification, 'updatePurchaseStreak')
       .mockRejectedValueOnce(new Error('write conflict'));
     await listener.handleOrderCompletedLegacy(completed(userId, orderId, merchantId, 1));
-    const businessCount = jest.spyOn(gamification, 'updateBusinessOrderCount');
-    businessCount.mockClear();
+    streak.mockClear();
 
     expect(await sweep(inMinutes(1))).toBe(0);
 
-    expect(businessCount).not.toHaveBeenCalled();
+    expect(streak).not.toHaveBeenCalled();
   });
 
   it('two sweeps at the same moment run a due order once', async () => {
     const { userId, merchantId, orderId } = await setUp();
-    const friendCount = jest
-      .spyOn(gamification, 'updateFriendBagCount')
+    const streak = jest
+      .spyOn(gamification, 'updatePurchaseStreak')
       .mockRejectedValueOnce(new Error('write conflict'));
     await listener.handleOrderCompletedLegacy(completed(userId, orderId, merchantId, 1));
-    friendCount.mockClear();
+    streak.mockClear();
 
     const done = await Promise.all([sweep(inMinutes(6)), sweep(inMinutes(6))]);
 
     expect(done.reduce((a, b) => a + b, 0)).toBe(1);
-    expect(friendCount).toHaveBeenCalledTimes(1);
+    expect(streak).toHaveBeenCalledTimes(1);
   });
 
   /**
@@ -434,21 +414,27 @@ describe('A failed order.completed step is retried from MongoDB - real MongoDB r
       orderId: new Types.ObjectId().toHexString(),
       merchantId: new Types.ObjectId().toHexString(),
     };
-    const businessCount = jest
-      .spyOn(gamification, 'updateBusinessOrderCount')
-      .mockImplementation(async merchantId => {
-        await Promise.resolve();
-        if (merchantId === poison.merchantId) {
+    const realStreak = gamification.updatePurchaseStreak.bind(gamification);
+    const streak = jest
+      .spyOn(gamification, 'updatePurchaseStreak')
+      .mockImplementation(async (userId, ...rest) => {
+        if (userId === poison.userId) {
           throw new Error('cannot cast');
         }
+        const result = await realStreak(userId, ...rest);
+        return result;
       });
+    const goal = (listener as unknown as { monthlyBagGoalService: MonthlyBagGoalService })
+      .monthlyBagGoalService;
+    const realIncrement = goal.incrementBagCount.bind(goal);
     let healthyFailed = false;
-    jest.spyOn(gamification, 'updateFriendBagCount').mockImplementation(async userId => {
-      await Promise.resolve();
+    jest.spyOn(goal, 'incrementBagCount').mockImplementation(async (bags, userId, claim) => {
       if (userId === healthy.userId && !healthyFailed) {
         healthyFailed = true;
         throw new Error('write conflict');
       }
+      const result = await realIncrement(bags, userId, claim);
+      return result;
     });
     const logError = jest.spyOn((listener as unknown as { logger: Logger }).logger, 'error');
 
@@ -465,7 +451,7 @@ describe('A failed order.completed step is retried from MongoDB - real MongoDB r
     }
 
     expect(await orderRow(healthy.userId, healthy.orderId)).not.toHaveProperty('completionPending');
-    const poisonCalls = businessCount.mock.calls.filter(call => call[0] === poison.merchantId);
+    const poisonCalls = streak.mock.calls.filter(call => call[0] === poison.userId);
     // The in-process delivery, then every retry until parked.
     expect(poisonCalls).toHaveLength(6);
     const parked = (await orderRow(poison.userId, poison.orderId))['completionPending'] as Row;
@@ -475,53 +461,6 @@ describe('A failed order.completed step is retried from MongoDB - real MongoDB r
     expect(logged.some(line => line.includes(poison.orderId) && line.includes('parked'))).toBe(
       true,
     );
-  });
-
-  /**
-   * A referral bonus is claimed (PENDING -> COMPLETED) and paid. The payment
-   * used to run after the claim had committed, and a failed payment was only
-   * logged: the referral stayed COMPLETED and the bonus was never paid. Now
-   * the claim and the payment commit together, so the order's retry pays it.
-   */
-  describe.each([
-    ['friend', 'FRIEND_REFERRAL', 2, {}, 'friendReferrals'],
-    ['business', 'BUSINESS_REFERRAL', 1, { businessOrderCount: 13 }, 'businessReferrals'],
-  ] as const)('a %s referral bonus whose payment fails', (_label, code, bags, business, kind) => {
-    it('leaves the referral PENDING, and the order retry pays the bonus exactly once', async () => {
-      const { userId, referrerId, merchantId, orderId } = await setUp(business);
-      const real = accounts.findOneAndUpdate.bind(accounts) as unknown as (
-        ...args: unknown[]
-      ) => unknown;
-      let failed = 0;
-      jest.spyOn(accounts, 'findOneAndUpdate').mockImplementation(((
-        filter: unknown,
-        update: { $push?: { pointsHistory?: Row } },
-        options: unknown,
-      ) => {
-        if (failed === 0 && update.$push?.pointsHistory?.['reasonCode'] === code) {
-          failed += 1;
-          throw new Error('ledger unavailable');
-        }
-        return real(filter, update, options);
-      }) as never);
-
-      await listener.handleOrderCompletedLegacy(completed(userId, orderId, merchantId, bags));
-
-      expect(failed).toBe(1);
-      const before = ((await stored(referrerId))[kind] as Row[])[0];
-      expect(before).toMatchObject({ status: 'pending' });
-      expect(await rowsWithCode(referrerId, code)).toHaveLength(0);
-      expect(await orderRow(userId, orderId)).toHaveProperty('completionPending');
-
-      expect(await sweep(inMinutes(6))).toBe(1);
-      await sweep(inMinutes(60 * 24));
-      await listener.handleOrderCompletedLegacy(completed(userId, orderId, merchantId, bags));
-
-      const after = ((await stored(referrerId))[kind] as Row[])[0];
-      expect(after).toMatchObject({ status: 'completed', pointsAwarded: 50 });
-      expect(await rowsWithCode(referrerId, code)).toHaveLength(1);
-      expect(await stored(referrerId)).toMatchObject({ availablePoints: 50 });
-    });
   });
 
   // Explains the pipeline the sweep itself sent, not a copy of its $match, so

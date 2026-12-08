@@ -1489,8 +1489,8 @@
     "copied": "Copié !",
     "copy": "Copier",
     "share": "Partager",
-    "referralFriendRule": "Un ami achète 2 sacs le premier mois = +50 pts",
-    "referralBusinessRule": "Un commerce vend 14 sacs le premier mois = +50 pts",
+    "referralFriendRule": "Un ami s’inscrit et confirme son e-mail = +50 pts chacun",
+    "referralBusinessRule": "Un commerce s’inscrit et est approuvé = +50 pts",
     "streakDays_one": "{{count}} jour",
     "streakDays_many": "{{count}} jours",
     "streakDays_other": "{{count}} jours",
@@ -1525,7 +1525,10 @@
       "reviewSubmitted": "Avis publié",
       "socialVideo": "Vidéo approuvée",
       "socialPhoto": "Publication photo approuvée",
-      "donation": "Don pour l’aide alimentaire"
+      "donation": "Don pour l’aide alimentaire",
+      "friendJoined": "Un ami a rejoint avec votre invitation",
+      "joinedWithInvite": "Inscription avec une invitation",
+      "shopJoined": "Un commerce a rejoint avec votre invitation"
     },
     "earnWriteReviewUpTo_one": "Jusqu'à {{sign}}{{count}} pt",
     "earnWriteReviewUpTo_many": "Jusqu'à {{sign}}{{count}} pts",

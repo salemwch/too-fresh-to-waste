@@ -58,4 +58,10 @@ export enum PointReasonCode {
   SOCIAL_VIDEO = 'SOCIAL_VIDEO',
   /** A photo post about an order, approved by an admin or moderator. */
   SOCIAL_PHOTO = 'SOCIAL_PHOTO',
+  /** To the referrer: a friend they invited joined and confirmed their account. */
+  FRIEND_JOINED = 'FRIEND_JOINED',
+  /** To the friend: they joined with an invite and confirmed their account. */
+  JOINED_WITH_INVITE = 'JOINED_WITH_INVITE',
+  /** To the referrer: a shop they invited was approved. */
+  SHOP_JOINED = 'SHOP_JOINED',
 }

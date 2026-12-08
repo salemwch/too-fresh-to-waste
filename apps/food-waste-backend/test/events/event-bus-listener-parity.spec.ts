@@ -50,6 +50,7 @@ import { AdminUserEventsListener as FavoritesAdminUserEventsListener } from '../
 import { ReviewEventListener } from '../../src/listeners/review-event.listener';
 import { AdminUserEventsListener as LoyaltyAdminUserEventsListener } from '../../src/loyalty/listeners/admin-user-events.listener';
 import { OrderEventsListener as LoyaltyOrderEventsListener } from '../../src/loyalty/listeners/order-events.listener';
+import { ReferralEventsListener } from '../../src/loyalty/listeners/referral-events.listener';
 import { UserEventsListener as LoyaltyUserEventsListener } from '../../src/loyalty/listeners/user-events.listener';
 import { LoyaltyModule } from '../../src/loyalty/loyalty.module';
 import { AdminUserEventsListener as NotificationsAdminUserEventsListener } from '../../src/notifications/listeners/admin-user-events.listener';
@@ -129,6 +130,13 @@ const CASES: readonly ParityCase[] = [
     listener: LoyaltyUserEventsListener,
     module: LoyaltyModule,
     events: ['user.registered'],
+  },
+  {
+    // Pays a referral when the friend is confirmed or the shop approved.
+    name: 'loyalty ReferralEventsListener',
+    listener: ReferralEventsListener,
+    module: LoyaltyModule,
+    events: ['user.status_written', 'admin.establishment.approved'],
   },
   {
     name: 'notifications AdminUserEventsListener',

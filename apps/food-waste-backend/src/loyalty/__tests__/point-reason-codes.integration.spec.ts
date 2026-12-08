@@ -26,7 +26,6 @@ import mongoose, { Connection, Model, Types } from 'mongoose';
 
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { OrderCompletedEvent } from '../../common/events';
-import type { CronLockService } from '../../common/services/cron-lock.service';
 import type { MonthlyBagGoalService } from '../../community-goal/community-goal.service';
 import type { DonationsService } from '../../donations/donations.service';
 import type { LeaderboardCacheService } from '../../leaderboard/leaderboard-cache.service';
@@ -43,8 +42,6 @@ import { OrderEventsListener } from '../listeners/order-events.listener';
 import { LoyaltyController } from '../loyalty.controller';
 import { LoyaltyService } from '../loyalty.service';
 import {
-  BusinessReferralStatus,
-  FriendReferralStatus,
   LoyaltyAccountSchema,
   type LoyaltyAccountDocument,
 } from '../schemas/loyalty-account.schema';
@@ -56,7 +53,6 @@ import type { PrizeClaimService } from '../services/prize-claim.service';
 
 const MONGO_URI = requireMongoTestUri();
 const HOUR_MS = 60 * 60 * 1000;
-const DAY_MS = 24 * HOUR_MS;
 
 /** A stored row, read as data: the test must compile against the old schema too. */
 type Row = Record<string, unknown>;
@@ -150,7 +146,6 @@ describe('Points transaction reason codes - against a real MongoDB replica set',
       {} as unknown as Model<ReferredIdentityDocument>,
       {} as unknown as Model<UserDocument>,
       loyalty,
-      {} as unknown as CronLockService,
       seasons,
     );
     listener = new OrderEventsListener(
@@ -358,58 +353,6 @@ describe('Points transaction reason codes - against a real MongoDB replica set',
         bags,
         days: GAMIFICATION_CONSTANTS.PURCHASE_STREAK_DAYS,
       });
-    });
-
-    it('codes a completed friend referral with the bags the friend bought', async () => {
-      const friend = new Types.ObjectId();
-      const bags = GAMIFICATION_CONSTANTS.FRIEND_REFERRAL_BAGS_REQUIRED;
-      const referrer = await accountFor({
-        friendReferrals: [
-          {
-            friendUserId: friend,
-            referredAt: new Date(Date.now() - DAY_MS),
-            expiresAt: new Date(Date.now() + DAY_MS),
-            friendBagCount: 0,
-            status: FriendReferralStatus.PENDING,
-            pointsAwarded: 0,
-          },
-        ],
-      });
-
-      await gamification.updateFriendBagCount(friend.toHexString(), bags, new Date());
-
-      const row = await lastRowOf(referrer);
-      expect(row).toMatchObject({
-        reasonCode: 'FRIEND_REFERRAL',
-        reason: `Friend referral completed: Friend bought ${bags} bags`,
-      });
-      expect(row?.['reasonParams']).toEqual({ bags });
-    });
-
-    it('codes a completed business referral with the bags the business sold', async () => {
-      const business = new Types.ObjectId();
-      const bags = GAMIFICATION_CONSTANTS.BUSINESS_REFERRAL_ORDERS_REQUIRED;
-      const referrer = await accountFor({
-        businessReferrals: [
-          {
-            businessUserId: business,
-            referredAt: new Date(Date.now() - DAY_MS),
-            expiresAt: new Date(Date.now() + DAY_MS),
-            businessOrderCount: 0,
-            status: BusinessReferralStatus.PENDING,
-            pointsAwarded: 0,
-          },
-        ],
-      });
-
-      await gamification.updateBusinessOrderCount(business.toHexString(), bags, new Date());
-
-      const row = await lastRowOf(referrer);
-      expect(row).toMatchObject({
-        reasonCode: 'BUSINESS_REFERRAL',
-        reason: `Business referral completed: Business sold ${bags} bags`,
-      });
-      expect(row?.['reasonParams']).toEqual({ bags });
     });
   });
 

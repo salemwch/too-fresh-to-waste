@@ -1597,8 +1597,8 @@
     "copied": "تم النسخ!",
     "copy": "نسخ",
     "share": "مشاركة",
-    "referralFriendRule": "صديق يشتري كيسين في شهره الأول = 50 نقطة إضافية",
-    "referralBusinessRule": "محل يبيع 14 كيسًا في شهره الأول = 50 نقطة إضافية",
+    "referralFriendRule": "صديق يسجّل ويؤكد بريده الإلكتروني = 50 نقطة لكل منكما",
+    "referralBusinessRule": "محل يسجّل وتتم الموافقة عليه = 50 نقطة إضافية",
     "streakDays_zero": "{{count}} يوم",
     "streakDays_one": "يوم واحد",
     "streakDays_two": "يومان",
@@ -1657,7 +1657,10 @@
       "reviewSubmitted": "تم نشر التقييم",
       "socialVideo": "تمت الموافقة على الفيديو",
       "socialPhoto": "تمت الموافقة على منشور الصورة",
-      "donation": "تبرع للإغاثة الغذائية"
+      "donation": "تبرع للإغاثة الغذائية",
+      "friendJoined": "انضم صديق بدعوتك",
+      "joinedWithInvite": "انضمام بدعوة",
+      "shopJoined": "انضم محل بدعوتك"
     },
     "earnWriteReviewUpTo_zero": "حتى {{sign}}{{count}} نقطة",
     "earnWriteReviewUpTo_one": "حتى {{sign}}{{count}} نقطة",
