@@ -446,6 +446,244 @@ describe('referrals pay when the invited person joins (real MongoDB)', () => {
     });
   });
 
+  describe('every other path', () => {
+    it('an anonymised friend, confirmed: nothing is paid', async () => {
+      const referrer = await aReferrer();
+      const friend = await aUser();
+      await registered(friend, referrer.code);
+
+      await users.updateOne(
+        { _id: friend },
+        { $set: { isEmailVerified: true, status: UserStatus.ANONYMIZED } },
+      );
+      await referralEvents.onStatusWritten(new UserStatusWrittenEvent(friend.toString()));
+      await settlement.runSettlement();
+
+      expect(await pointsOf(referrer.id)).toBe(0);
+      expect(await pointsOf(friend)).toBe(0);
+    });
+
+    it.each([UserStatus.PENDING, UserStatus.BLOCKED, UserStatus.DELETED, UserStatus.ANONYMIZED])(
+      'a %s referrer is not paid, nor the friend, by the event or the daily run',
+      async status => {
+        const referrer = await aReferrer();
+        const friend = await aUser();
+        await registered(friend, referrer.code);
+        await users.updateOne({ _id: referrer.id }, { $set: { status } });
+
+        await confirm(friend);
+        await settlement.runSettlement();
+
+        expect(await pointsOf(referrer.id)).toBe(0);
+        expect(await pointsOf(friend)).toBe(0);
+        expect((await accountOf(referrer.id))?.friendReferrals[0]?.status).toBe(
+          FriendReferralStatus.PENDING,
+        );
+      },
+    );
+
+    it('a payment that fails part way pays nobody, keeps the referral waiting, and the next try pays once', async () => {
+      const referrer = await aReferrer();
+      const friend = await aUser();
+      await registered(friend, referrer.code);
+      await users.updateOne(
+        { _id: friend },
+        { $set: { isEmailVerified: true, status: UserStatus.ACTIVE } },
+      );
+      // The referrer's credit succeeds, then the friend's fails: the claim and
+      // the referrer's credit must roll back with it.
+      const real = LoyaltyService.prototype.creditPointsInTransaction;
+      let failed = false;
+      jest
+        .spyOn(LoyaltyService.prototype, 'creditPointsInTransaction')
+        .mockImplementation(async function (this: LoyaltyService, userId, ...rest) {
+          if (!failed && userId === friend.toString()) {
+            failed = true;
+            throw new Error('ledger unavailable');
+          }
+          const account = await real.call(this, userId, ...rest);
+          return account;
+        });
+
+      await expect(settlement.settleFriendReferral(friend.toString())).rejects.toThrow(
+        'ledger unavailable',
+      );
+      expect(await pointsOf(referrer.id)).toBe(0);
+      expect(await pointsOf(friend)).toBe(0);
+      const waiting = await accountOf(referrer.id);
+      expect(waiting?.friendReferrals[0]?.status).toBe(FriendReferralStatus.PENDING);
+      expect(waiting?.friendReferralsCompleted ?? 0).toBe(0);
+
+      await settlement.runSettlement();
+      await settlement.runSettlement();
+
+      expect(await pointsOf(referrer.id)).toBe(50);
+      expect(await pointsOf(friend)).toBe(50);
+      expect(await codesOf(referrer.id)).toEqual([PointReasonCode.FRIEND_JOINED]);
+    });
+
+    it('a shop payment that fails pays nothing and keeps the referral waiting; the next try pays once', async () => {
+      const referrer = await aReferrer();
+      const merchant = await aUser({ role: 'merchant', status: UserStatus.ACTIVE });
+      const shop = await aShop(merchant, EstablishmentStatus.PENDING);
+      await registered(merchant, referrer.code, 'merchant');
+      jest
+        .spyOn(LoyaltyService.prototype, 'creditPointsInTransaction')
+        .mockRejectedValueOnce(new Error('ledger unavailable'));
+
+      // The approval event logs the failure instead of throwing at the admin.
+      await approved(shop, merchant);
+      expect(await pointsOf(referrer.id)).toBe(0);
+      expect((await accountOf(referrer.id))?.businessReferrals[0]?.status).toBe(
+        BusinessReferralStatus.PENDING,
+      );
+
+      await settlement.runSettlement();
+      await approved(shop, merchant);
+
+      expect(await pointsOf(referrer.id)).toBe(50);
+      expect(await codesOf(referrer.id)).toEqual([PointReasonCode.SHOP_JOINED]);
+    });
+
+    it('a malformed id, or a user nobody invited: nothing is paid and nothing is written', async () => {
+      const referrer = await aReferrer();
+      const stranger = await aUser({ status: UserStatus.ACTIVE, isEmailVerified: true });
+      const before = await accountOf(referrer.id);
+
+      expect(await settlement.settleFriendReferral('not-an-id')).toBe(false);
+      expect(await settlement.settleBusinessReferral('not-an-id')).toBe(false);
+      expect(await settlement.settleFriendReferral(stranger.toString())).toBe(false);
+      expect(await settlement.settleBusinessReferral(stranger.toString())).toBe(false);
+      await referralEvents.onStatusWritten(new UserStatusWrittenEvent('not-an-id'));
+
+      expect(await accountOf(referrer.id)).toEqual(before);
+      expect(await accountOf(stranger)).toBeNull();
+    });
+
+    it('an unknown code, or the referrer naming their own: no referral, no points', async () => {
+      const referrer = await aReferrer();
+      const friend = await aUser({ status: UserStatus.ACTIVE, isEmailVerified: true });
+
+      await registered(friend, 'NOBODY-0000');
+      await registered(referrer.id, referrer.code);
+
+      const account = await accountOf(referrer.id);
+      expect(account?.friendReferrals ?? []).toHaveLength(0);
+      expect(account?.referralCount ?? 0).toBe(0);
+      expect(await pointsOf(referrer.id)).toBe(0);
+    });
+
+    it('a friend already invited by someone else counts for the first referrer only', async () => {
+      const first = await aReferrer();
+      const second = await aReferrer();
+      const friend = await aUser();
+
+      await registered(friend, first.code);
+      await registered(friend, second.code);
+      await confirm(friend);
+      await settlement.runSettlement();
+
+      expect(await pointsOf(first.id)).toBe(50);
+      expect(await pointsOf(second.id)).toBe(0);
+      expect(await pointsOf(friend)).toBe(50);
+      expect((await accountOf(second.id))?.friendReferrals ?? []).toHaveLength(0);
+    });
+
+    it('an inactive shop pays nothing', async () => {
+      const referrer = await aReferrer();
+      const merchant = await aUser({ role: 'merchant', status: UserStatus.ACTIVE });
+      await aShop(merchant, EstablishmentStatus.INACTIVE);
+
+      await registered(merchant, referrer.code, 'merchant');
+      await settlement.runSettlement();
+
+      expect(await pointsOf(referrer.id)).toBe(0);
+    });
+
+    it('a second shop of the same merchant approved later pays nothing more; the paid shop is recorded', async () => {
+      const referrer = await aReferrer();
+      const merchant = await aUser({ role: 'merchant', status: UserStatus.ACTIVE });
+      const firstShop = await aShop(merchant, EstablishmentStatus.PENDING);
+      const secondShop = await aShop(merchant, EstablishmentStatus.PENDING);
+      await registered(merchant, referrer.code, 'merchant');
+
+      await approved(firstShop, merchant);
+      await approved(secondShop, merchant);
+      await settlement.runSettlement();
+
+      expect(await pointsOf(referrer.id)).toBe(50);
+      const referral = (await accountOf(referrer.id))?.businessReferrals[0];
+      expect(referral?.establishmentId).toEqual(firstShop);
+      expect(referral?.pointsAwarded).toBe(50);
+    });
+
+    it('in the daily run, one referral that throws does not stop the others; the next run pays it', async () => {
+      const referrer = await aReferrer();
+      const failing = await aUser();
+      const fine = await aUser();
+      await registered(failing, referrer.code);
+      await registered(fine, referrer.code);
+      for (const friend of [failing, fine]) {
+        await users.updateOne(
+          { _id: friend },
+          { $set: { isEmailVerified: true, status: UserStatus.ACTIVE } },
+        );
+      }
+      const real = settlement.settleFriendReferral.bind(settlement);
+      const settle = jest.spyOn(settlement, 'settleFriendReferral').mockImplementation(async id => {
+        if (id === failing.toString()) {
+          throw new Error('write conflict');
+        }
+        const paid = await real(id);
+        return paid;
+      });
+
+      await settlement.runSettlement();
+      expect(await pointsOf(fine)).toBe(50);
+      expect(await pointsOf(failing)).toBe(0);
+
+      settle.mockRestore();
+      await settlement.runSettlement();
+
+      expect(await pointsOf(failing)).toBe(50);
+      expect(await pointsOf(referrer.id)).toBe(100);
+    });
+
+    it('the loyalty screen counts what will pay: pending under the new rule, completed, never an old-rule one', async () => {
+      const referrer = await aReferrer();
+      const waitingFriend = await aUser();
+      const paidFriend = await aUser();
+      const waitingMerchant = await aUser({ role: 'merchant', status: UserStatus.ACTIVE });
+      await registered(waitingFriend, referrer.code);
+      await registered(paidFriend, referrer.code);
+      await registered(waitingMerchant, referrer.code, 'merchant');
+      await confirm(paidFriend);
+      await accounts.updateOne(
+        { userId: referrer.id },
+        {
+          $push: {
+            friendReferrals: {
+              friendUserId: new Types.ObjectId(),
+              referredAt: new Date(),
+              expiresAt: new Date(Date.now() + 20 * 24 * 60 * 60 * 1000),
+              friendBagCount: 1,
+              status: FriendReferralStatus.PENDING,
+              pointsAwarded: 0,
+            },
+          },
+        },
+      );
+
+      const stats = await gamification.getGamificationStats(referrer.id.toString());
+
+      expect(stats.friendReferrals).toMatchObject({ pending: 1, completed: 1, pointsReward: 50 });
+      expect(stats.friendReferrals.pendingDetails).toEqual([
+        { referredAt: expect.any(String) as string },
+      ]);
+      expect(stats.businessReferrals).toMatchObject({ pending: 1, completed: 0, pointsReward: 50 });
+    });
+  });
+
   describe('the daily run', () => {
     /** `count` confirmed friends, with a points account or without one. */
     const confirmedFriends = async (
