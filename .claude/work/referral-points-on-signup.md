@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: done
 scope: cross-app
 gate:
   pnpm --filter @foodwaste/backend check:ts; test:db:local on the loyalty specs;
@@ -136,7 +136,7 @@ purchase, no sale, no time limit.
       rest.
 - [x] Reason codes renamed with labels in en / fr / ar; the referral sheet and
       the consumer marketing page say the new terms.
-- [ ] Gate green; adversarial lenses once.
+- [x] Gate green; adversarial lenses once.
 
 - 2026-12-09: a shop referral whose shop is never approved has no month, so it
   stays PENDING and never expires (nothing to count against). The daily run
@@ -167,3 +167,6 @@ purchase, no sale, no time limit.
   event, expiry of met referrals) each fail it. Related suites (loyalty, users,
   merchant sign-up, user cascade) 717 / 717. Full `test:db:local`: 255 suites,
   7,662 / 7,662.
+- 2026-12-09: `check:all` green (375 suites, 8,192 tests; no lint warning in the
+  changed files). The four review lenses ran inline in the session, not as
+  separate agents.
