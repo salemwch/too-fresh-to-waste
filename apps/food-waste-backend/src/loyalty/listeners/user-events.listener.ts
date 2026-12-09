@@ -104,9 +104,9 @@ export class UserEventsListener {
         return;
       }
 
-      // Recorded, then paid at once when the person has already joined: a
-      // Google sign-up is confirmed at creation, a shop may be approved before
-      // its owner names a code. Otherwise the confirmation or the approval pays it.
+      // Recorded, then settled at once: a shop may be approved before its
+      // owner names a code, which starts its month now. Otherwise the orders
+      // and the approval settle it (ReferralSettlementService).
       if (role === 'merchant') {
         await this.gamificationService.registerBusinessReferral(
           referrerAccount.userId.toString(),

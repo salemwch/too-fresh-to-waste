@@ -13,7 +13,8 @@ donate points to community food relief.
 - Points donation to community food relief (100 points = 1 TND)
 - Gamification: referral codes, login streaks, purchase streaks, review rewards
 - Badge achievements for milestones
-- Friend and business referrals, paid when the person invited joins
+- Friend and business referrals, paid on the first orders or sales of the person
+  invited, within their first month
 
 ## Architecture
 
@@ -30,7 +31,7 @@ loyalty/
 │   └── loyalty-account.schema.ts  # Mongoose schema with gamification tracking
 └── services/
     ├── gamification.service.ts    # Referral codes and registration, streaks, review points
-    └── referral-settlement.service.ts # Pays a referral when the person joins; daily run
+    └── referral-settlement.service.ts # Pays a referral on first orders / sales; daily run
 ```
 
 ### Dependencies
@@ -124,9 +125,9 @@ reason as a required third argument, so a new caller cannot skip it. Covered by
 ```typescript
 friendUserId: ObjectId
 referredAt: Date
-qualifiesOn?: 'email_verified' // absent: made under the old rule, never paid
-expiresAt?: Date             // old rule only
-friendBagCount: number       // old rule only
+qualifiesOn?: 'first_orders' // absent: old rule, converted or expired by the daily run
+expiresAt?: Date             // end of the friend's month: referredAt + 30 days
+friendBagCount: number       // old rule only, not written any more
 status: 'pending' | 'completed' | 'expired'
 completedAt?: Date
 pointsAwarded: number        // 50 when completed
@@ -138,9 +139,10 @@ pointsAwarded: number        // 50 when completed
 businessUserId: ObjectId
 establishmentId?: ObjectId   // the approved shop that paid it
 referredAt: Date
-qualifiesOn?: 'shop_approved'  // absent: made under the old rule, never paid
-expiresAt?: Date             // old rule only
-businessOrderCount: number   // old rule only
+qualifiesOn?: 'first_sales'  // absent: old rule, converted or expired by the daily run
+windowStartsAt?: Date        // the shop's month starts: first seen approved
+expiresAt?: Date             // end of the shop's month: windowStartsAt + 30 days
+businessOrderCount: number   // old rule only, not written any more
 status: 'pending' | 'completed' | 'expired'
 completedAt?: Date
 pointsAwarded: number        // 50 when completed
@@ -267,28 +269,43 @@ Constants defined in `gamification.service.ts:17`
 - New users enter code during signup
 - Endpoint: `GET /loyalty/referral-code` returns user's code
 
-### 2. Referrals pay when the person joins (owner, 2026-12-08)
+### 2. Referrals pay on first orders and sales (owner, 2026-12-09)
 
-`ReferralSettlementService`, points in `constants/referral-points.ts`. No
-purchase, no sale, no deadline, no limit per referrer.
+`ReferralSettlementService`; points and targets in
+`constants/referral-points.ts` (`REFERRAL_POINTS`, `REFERRAL_TARGET`). No limit
+per referrer. Counted in separate completed orders (status in
+`FULFILLED_ORDER_STATUSES`: picked up, delivered, completed): one order of two
+bags is one; a cancelled, expired, unfinished or refunded order is not counted.
+Counted from the orders collection each time, never from a counter.
 
-- **A friend** (a consumer who signs up with the code): once their account is
-  ACTIVE and its email verified (a Google sign-up is verified at once), the
-  referrer gets 50 (`FRIEND_JOINED`) and the friend 50 (`JOINED_WITH_INVITE`).
-- **A shop** (a merchant who signs up with the code): once they have an ACTIVE
-  shop (approved by an admin), the referrer gets 50 (`SHOP_JOINED`). The
-  merchant gets nothing; merchants have no points account.
-- A referrer whose own account is not ACTIVE is not paid; the referral waits.
+- **A friend** (a consumer who signs up with the code): 2 completed orders
+  placed within 30 days of signing up (`referredAt` to `expiresAt`). The
+  referrer gets 50 (`FRIEND_FIRST_ORDERS`) and the friend 50
+  (`INVITE_FIRST_ORDERS`), both with `params.orders`. The friend's account must
+  be ACTIVE with its email verified.
+- **A shop** (a merchant who signs up with the code): 5 completed orders at the
+  merchant's shops placed within 30 days of the first time one of them is seen
+  approved (`windowStartsAt` to `expiresAt`), not counting the referrer's own
+  orders. The referrer gets 50 (`SHOP_FIRST_SALES`). The merchant gets nothing;
+  merchants have no points account.
+- A referrer whose own account is not ACTIVE is not paid; a referral that met
+  its target waits for them and never expires.
+- One that has not met it is expired by the daily run 2 days after its month
+  ends (`expiryGraceDays`: an order placed inside the month may complete after
+  it). Points already paid are not taken back on a later refund.
 
-**When it pays:** at registration when the person has already joined;
-`user.status_written` (email confirmation, Google take-over) and
-`admin.establishment.approved` (`ReferralEventsListener`); and the daily run
-(`settleDailyReferrals`, midnight, lock `loyalty.referral-settlement`) for what
-the events missed. The claim PENDING -> COMPLETED and every credit commit in one
-transaction, so a referral pays once however often it runs.
+**When it pays:** `order.completed` (the buyer's and the shop's referral),
+`user.status_written` (the friend confirmed or made ACTIVE again) and
+`admin.establishment.approved` (starts the shop's month) in
+`ReferralEventsListener`; and the daily run (`settleDailyReferrals`, midnight,
+lock `loyalty.referral-settlement`) for what the events missed. The claim
+PENDING -> COMPLETED and every credit commit in one transaction, so a referral
+pays once however often it runs.
 
-**Referrals made before the change** carry no `qualifiesOn`: they are never paid
-(owner, 2026-12-08), and the daily run marks them EXPIRED.
+**Referrals made before 2026-12-09** carry no `qualifiesOn`. One still inside
+its old deadline continues under this rule (a friend keeps its deadline, a shop
+starts its month at approval, or at the daily run if already approved); the
+others are marked EXPIRED, never paid.
 
 ### Order completion work is retried from MongoDB
 
@@ -314,7 +331,8 @@ starts again at its start, so a failed order is retried. An order of a closed or
 anonymised account (or with no user row) is not paid, and no loyalty account is
 opened for it.
 
-An order no longer counts toward a referral (see 2.).
+A referral reads completed orders itself (see 2.); this retry has no referral
+step.
 
 ### 3. Login Streak
 
@@ -590,7 +608,7 @@ async confirmPickup(orderId: string) {
   const order = await this.orderModel.findById(orderId).populate('userId');
   const userId = order.userId._id.toString();
 
-  // 1. Update purchase streak (an order no longer counts toward a referral)
+  // 1. Update purchase streak (referrals read the orders themselves)
   await this.gamificationService.updatePurchaseStreak(userId, order.bagsCount);
 
   // 2. Award order points (if applicable). The third argument is required:
@@ -636,45 +654,22 @@ if (pointsAccount !== undefined) {
 `user.registered` → `UserEventsListener`: creates the consumer's points account
 (`createLoyaltyAccountForNewUser`; a merchant gets none), then, with a referral
 code, records the referral (`checkAndRecordReferredIdentity`, then
-`registerFriendReferral` / `registerBusinessReferral`) and pays it at once if
-the person has already joined (`ReferralSettlementService`).
+`registerFriendReferral` / `registerBusinessReferral`, which sets the friend's
+month) and settles it at once: a shop approved before its owner named the code
+starts its month then (`ReferralSettlementService`).
 
 ## Cron Jobs
 
-### Expire Stale Referrals
+### Daily referral settlement
 
-**Schedule:** `@Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)` **Location:**
-`gamification.service.ts:595`
-
-**Purpose:** Mark expired referrals (friend/business) that didn't complete
-within 30 days
-
-**Process:**
-
-1. Find all PENDING friend referrals where `expiresAt < now`
-2. Update status to EXPIRED using arrayFilters
-3. Find all PENDING business referrals where `expiresAt < now`
-4. Update status to EXPIRED using arrayFilters
-5. Log count of expired referrals
-
-**MongoDB Query:**
-
-```typescript
-loyaltyModel.updateMany(
-  {
-    'friendReferrals.status': 'pending',
-    'friendReferrals.expiresAt': { $lt: now },
-  },
-  {
-    $set: { 'friendReferrals.$[elem].status': 'expired' },
-  },
-  {
-    arrayFilters: [
-      { 'elem.status': 'pending', 'elem.expiresAt': { $lt: now } },
-    ],
-  },
-);
-```
+`ReferralSettlementService.settleDailyReferrals`, midnight, under the cron lock
+`loyalty.referral-settlement`. In order: converts old-rule referrals still in
+time and expires the others; starts the month of a shop approved without the
+event; pays every referral whose target is met and whose payment conditions hold
+(each condition read in the same aggregation, so unpayable ones never fill the
+500-row batch); then expires PENDING referrals whose month ended more than 2
+days ago short of their target. A referral that fails is logged and left for the
+next run.
 
 ## Security & Validation
 

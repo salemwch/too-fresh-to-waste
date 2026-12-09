@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: in-progress
 scope: cross-app
 gate:
   pnpm --filter @foodwaste/backend check:ts; test:db:local on the loyalty specs;
@@ -7,6 +7,16 @@ gate:
 ---
 
 ## Intent
+
+**Revised 2026-12-09 (owner): a referral pays after real use, not at sign-up.**
+A friend invited by a consumer: once the friend has 2 separate completed orders
+(picked up or delivered) placed within 30 days of signing up, the referrer and
+the friend each get 50 points. A shop invited by a consumer: once the shop has 5
+separate completed orders placed within 30 days of its approval, the referrer
+gets 50 points. Otherwise the referral expires unpaid. The 2026-12-08 intent
+below is kept for history; where they differ, this paragraph wins.
+
+**2026-12-08 intent (superseded):**
 
 A referral pays when the person invited joins, not when they spend (owner,
 2026-12-08). A friend who joins with a consumer's link: once the friend's
@@ -86,6 +96,55 @@ purchase, no sale, no time limit.
   route answers 404 and pays nobody; the admin adds points; consumer, merchant,
   moderator get 403, signed out 401. Both red when mutated.
 
+- 2026-12-09 (owner, revises the 2026-12-08 intent): paid on orders, not on
+  joining. Answers: separate completed orders count (one order of 2 bags is 1);
+  a friend needs 2 within 30 days of sign-up, a shop 5 within 30 days of its
+  approval; a friend's payment is 50 to each side, a shop's 50 to the referrer;
+  an old-rule referral still inside its deadline continues under the new rule,
+  one past it expires unpaid (reverses "old-rule referrals stay unpaid" for
+  those still in time).
+- 2026-12-09: counted from the orders themselves at payment time (status in
+  `FULFILLED_ORDER_STATUSES`, `createdAt` inside the window; indexes
+  `customerId+status+createdAt`, `merchantId+status+createdAt`), never from
+  counters. Rejected: the old per-event counters (`friendBagCount`,
+  `countedOrderIds`), which needed their own idempotency per order and drift
+  when an event is lost or an order is refunded. A refunded order no longer
+  counts; points already paid are not taken back (order points are not either).
+- 2026-12-09: a shop's own referrer buying at it does not count toward its 5.
+- 2026-12-09: a referral whose window ended is expired by the daily run only
+  after a 2-day grace (an order placed inside the window can complete after it),
+  and only if its count is not met: one met but not payable yet (referrer
+  suspended) waits, as before.
+- 2026-12-09: the three branch-only reason codes are renamed before they ship
+  (`FRIEND_FIRST_ORDERS`, `INVITE_FIRST_ORDERS`, `SHOP_FIRST_SALES`, param
+  `orders`): "joined" no longer says what was paid for. No stored row has them.
+- 2026-12-09: an old-rule shop referral still in time starts its 30 days at
+  approval; if its shop is already approved, at the daily run that converts it.
+
+## Tasks & Acceptance (2026-12-09 revision)
+
+- [ ] Friend: 2 completed orders inside 30 days of sign-up pay 50 + 50, from
+      `order.completed`, the status event and the daily run; once only. One
+      order of 2 bags, a cancelled / expired / refunded / unfinished order, or
+      an order placed after the window does not count.
+- [ ] Shop: the window starts at approval; 5 completed orders inside it pay the
+      referrer 50; the referrer's own orders do not count; orders across the
+      merchant's shops count together; once only.
+- [ ] Daily run: converts old-rule referrals still in time, starts windows the
+      approval event missed, pays what events missed, expires unmet referrals
+      after window + 2 days; a full batch of unpayable ones never starves the
+      rest.
+- [x] Reason codes renamed with labels in en / fr / ar; the referral sheet and
+      the consumer marketing page say the new terms.
+- [ ] Gate green; adversarial lenses once.
+
+- 2026-12-09: a shop referral whose shop is never approved has no month, so it
+  stays PENDING and never expires (nothing to count against). The daily run
+  starts the month of a shop approved without the event.
+- 2026-12-09: the referral sheet, the activity labels and the consumer page say
+  the new terms in en / fr / ar; the leaderboard prize wording on the consumer
+  page is left for the leaves change (Tunisian law), not this one.
+
 ## Open questions
 
 - Non-blocking: the season ranking still counts these points; a fake-account
@@ -99,3 +158,8 @@ purchase, no sale, no time limit.
   Decisions.
 - Resolved 2026-12-08: the old `POST /loyalty/account` (200 points to any
   `referredBy`, a 100-point welcome bonus) is removed. See Decisions.
+
+- Blocking (2026-12-09): the real-MongoDB spec
+  `referral-signup-payout.integration.spec.ts` has not run yet: `test:db:local`
+  needs `REDIS_PASSWORD` in the root `.env` (the running `foodwaste-redis`
+  password). Then the mutation checks on the new lines.

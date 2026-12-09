@@ -19,6 +19,8 @@ export interface Badge {
 /** The numbers in a transaction's reason, for the app to interpolate. */
 export interface PointReasonParams {
   bags?: number;
+  /** Separate completed orders (a referral's first orders or sales). */
+  orders?: number;
   day?: number;
   days?: number;
 }

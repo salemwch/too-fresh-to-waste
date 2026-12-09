@@ -60,7 +60,7 @@ export function formatRelativeTime(dateString: string, t: Translate, locale: str
 /**
  * How each reason code reads. `labelKey: null` is free text a person typed (an
  * admin's note, a donor's message), shown as typed. `param` names the number
- * the label needs: `bags` is its plural count, `day` is interpolated as is.
+ * the label needs: `bags` and `orders` are its plural count, `day` is interpolated as is.
  *
  * A literal table rather than a key built from the code, so the i18n key check
  * (usedKeys.test.ts) sees every key. Typed over every code, so a code added to
@@ -69,7 +69,7 @@ export function formatRelativeTime(dateString: string, t: Translate, locale: str
  */
 interface ReasonLabel {
   labelKey: string | null;
-  param?: 'bags' | 'day';
+  param?: 'bags' | 'orders' | 'day';
 }
 
 export const REASON_LABELS: Readonly<Record<PointReasonCode, ReasonLabel>> = {
@@ -98,9 +98,18 @@ export const REASON_LABELS: Readonly<Record<PointReasonCode, ReasonLabel>> = {
   [PointReasonCode.SOCIAL_PHOTO]: { labelKey: 'loyalty.activity.socialPhoto' },
   [PointReasonCode.DONATION]: { labelKey: 'loyalty.activity.donation' },
   [PointReasonCode.DONATION_MESSAGE]: { labelKey: null },
-  [PointReasonCode.FRIEND_JOINED]: { labelKey: 'loyalty.activity.friendJoined' },
-  [PointReasonCode.JOINED_WITH_INVITE]: { labelKey: 'loyalty.activity.joinedWithInvite' },
-  [PointReasonCode.SHOP_JOINED]: { labelKey: 'loyalty.activity.shopJoined' },
+  [PointReasonCode.FRIEND_FIRST_ORDERS]: {
+    labelKey: 'loyalty.activity.friendFirstOrders',
+    param: 'orders',
+  },
+  [PointReasonCode.INVITE_FIRST_ORDERS]: {
+    labelKey: 'loyalty.activity.inviteFirstOrders',
+    param: 'orders',
+  },
+  [PointReasonCode.SHOP_FIRST_SALES]: {
+    labelKey: 'loyalty.activity.shopFirstSales',
+    param: 'orders',
+  },
   [PointReasonCode.ADMIN_ADJUSTMENT]: { labelKey: null },
 };
 
@@ -124,7 +133,7 @@ function activityLabel(tx: PointTransaction, t: Translate): string {
 
   const value = tx.reasonParams?.[param];
   if (typeof value !== 'number' || !Number.isFinite(value)) return tx.reason;
-  return param === 'bags' ? t(labelKey, { count: value }) : t(labelKey, { day: value });
+  return param === 'day' ? t(labelKey, { day: value }) : t(labelKey, { count: value });
 }
 
 const TRANSACTION_ICONS: Record<

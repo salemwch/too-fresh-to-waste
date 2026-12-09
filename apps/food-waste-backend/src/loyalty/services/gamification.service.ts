@@ -9,7 +9,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { LOYALTY_REVIEWED_ORDER_IDS_MAX } from '../../common/constants/document-limits.constant';
 import { ClientSession, Model, Types } from 'mongoose';
 
-import { REFERRAL_POINTS } from '../constants/referral-points';
+import { REFERRAL_POINTS, referralWindowEnd } from '../constants/referral-points';
 import { REVIEW_POINTS } from '../constants/review-points';
 import {
   SOCIAL_POST_POINTS,
@@ -327,10 +327,12 @@ export class GamificationService {
           friendReferrals: {
             friendUserId: friendObjectId,
             referredAt: now,
+            // The friend's month: their first orders must be placed before this.
+            expiresAt: referralWindowEnd(now),
             friendBagCount: 0,
             status: FriendReferralStatus.PENDING,
-            // Paid when the friend's account is confirmed (ReferralSettlementService).
-            qualifiesOn: ReferralQualifier.EMAIL_VERIFIED,
+            // Paid on the friend's first completed orders (ReferralSettlementService).
+            qualifiesOn: ReferralQualifier.FIRST_ORDERS,
             pointsAwarded: 0,
           },
         },
@@ -393,8 +395,9 @@ export class GamificationService {
           referredAt: now,
           businessOrderCount: 0,
           status: BusinessReferralStatus.PENDING,
-          // Paid when an admin approves a shop of theirs (ReferralSettlementService).
-          qualifiesOn: ReferralQualifier.SHOP_APPROVED,
+          // The month starts when a shop of theirs is approved, and pays on its
+          // first completed sales (ReferralSettlementService).
+          qualifiesOn: ReferralQualifier.FIRST_SALES,
           pointsAwarded: 0,
         },
       },
@@ -1105,8 +1108,8 @@ export class GamificationService {
       throw new NotFoundException(appError('LOYALTY_ACCOUNT_NOT_FOUND'));
     }
 
-    // Pending means it will pay: one made under the old rule (no qualifiesOn)
-    // never will, and the daily settlement expires it.
+    // Pending means it can still pay: one made under the old rule (no
+    // qualifiesOn) is moved to the new rule or expired by the daily settlement.
     const now = new Date();
     const openFriends = (account.friendReferrals ?? []).filter(
       r => r.status === FriendReferralStatus.PENDING && r.qualifiesOn !== undefined,
