@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: in-review
 scope: cross-app
 gate:
   pnpm --filter @foodwaste/backend check:ts; test:db:local on the loyalty specs;
@@ -123,14 +123,14 @@ purchase, no sale, no time limit.
 
 ## Tasks & Acceptance (2026-12-09 revision)
 
-- [ ] Friend: 2 completed orders inside 30 days of sign-up pay 50 + 50, from
+- [x] Friend: 2 completed orders inside 30 days of sign-up pay 50 + 50, from
       `order.completed`, the status event and the daily run; once only. One
       order of 2 bags, a cancelled / expired / refunded / unfinished order, or
       an order placed after the window does not count.
-- [ ] Shop: the window starts at approval; 5 completed orders inside it pay the
+- [x] Shop: the window starts at approval; 5 completed orders inside it pay the
       referrer 50; the referrer's own orders do not count; orders across the
       merchant's shops count together; once only.
-- [ ] Daily run: converts old-rule referrals still in time, starts windows the
+- [x] Daily run: converts old-rule referrals still in time, starts windows the
       approval event missed, pays what events missed, expires unmet referrals
       after window + 2 days; a full batch of unpayable ones never starves the
       rest.
@@ -159,7 +159,11 @@ purchase, no sale, no time limit.
 - Resolved 2026-12-08: the old `POST /loyalty/account` (200 points to any
   `referredBy`, a 100-point welcome bonus) is removed. See Decisions.
 
-- Blocking (2026-12-09): the real-MongoDB spec
-  `referral-signup-payout.integration.spec.ts` has not run yet: `test:db:local`
-  needs `REDIS_PASSWORD` in the root `.env` (the running `foodwaste-redis`
-  password). Then the mutation checks on the new lines.
+- Resolved (2026-12-09): `test:db:local` runs once the root `.env` carries
+  `REDIS_PASSWORD` (owner set it to the backend's and recreated Redis).
+  `referral-signup-payout.integration.spec.ts`: 85 / 85 on real MongoDB; 15 hand
+  mutations of the rule (statuses, month bounds, grace, targets, referrer's own
+  orders, deleted orders, month restart, old-rule deadline, confirmation, order
+  event, expiry of met referrals) each fail it. Related suites (loyalty, users,
+  merchant sign-up, user cascade) 717 / 717. Full `test:db:local`: 255 suites,
+  7,662 / 7,662.

@@ -72,6 +72,8 @@ import {
 const MONGO_URI = requireMongoTestUri();
 const DAY = 24 * 60 * 60 * 1000;
 const daysAgo = (days: number): Date => new Date(Date.now() - days * DAY);
+// Orders are moved in time through the driver: Mongoose drops `createdAt` from
+// an update (timestamps make it immutable), so the model would change nothing.
 
 describe('referrals pay on the first orders of the person invited (real MongoDB)', () => {
   let connection: Connection;
@@ -199,6 +201,7 @@ describe('referrals pay on the first orders of the person invited (real MongoDB)
     await orders.collection.insertOne({
       _id,
       orderNumber: `REF-${process.pid}-${++seq}`,
+      pickupDetails: { qrCode: `QR-${_id.toHexString()}` },
       customerId: spec.customer,
       merchantId: spec.merchant ?? new Types.ObjectId(),
       establishmentId: spec.shop ?? new Types.ObjectId(),
@@ -578,7 +581,7 @@ describe('referrals pay on the first orders of the person invited (real MongoDB)
       const first = await completes({ customer: friend });
       await completes({ customer: friend });
 
-      await orders.updateOne({ _id: first }, { $set: { status: OrderStatus.REFUNDED } });
+      await orders.collection.updateOne({ _id: first }, { $set: { status: OrderStatus.REFUNDED } });
       await settlement.runSettlement();
 
       expect(await pointsOf(referrer.id)).toBe(50);
@@ -594,7 +597,10 @@ describe('referrals pay on the first orders of the person invited (real MongoDB)
       await friendBuys(friend, 2);
       expect(await pointsOf(referrer.id)).toBe(0);
       await friendMonth(referrer.id, friend, daysAgo(40), daysAgo(10));
-      await orders.updateMany({ customerId: friend }, { $set: { createdAt: daysAgo(20) } });
+      await orders.collection.updateMany(
+        { customerId: friend },
+        { $set: { createdAt: daysAgo(20) } },
+      );
 
       // Met, so the daily run never expires it while it waits.
       await settlement.runSettlement();
@@ -664,7 +670,10 @@ describe('referrals pay on the first orders of the person invited (real MongoDB)
         await friendBuys(friend, 2);
         // Both placed inside a month that ended 10 days ago: met, so never expired.
         await friendMonth(referrer.id, friend, daysAgo(40), daysAgo(10));
-        await orders.updateMany({ customerId: friend }, { $set: { createdAt: daysAgo(20) } });
+        await orders.collection.updateMany(
+          { customerId: friend },
+          { $set: { createdAt: daysAgo(20) } },
+        );
         await settlement.runSettlement();
         expect(await pointsOf(referrer.id)).toBe(0);
         expect(await pointsOf(friend)).toBe(0);
@@ -682,6 +691,8 @@ describe('referrals pay on the first orders of the person invited (real MongoDB)
       const referrer = await aReferrer();
       const friend = await aUser();
       await registered(friend, referrer.code);
+      // Sign-up opens the friend's points account; this friend has lost it.
+      await accounts.deleteOne({ userId: friend });
       await users.updateOne(
         { _id: friend },
         { $set: { isEmailVerified: true, status: UserStatus.ACTIVE } },
@@ -975,7 +986,10 @@ describe('referrals pay on the first orders of the person invited (real MongoDB)
       expect((await shopReferral(referrer.id))?.status).toBe(BusinessReferralStatus.PENDING);
 
       await shopMonth(referrer.id, merchant, daysAgo(33), daysAgo(3));
-      await orders.updateMany({ merchantId: merchant }, { $set: { createdAt: daysAgo(10) } });
+      await orders.collection.updateMany(
+        { merchantId: merchant },
+        { $set: { createdAt: daysAgo(10) } },
+      );
       await settlement.runSettlement();
       expect((await shopReferral(referrer.id))?.status).toBe(BusinessReferralStatus.EXPIRED);
 
@@ -988,7 +1002,10 @@ describe('referrals pay on the first orders of the person invited (real MongoDB)
       const { merchant, shop } = await anApprovedMerchantOf(referrer);
       await users.updateOne({ _id: referrer.id }, { $set: { status: UserStatus.SUSPENDED } });
       await shopSells(merchant, shop, 5);
-      await orders.updateMany({ merchantId: merchant }, { $set: { createdAt: daysAgo(20) } });
+      await orders.collection.updateMany(
+        { merchantId: merchant },
+        { $set: { createdAt: daysAgo(20) } },
+      );
       await shopMonth(referrer.id, merchant, daysAgo(40), daysAgo(10));
 
       await settlement.runSettlement();
@@ -1043,6 +1060,31 @@ describe('referrals pay on the first orders of the person invited (real MongoDB)
 
       expect(first).toBeInstanceOf(Date);
       expect((await shopReferral(referrer.id))?.windowStartsAt).toEqual(first);
+    });
+
+    it('a call that read the referral before another started its month keeps that month', async () => {
+      const referrer = await aReferrer();
+      const { merchant } = await anApprovedMerchantOf(referrer);
+      const started = await shopReferral(referrer.id);
+      // The read a second call made before the first call's write landed: no month yet.
+      const stale = await accounts
+        .findOne({ userId: referrer.id })
+        .select({ userId: 1, businessReferrals: 1 })
+        .lean();
+      for (const referral of stale?.businessReferrals ?? []) {
+        delete referral.windowStartsAt;
+        delete referral.expiresAt;
+      }
+      jest.spyOn(accounts, 'findOne').mockReturnValueOnce({
+        select: () => ({ lean: () => stale }),
+      } as never);
+
+      await new Promise(resolve => setTimeout(resolve, 5));
+      await settlement.settleBusinessReferral(merchant.toString());
+
+      const after = await shopReferral(referrer.id);
+      expect(after?.windowStartsAt).toEqual(started?.windowStartsAt);
+      expect(after?.expiresAt).toEqual(started?.expiresAt);
     });
   });
 
@@ -1430,6 +1472,7 @@ describe('referrals pay on the first orders of the person invited (real MongoDB)
         ids.flatMap(customerId =>
           [1, 2].map(() => ({
             orderNumber: `BULK-${new Types.ObjectId().toHexString()}`,
+            pickupDetails: { qrCode: `QR-${new Types.ObjectId().toHexString()}` },
             customerId,
             merchantId: new Types.ObjectId(),
             establishmentId: new Types.ObjectId(),
@@ -1509,6 +1552,7 @@ describe('referrals pay on the first orders of the person invited (real MongoDB)
         owners.flatMap(merchantId =>
           [1, 2, 3, 4, 5].map(() => ({
             orderNumber: `BULK-${new Types.ObjectId().toHexString()}`,
+            pickupDetails: { qrCode: `QR-${new Types.ObjectId().toHexString()}` },
             customerId: new Types.ObjectId(),
             merchantId,
             establishmentId: new Types.ObjectId(),
