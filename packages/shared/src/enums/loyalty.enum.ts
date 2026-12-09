@@ -58,4 +58,10 @@ export enum PointReasonCode {
   SOCIAL_VIDEO = 'SOCIAL_VIDEO',
   /** A photo post about an order, approved by an admin or moderator. */
   SOCIAL_PHOTO = 'SOCIAL_PHOTO',
+  /** To the referrer: a friend they invited completed their first orders. Params: `orders`. */
+  FRIEND_FIRST_ORDERS = 'FRIEND_FIRST_ORDERS',
+  /** To the friend: they joined with an invite and completed their first orders. Params: `orders`. */
+  INVITE_FIRST_ORDERS = 'INVITE_FIRST_ORDERS',
+  /** To the referrer: a shop they invited completed its first sales. Params: `orders`. */
+  SHOP_FIRST_SALES = 'SHOP_FIRST_SALES',
 }

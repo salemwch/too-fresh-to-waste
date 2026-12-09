@@ -227,7 +227,6 @@ export const EN = {
   LOYALTY_INSUFFICIENT_POINTS:
     'You do not have enough points. You have {available} points available.',
   LOYALTY_NOT_ENOUGH_POINTS: 'You do not have enough points for this.',
-  LOYALTY_ACCOUNT_EXISTS: 'This account already has a loyalty account.',
   LOYALTY_ACCOUNT_NOT_FOUND: 'Your loyalty account is not set up yet.',
   CHALLENGE_NOT_ENDED: 'No challenge has ended yet, so there is no prize to claim.',
   REFERRER_NOT_FOUND: 'This referral link is not valid.',

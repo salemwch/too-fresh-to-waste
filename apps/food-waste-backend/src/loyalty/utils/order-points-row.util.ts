@@ -117,11 +117,8 @@ const HOUR_MS = 60 * MINUTE_MS;
 /**
  * When an order's work is tried again after a step failed: the first entry is
  * the wait after the in-process delivery, each next one the wait after the
- * retry before it. After the last retry the order is parked for a person.
- *
- * Everything fits inside `REFERRAL_EVENT_GRACE_MS` (one day, the wait before a
- * referral past its deadline is expired): the last retry runs about 10h20m
- * after the order completed, so a late retry still finds its referral PENDING.
+ * retry before it. After the last retry (about 10h20m after the order
+ * completed) the order is parked for a person.
  */
 export const ORDER_COMPLETION_RETRY_DELAYS_MS: readonly number[] = [
   5 * MINUTE_MS,

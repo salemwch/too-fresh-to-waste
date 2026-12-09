@@ -233,7 +233,6 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   LOYALTY_INSUFFICIENT_POINTS:
     'Vous n’avez pas assez de points. Vous avez {available} points disponibles.',
   LOYALTY_NOT_ENOUGH_POINTS: 'Vous n’avez pas assez de points pour cela.',
-  LOYALTY_ACCOUNT_EXISTS: 'Ce compte a déjà un compte fidélité.',
   LOYALTY_ACCOUNT_NOT_FOUND: 'Votre compte fidélité n’est pas encore créé.',
   CHALLENGE_NOT_ENDED: 'Aucun défi n’est encore terminé : il n’y a pas de prix à réclamer.',
   REFERRER_NOT_FOUND: 'Ce lien de parrainage n’est pas valide.',

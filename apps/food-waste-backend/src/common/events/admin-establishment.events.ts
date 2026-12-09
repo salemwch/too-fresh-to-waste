@@ -35,6 +35,13 @@ export abstract class BaseAdminEstablishmentEvent {
 }
 
 /**
+ * The name `AdminEstablishmentApprovedEvent` is published under
+ * (`EstablishmentManagementService`) and listened to (offers, loyalty
+ * referrals): one constant, so the sides cannot drift.
+ */
+export const ADMIN_ESTABLISHMENT_APPROVED_EVENT = 'admin.establishment.approved';
+
+/**
  * Emitted when an admin approves an establishment application
  * Triggers: search indexing, merchant onboarding, notification, analytics
  */

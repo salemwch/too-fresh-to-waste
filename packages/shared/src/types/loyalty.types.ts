@@ -19,6 +19,8 @@ export interface Badge {
 /** The numbers in a transaction's reason, for the app to interpolate. */
 export interface PointReasonParams {
   bags?: number;
+  /** Separate completed orders (a referral's first orders or sales). */
+  orders?: number;
   day?: number;
   days?: number;
 }
@@ -122,21 +124,15 @@ export interface GamificationStats {
     pending: number;
     completed: number;
     pointsReward: number;
-    pendingDetails: Array<{
-      friendBagCount: number;
-      bagsRequired: number;
-      expiresAt: string;
-    }>;
+    /** Each invited friend not yet confirmed: a referral pays when they are. */
+    pendingDetails: Array<{ referredAt: string }>;
   };
   businessReferrals: {
     pending: number;
     completed: number;
     pointsReward: number;
-    pendingDetails: Array<{
-      businessOrderCount: number;
-      ordersRequired: number;
-      expiresAt: string;
-    }>;
+    /** Each invited shop not yet approved: a referral pays when it is. */
+    pendingDetails: Array<{ referredAt: string }>;
   };
   loginStreak: {
     currentStreak: number;

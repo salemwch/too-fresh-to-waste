@@ -3595,8 +3595,7 @@ export interface paths {
     /** Get user loyalty account */
     get: operations['LoyaltyController_getAccount_api/v1'];
     put?: never;
-    /** Create loyalty account */
-    post: operations['LoyaltyController_createAccount_api/v1'];
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -10956,10 +10955,6 @@ export interface components {
        * @example Bulk approval of reviews that meet community guidelines
        */
       reason?: string;
-    };
-    CreateLoyaltyAccountDto: {
-      userId: string;
-      referredBy?: string;
     };
     AddPointsDto: {
       amount: number;
@@ -21541,35 +21536,6 @@ export interface operations {
       };
       /** @description Loyalty account not found */
       404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'LoyaltyController_createAccount_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['CreateLoyaltyAccountDto'];
-      };
-    };
-    responses: {
-      /** @description Loyalty account created successfully */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Account already exists */
-      400: {
         headers: {
           [name: string]: unknown;
         };

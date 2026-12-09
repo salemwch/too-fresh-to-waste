@@ -8599,35 +8599,6 @@
       }
     },
     "/api/v1/loyalty/account": {
-      "post": {
-        "operationId": "LoyaltyController_createAccount_api/v1",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateLoyaltyAccountDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Loyalty account created successfully"
-          },
-          "400": {
-            "description": "Account already exists"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Create loyalty account",
-        "tags": ["Loyalty"]
-      },
       "get": {
         "operationId": "LoyaltyController_getAccount_api/v1",
         "parameters": [],
@@ -26436,18 +26407,6 @@
           }
         },
         "required": ["reviewIds", "action"]
-      },
-      "CreateLoyaltyAccountDto": {
-        "type": "object",
-        "properties": {
-          "userId": {
-            "type": "string"
-          },
-          "referredBy": {
-            "type": "string"
-          }
-        },
-        "required": ["userId"]
       },
       "AddPointsDto": {
         "type": "object",

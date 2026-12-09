@@ -105,9 +105,8 @@ export class OrderEventsListener {
       params: { bags: totalBags },
     };
     // completedAt may be a Date or an ISO string (a serialised event).
-    // Referral windows and the season are judged by when the order completed,
-    // not when this ran, as long as the referral or cycle is still open to it:
-    // the referral sweep waits out a grace period, the season cron does not.
+    // The purchase streak and the season are judged by when the order
+    // completed, not when this ran, as long as the cycle is still open to it.
     const work: OrderCompletionWork = {
       merchantId: event.merchantId,
       completedAt: new Date(event.completedAt),
@@ -177,12 +176,6 @@ export class OrderEventsListener {
 
     const steps: ReadonlyArray<readonly [string, () => Promise<void>]> = [
       [
-        'friend bag count',
-        async () => {
-          await this.gamificationService.updateFriendBagCount(userId, bags, completedAt, orderId);
-        },
-      ],
-      [
         // Judged in the season the order completed in.
         'purchase streak',
         async () => {
@@ -197,17 +190,6 @@ export class OrderEventsListener {
               `Purchase streak completed! +${streak.pointsAwarded} points for user ${userId}`,
             );
           }
-        },
-      ],
-      [
-        'business order count',
-        async () => {
-          await this.gamificationService.updateBusinessOrderCount(
-            merchantId,
-            bags,
-            completedAt,
-            orderId,
-          );
         },
       ],
       [

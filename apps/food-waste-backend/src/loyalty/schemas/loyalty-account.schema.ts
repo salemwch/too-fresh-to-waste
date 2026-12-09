@@ -47,6 +47,10 @@ export class PointReasonParams {
   @Prop({ type: Number })
   bags?: number;
 
+  @ApiPropertyOptional({ type: Number, description: 'Separate completed orders' })
+  @Prop({ type: Number })
+  orders?: number;
+
   @ApiPropertyOptional({ type: Number, description: 'Login streak day reached' })
   @Prop({ type: Number })
   day?: number;
@@ -194,10 +198,23 @@ export class Tier {
 // GAMIFICATION: Friend Referral Tracking
 // =============================================================================
 
+/**
+ * What a referral waits for before it pays (owner, 2026-12-09;
+ * `REFERRAL_TARGET`): the friend's first completed orders within 30 days of
+ * signing up, or the shop's first completed sales within 30 days of its
+ * approval. A referral stored without one was made under the old rule (bags
+ * counted per event): the daily settlement moves one still inside its deadline
+ * to this rule and expires the others.
+ */
+export enum ReferralQualifier {
+  FIRST_ORDERS = 'first_orders',
+  FIRST_SALES = 'first_sales',
+}
+
 export enum FriendReferralStatus {
-  PENDING = 'pending', // Friend signed up, hasn't bought 2 bags yet
-  COMPLETED = 'completed', // Friend bought 2 bags, points awarded
-  EXPIRED = 'expired', // First month passed without 2 bags
+  PENDING = 'pending', // Friend signed up, first orders not completed yet
+  COMPLETED = 'completed', // Friend completed them in time, both paid
+  EXPIRED = 'expired', // Not completed in time (or an old-rule one past its deadline): never paid
 }
 
 @Schema({ _id: false })
@@ -208,9 +225,17 @@ export class FriendReferral {
   @Prop({ required: true })
   referredAt!: Date;
 
-  @Prop({ required: true })
-  expiresAt!: Date; // 30 days from referredAt
+  /**
+   * The end of the friend's month: orders placed from `referredAt` until this
+   * count (exclusive). Set at sign-up; an old-rule referral kept its deadline.
+   */
+  @Prop({ type: Date })
+  expiresAt?: Date | undefined;
 
+  @Prop({ type: String, enum: ReferralQualifier })
+  qualifiesOn?: ReferralQualifier | undefined;
+
+  /** Old rule only: the bags the friend bought. Not written any more. */
   @Prop({ required: true, default: 0 })
   friendBagCount!: number;
 
@@ -237,9 +262,9 @@ export class FriendReferral {
 // =============================================================================
 
 export enum BusinessReferralStatus {
-  PENDING = 'pending', // Business signed up, hasn't sold 14 bags in first month from first sale
-  COMPLETED = 'completed', // Business sold 14 bags from first sale, points awarded
-  EXPIRED = 'expired', // 30 days from first sale passed without 14 bags
+  PENDING = 'pending', // Waiting for an approved shop, then for its first sales
+  COMPLETED = 'completed', // Sold enough in its month, referrer paid
+  EXPIRED = 'expired', // Not sold enough in time (or an old-rule one past its deadline): never paid
 }
 
 @Schema({ _id: false })
@@ -253,9 +278,22 @@ export class BusinessReferral {
   @Prop({ required: true })
   referredAt!: Date;
 
-  @Prop({ required: true })
-  expiresAt!: Date; // 30 days from referredAt
+  /**
+   * The start of the shop's month: when one of the merchant's shops was first
+   * seen approved. Unset until then; orders placed from here until `expiresAt`
+   * (exclusive) count.
+   */
+  @Prop({ type: Date })
+  windowStartsAt?: Date | undefined;
 
+  /** The end of the shop's month (an old-rule referral: its old deadline until converted). */
+  @Prop({ type: Date })
+  expiresAt?: Date | undefined;
+
+  @Prop({ type: String, enum: ReferralQualifier })
+  qualifiesOn?: ReferralQualifier | undefined;
+
+  /** Old rule only: the bags the business sold. Not written any more. */
   @Prop({ required: true, default: 0 })
   businessOrderCount!: number;
 

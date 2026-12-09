@@ -31,6 +31,7 @@ import {
   type ReferredIdentityDocument,
 } from '../schemas/referred-identity.schema';
 import { GamificationService } from '../services/gamification.service';
+import { ReferralSettlementService } from '../services/referral-settlement.service';
 
 const MONGO_URI = requireMongoTestUri();
 
@@ -40,6 +41,10 @@ describe('user.referral-submitted - against a real MongoDB replica set', () => {
   let identities: Model<ReferredIdentityDocument>;
   let listener: UserEventsListener;
   let gamification: GamificationService;
+  const settlement = {
+    settleFriendReferral: jest.fn().mockResolvedValue(false),
+    settleBusinessReferral: jest.fn().mockResolvedValue(false),
+  } as unknown as ReferralSettlementService;
 
   const referrerWithCode = async (referralCode: string): Promise<Types.ObjectId> => {
     const userId = new Types.ObjectId();
@@ -88,7 +93,8 @@ describe('user.referral-submitted - against a real MongoDB replica set', () => {
       referredIdentityModel: identities,
       logger: { log: jest.fn(), warn: jest.fn(), error: jest.fn() },
     });
-    listener = new UserEventsListener(gamification);
+    // Paying is not under test here (referral-signup-payout.integration.spec.ts).
+    listener = new UserEventsListener(gamification, settlement);
   });
 
   afterAll(async () => {
@@ -167,6 +173,7 @@ describe('user.referral-submitted - against a real MongoDB replica set', () => {
         EventBusService,
         UserEventsListener,
         { provide: GamificationService, useValue: gamification },
+        { provide: ReferralSettlementService, useValue: settlement },
       ],
     }).compile();
     await moduleRef.init();

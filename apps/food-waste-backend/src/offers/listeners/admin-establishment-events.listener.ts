@@ -3,6 +3,7 @@ import { OnEvent } from '@nestjs/event-emitter';
 
 import {
   AdminEstablishmentReactivatedEvent,
+  ADMIN_ESTABLISHMENT_APPROVED_EVENT,
   AdminEstablishmentApprovedEvent,
 } from '../../common/events/admin-establishment.events';
 
@@ -58,7 +59,7 @@ export class AdminEstablishmentEventsListener {
   /**
    * EventEmitter2 handler for establishment approval
    */
-  @OnEvent('admin.establishment.approved')
+  @OnEvent(ADMIN_ESTABLISHMENT_APPROVED_EVENT)
   handleEstablishmentApprovedLegacy(event: AdminEstablishmentApprovedEvent): void {
     this.logEstablishmentApproval(event);
   }

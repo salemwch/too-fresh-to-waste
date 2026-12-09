@@ -79,7 +79,7 @@ export const CronLockName = {
 
   // ── Engagement ───────────────────────────────────────────────────────────
   STREAK_ROLLOVER: 'sustainability.streak-rollover',
-  GAMIFICATION_DAILY: 'loyalty.gamification-daily',
+  REFERRAL_SETTLEMENT: 'loyalty.referral-settlement',
 
   // ── Housekeeping ─────────────────────────────────────────────────────────
   ARCHIVE_DAILY: 'archive.daily',

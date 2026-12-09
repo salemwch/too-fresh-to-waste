@@ -15,12 +15,16 @@ import {
   UserRegisteredEvent,
 } from '../../common/events';
 import { GamificationService } from '../services/gamification.service';
+import { ReferralSettlementService } from '../services/referral-settlement.service';
 
 @Injectable()
 export class UserEventsListener {
   private readonly logger = new Logger(UserEventsListener.name);
 
-  constructor(private readonly gamificationService: GamificationService) {}
+  constructor(
+    private readonly gamificationService: GamificationService,
+    private readonly referralSettlement: ReferralSettlementService,
+  ) {}
 
   // ============================================
   // USER REGISTERED HANDLERS
@@ -100,16 +104,21 @@ export class UserEventsListener {
         return;
       }
 
+      // Recorded, then settled at once: a shop may be approved before its
+      // owner names a code, which starts its month now. Otherwise the orders
+      // and the approval settle it (ReferralSettlementService).
       if (role === 'merchant') {
         await this.gamificationService.registerBusinessReferral(
           referrerAccount.userId.toString(),
           userId,
         );
+        await this.referralSettlement.settleBusinessReferral(userId);
       } else {
         await this.gamificationService.registerFriendReferral(
           referrerAccount.userId.toString(),
           userId,
         );
+        await this.referralSettlement.settleFriendReferral(userId);
       }
 
       Sentry.captureMessage(

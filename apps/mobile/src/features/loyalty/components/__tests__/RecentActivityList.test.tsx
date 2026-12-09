@@ -124,6 +124,34 @@ describe.each(['en', 'fr', 'ar'] as const)('in %s', locale => {
     expect(queryByText(RAW_KEY)).toBeNull();
   });
 
+  it.each([
+    ['FRIEND_FIRST_ORDERS', 'friendFirstOrders'],
+    ['INVITE_FIRST_ORDERS', 'inviteFirstOrders'],
+    ['SHOP_FIRST_SALES', 'shopFirstSales'],
+  ])('labels the referral payout %s with its order count', (reasonCode, key) => {
+    const orders = reasonCode === 'SHOP_FIRST_SALES' ? 5 : 2;
+    const form = new Intl.PluralRules(locale).select(orders);
+    const reason = `stored English for ${reasonCode}`;
+
+    const { getByText, queryByText } = renderRow(
+      tx({ reasonCode, reason, reasonParams: { orders } }),
+    );
+
+    expect(getByText(fill(A[`${key}_${form}`], { count: orders }))).toBeTruthy();
+    expect(queryByText(reason)).toBeNull();
+    expect(queryByText(RAW_KEY)).toBeNull();
+  });
+
+  it('shows a referral payout without its order count as stored', () => {
+    const reason = 'A friend you invited completed 2 orders';
+
+    const { getByText } = renderRow(
+      tx({ reasonCode: 'FRIEND_FIRST_ORDERS', reason, reasonParams: { bags: 2 } }),
+    );
+
+    expect(getByText(reason)).toBeTruthy();
+  });
+
   it('shows a row stored before codes existed as stored', () => {
     const { getByText } = renderRow(tx({ reason: 'Order pickup completed - 2 bag(s)' }));
 
@@ -212,8 +240,9 @@ describe('every reason label is complete in every locale', () => {
   const labels = Object.entries(REASON_LABELS).flatMap(([code, { labelKey, param }]) =>
     labelKey === null ? [] : [{ code, labelKey, param }],
   );
-  const counted = labels.filter(label => label.param === 'bags');
-  const plain = labels.filter(label => label.param !== 'bags');
+  // `bags` and `orders` are plural counts; `day` is interpolated into one plain string.
+  const counted = labels.filter(label => label.param === 'bags' || label.param === 'orders');
+  const plain = labels.filter(label => label.param === undefined || label.param === 'day');
 
   it('lives where these checks read', () => {
     expect(labels.filter(label => !label.labelKey.startsWith(PREFIX))).toEqual([]);

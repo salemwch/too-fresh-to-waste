@@ -167,14 +167,7 @@ describe('One order, counted once - against a real MongoDB replica set and Redis
       sideChannel<LeaderboardCacheService>(),
       sideChannel<LeaderboardNotificationService>(),
     );
-    gamification = new (GamificationService as unknown as Ctor<GamificationService>)(
-      accounts,
-      {},
-      {},
-      loyalty,
-      {},
-      cycles,
-    );
+    gamification = new GamificationService(accounts, {} as never, {} as never, loyalty, cycles);
     goal = new MonthlyBagGoalService(goals, sideChannel<WebSocketService>());
     voting = new (VotingService as unknown as Ctor<VotingService>)(
       cycles,
@@ -348,7 +341,10 @@ describe('One order, counted once - against a real MongoDB replica set and Redis
   // ===========================================================================
 
   describe('an order.completed delivered more than once', () => {
-    /** A friend referral and a business referral this order feeds, a goal and a season. */
+    /**
+     * A goal and a season, and a friend and a business referral of the buyer
+     * and the shop, which an order no longer counts toward.
+     */
     const setUp = async (): Promise<{
       userId: string;
       referrerId: string;
@@ -421,8 +417,8 @@ describe('One order, counted once - against a real MongoDB replica set and Redis
       await listener.handleOrderCompletedLegacy(event);
 
       expect(await countersOf(referrerId, merchantId)).toEqual({
-        friendBagCount: 1,
-        businessOrderCount: 1,
+        friendBagCount: 0,
+        businessOrderCount: 0,
         goalCount: 1,
         seasonBagProgress: 1,
         merchantScore: 1,
@@ -439,103 +435,39 @@ describe('One order, counted once - against a real MongoDB replica set and Redis
       ]);
 
       expect(await countersOf(referrerId, merchantId)).toEqual({
-        friendBagCount: 1,
-        businessOrderCount: 1,
+        friendBagCount: 0,
+        businessOrderCount: 0,
         goalCount: 1,
         seasonBagProgress: 1,
         merchantScore: 1,
       });
     });
 
-    // The business count fails on the first delivery (a failed write): the
+    // The community goal fails on the first delivery (a failed write): the
     // steps after it still run, and the redelivery finishes the one that
     // failed, counting nothing twice. (The sweep that retries it without a
     // redelivery: order-completion-retry.integration.spec.ts.)
     it('a redelivery after a delivery that stopped part way finishes it, counting nothing twice', async () => {
       const { userId, referrerId, merchantId, orderId } = await setUp();
       const event = completed(userId, orderId, merchantId, 1);
-      jest
-        .spyOn(gamification, 'updateBusinessOrderCount')
-        .mockRejectedValueOnce(new Error('process stopped'));
+      jest.spyOn(goal, 'incrementBagCount').mockRejectedValueOnce(new Error('process stopped'));
 
       await listener.handleOrderCompletedLegacy(event);
       expect(await countersOf(referrerId, merchantId)).toMatchObject({
-        friendBagCount: 1,
-        businessOrderCount: 0,
-        goalCount: 1,
+        goalCount: 0,
+        seasonBagProgress: 1,
       });
 
       await listener.handleOrderCompletedLegacy(event);
       await listener.handleOrderCompletedLegacy(event);
 
       expect(await countersOf(referrerId, merchantId)).toEqual({
-        friendBagCount: 1,
-        businessOrderCount: 1,
+        friendBagCount: 0,
+        businessOrderCount: 0,
         goalCount: 1,
         seasonBagProgress: 1,
         merchantScore: 1,
       });
-    });
-
-    /** The first write that completes a referral of `kind` throws, once: a process stopping there. */
-    const stopOnceAtCompletion = (
-      kind: 'friendReferrals' | 'businessReferrals',
-    ): (() => boolean) => {
-      const real = accounts.findOneAndUpdate.bind(accounts) as unknown as (
-        ...args: unknown[]
-      ) => unknown;
-      let stopped = false;
-      jest.spyOn(accounts, 'findOneAndUpdate').mockImplementation(((
-        filter: unknown,
-        update: { $set?: Row },
-        options: unknown,
-      ) => {
-        if (!stopped && update.$set?.[`${kind}.$.status`] !== undefined) {
-          stopped = true;
-          throw new Error('process stopped');
-        }
-        return real(filter, update, options);
-      }) as never);
-      return () => stopped;
-    };
-
-    // A friend referral needs 2 bags. The first delivery counted them and
-    // stopped before claiming the completion: the redelivery claims it, once.
-    it('a referral that reached its count before the delivery stopped completes on the redelivery', async () => {
-      const { userId, referrerId, merchantId, orderId } = await setUp();
-      const event = completed(userId, orderId, merchantId, 2);
-      const stopped = stopOnceAtCompletion('friendReferrals');
-
-      await listener.handleOrderCompletedLegacy(event);
-      expect(stopped()).toBe(true);
-      await listener.handleOrderCompletedLegacy(event);
-
-      const referrer = await stored(referrerId);
-      const friend = ((referrer['friendReferrals'] ?? []) as Row[])[0] ?? {};
-      expect(friend).toMatchObject({ friendBagCount: 2, status: 'completed' });
-      expect(await rowsWithCode(referrerId, 'FRIEND_REFERRAL')).toHaveLength(1);
-    });
-
-    // A business referral needs 14 orders. This order is the 14th: the first
-    // delivery counted it and stopped before the completion, the redelivery
-    // completes it without counting the order again.
-    it('a business referral that reached its count before the delivery stopped completes on the redelivery', async () => {
-      const { userId, referrerId, merchantId, orderId } = await setUp();
-      await accounts.updateOne(
-        { userId: new Types.ObjectId(referrerId) },
-        { $set: { 'businessReferrals.0.businessOrderCount': 13 } },
-      );
-      const event = completed(userId, orderId, merchantId, 1);
-      const stopped = stopOnceAtCompletion('businessReferrals');
-
-      await listener.handleOrderCompletedLegacy(event);
-      expect(stopped()).toBe(true);
-      await listener.handleOrderCompletedLegacy(event);
-
-      const referrer = await stored(referrerId);
-      const business = ((referrer['businessReferrals'] ?? []) as Row[])[0] ?? {};
-      expect(business).toMatchObject({ businessOrderCount: 14, status: 'completed' });
-      expect(await rowsWithCode(referrerId, 'BUSINESS_REFERRAL')).toHaveLength(1);
     });
   });
 });

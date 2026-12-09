@@ -20,6 +20,7 @@ import { VotingModule } from '../voting/voting.module';
 
 import { AdminUserEventsListener } from './listeners/admin-user-events.listener';
 import { OrderEventsListener } from './listeners/order-events.listener';
+import { ReferralEventsListener } from './listeners/referral-events.listener';
 import { UserEventsListener } from './listeners/user-events.listener';
 import { HeroWallController } from './hero-wall.controller';
 import { LoyaltyController } from './loyalty.controller';
@@ -32,6 +33,7 @@ import { HeroWallService } from './services/hero-wall.service';
 import { LeaderboardNotificationService } from './services/leaderboard-notification.service';
 import { OwedOrderPointsService } from './services/owed-order-points.service';
 import { PrizeClaimService } from './services/prize-claim.service';
+import { ReferralSettlementService } from './services/referral-settlement.service';
 import { OrderCompletionSweepTask } from './tasks/order-completion-sweep.task';
 import { OwedOrderPointsSweepTask } from './tasks/owed-order-points-sweep.task';
 
@@ -68,6 +70,8 @@ import { OwedOrderPointsSweepTask } from './tasks/owed-order-points-sweep.task';
     HeroWallService,
     LeaderboardNotificationService,
     UserEventsListener,
+    ReferralEventsListener,
+    ReferralSettlementService,
     OrderEventsListener,
     AdminUserEventsListener,
     OrderCompletionSweepTask,

@@ -1,5 +1,5 @@
 /**
- * The loyalty listener is the only caller that tells the referral and season
+ * The loyalty listener is the only caller that tells the streak and season
  * code when an order completed. A serialised event carries `completedAt` as
  * an ISO string rather than a Date. If the listener dropped the time, every
  * call would silently judge the order by when the event was processed; if it
@@ -18,9 +18,7 @@ describe('OrderEventsListener - order completion time', () => {
   const completedAt = new Date('2026-10-12T09:30:00.000Z');
 
   let gamification: {
-    updateFriendBagCount: jest.Mock;
     updatePurchaseStreak: jest.Mock;
-    updateBusinessOrderCount: jest.Mock;
     createLoyaltyAccountForNewUser: jest.Mock;
   };
   let voting: { incrementSeasonBagProgress: jest.Mock };
@@ -28,9 +26,7 @@ describe('OrderEventsListener - order completion time', () => {
 
   beforeEach(() => {
     gamification = {
-      updateFriendBagCount: jest.fn().mockResolvedValue(undefined),
       updatePurchaseStreak: jest.fn().mockResolvedValue({ completed: false, pointsAwarded: 0 }),
-      updateBusinessOrderCount: jest.fn().mockResolvedValue(undefined),
       createLoyaltyAccountForNewUser: jest.fn().mockResolvedValue(undefined),
     };
     voting = { incrementSeasonBagProgress: jest.fn().mockResolvedValue(undefined) };
@@ -52,11 +48,9 @@ describe('OrderEventsListener - order completion time', () => {
       itemCount: 2,
     });
 
-  /** Every time the four window checks were given. */
+  /** Every time the window checks were given. */
   const timesPassed = (): unknown[] => [
-    gamification.updateFriendBagCount.mock.calls[0]?.[2],
     gamification.updatePurchaseStreak.mock.calls[0]?.[2],
-    gamification.updateBusinessOrderCount.mock.calls[0]?.[2],
     voting.incrementSeasonBagProgress.mock.calls[0]?.[1],
   ];
 
@@ -79,24 +73,13 @@ describe('OrderEventsListener - order completion time', () => {
     await deliver();
 
     const times = timesPassed();
+    expect(times).toHaveLength(2);
     for (const time of times) {
       expect(time).toBeInstanceOf(Date);
       expect((time as Date).toISOString()).toBe(completedAt.toISOString());
     }
-    expect(gamification.updateFriendBagCount).toHaveBeenCalledWith(
-      'user-1',
-      2,
-      expect.any(Date),
-      'order-1',
-    );
     expect(gamification.updatePurchaseStreak).toHaveBeenCalledWith(
       'user-1',
-      2,
-      expect.any(Date),
-      'order-1',
-    );
-    expect(gamification.updateBusinessOrderCount).toHaveBeenCalledWith(
-      'merchant-1',
       2,
       expect.any(Date),
       'order-1',
