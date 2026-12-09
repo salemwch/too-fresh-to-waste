@@ -190,7 +190,8 @@
       "zod@^4": "^4.6.6",
       "seroval@^1": "~1.6.11",
       "glob@^13": "^13.0.7",
-      "cross-spawn@^7": "^7.1.1"
+      "cross-spawn@^7": "^7.1.1",
+      "mongodb@^6": "^6.22.0"
     },
     "peerDependencyRules": {
       "allowedVersions": {
@@ -213,7 +214,8 @@
         "GHSA-g3hv-75wg-m249",
         "GHSA-c6wh-w8c3-cv3g",
         "GHSA-qxr8-q827-836c",
-        "GHSA-c859-jr93-m5j4"
+        "GHSA-c859-jr93-m5j4",
+        "GHSA-qmhq-mh7j-xr7c"
       ]
     }
   }

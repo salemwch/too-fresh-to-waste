@@ -308,7 +308,7 @@ ANALYTICS_CACHE_TTL=900                          # Cache TTL (15 minutes)
 ANALYTICS_MAX_DATE_RANGE=730                     # Max date range (2 years)
 
 # Database
-DATABASE_URL=mongodb+srv://...                   # MongoDB connection
+DATABASE_URL=mongodb://host1:27017,host2:27017,...  # MongoDB connection (no mongodb+srv://, see srv-connection-guard.ts)
 ```
 
 ---

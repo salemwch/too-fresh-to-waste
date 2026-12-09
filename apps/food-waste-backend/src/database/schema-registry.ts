@@ -23,6 +23,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 import mongoose, { type Connection, type Schema } from 'mongoose';
 
+import { assertSafeDatabaseUrl } from './srv-connection-guard';
+
 /** A schema discovered on disk and registered against a connection. */
 export interface RegisteredModel {
   /** Mongoose model name, e.g. `PaymentWebhook`. */
@@ -159,7 +161,7 @@ export function resolveDatabaseUrl(): string {
     );
   }
 
-  return url;
+  return assertSafeDatabaseUrl(url);
 }
 
 /** Hide credentials before printing a connection string to a log. */
