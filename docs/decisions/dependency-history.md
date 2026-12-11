@@ -1262,3 +1262,54 @@ Mongoose 9, or if a 6.x driver release backports the SRV fix: then remove the
 guard, this ignore entry and the seed-list requirement together
 (`srv-connection-guard.spec.ts` fails on purpose once the installed driver is
 fixed).
+
+## protobufjs 8.8.1, css-what and the OIDC driver advisory accepted (2026-12-11)
+
+Eight alerts opened on 2026-12-11. GitHub tried a security update for each, and
+the four failed update jobs (`security_update_not_possible`,
+`dependency_file_not_resolvable`) were recorded as failed checks on the master
+commit of #227, so Render's "after checks pass" deploy never started; it was
+deployed by hand. An alert with no possible update fails that job again, so each
+one is fixed or accepted and dismissed.
+
+**Fixed inside the line.** protobufjs 8.7.1 -> 8.8.1 (override `^8.6.6` ->
+`^8.8.0`, the lowest patched 8.x): GHSA-vr58-973w-rrxh (`Any.fromObject`
+recursion), GHSA-85hq-9rm8-3w8q (decoding across message boundaries),
+GHSA-v773-3wx6-qc35 (oversized integer literals). It reaches backend production
+through `firebase-admin` (`google-gax`, Firestore and messaging) and
+`@nestjs/terminus`, and mobile through `@react-native-firebase/app`. Proven by
+loading `firebase-admin/messaging` and `firebase-admin/firestore` with
+`google-gax` resolving 8.8.1 and an int64 encode / decode round trip, then the
+unit suites on pre-push. The resolved package set changes in that one row
+(`packages:` section compared before and after); the other lockfile lines are
+the optional-peer rewrite described in the 2026-12-07 entry.
+
+**Accepted.** No release inside the majors in use fixes these (`npm view`,
+2026-12-11):
+
+- css-what 6.2.2, GHSA-4x64-245j-54h4 (raw CSS delimiters re-emitted in
+  selectors), GHSA-2xp8-p559-r942 and GHSA-9j36-46c5-8qff (deep nesting
+  overflows the stack). Fixed in 8.1.0; 6.2.2 is the last 6.x, and every
+  `css-select` 5.x declares `css-what ^6.1.0` (`css-select` 7 moves to `^8`,
+  under `react-native-svg` 15 and `svgo` 3, which declare `^5`): the cross-major
+  case. `pnpm why css-what -P` in mobile: through `react-native-svg` (also as
+  `react-native-progress`'s peer) and `react-native-svg-transformer` -> `svgo`.
+  `react-native-svg` imports `css-select` only from its `src/css/` entry
+  (`SvgCss`, `SvgCssUri`, `LocalSvg`), which its main entry never imports and no
+  mobile code imports (`git grep` for `react-native-svg/css`, `SvgCss`,
+  `LocalSvg`), so Metro does not bundle it. `svgo` runs at build time on the
+  app's own SVG files. No selector from outside reaches the parser. Backend and
+  web: not in their production trees.
+- mongodb GHSA-c5cf-gf4q-92vj (OIDC `ENVIRONMENT` with an `OIDC_CALLBACK` sends
+  the token to the connection string's host): fixed in 7.9.0, which Mongoose 8
+  cannot load (the 2026-12-09 entry). The backend uses no OIDC: no
+  `MONGODB-OIDC`, `authMechanism` or OIDC callback anywhere in `src/` or
+  `scripts/`, and the connection string is only `DATABASE_URL`.
+
+Added to `pnpm.auditConfig.ignoreGhsas`; the alerts are dismissed on GitHub as
+"tolerable risk" pointing here, with the two mongodb alerts of the 2026-12-09
+entry (GHSA-qmhq-mh7j-xr7c, accepted there) and the five of the 2026-12-07 entry
+(glob, minimatch), so no open alert is left without an update. Re-check:
+css-what when `react-native-svg` or `svgo` moves to `css-select` 7, or the day
+the app imports `react-native-svg/css`; mongodb with the Mongoose 9 move
+(`.claude/work/mongoose-9-driver-7.md`), or the day the backend uses OIDC.
