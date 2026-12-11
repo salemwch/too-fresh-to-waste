@@ -223,6 +223,19 @@ is closed with the reason; only the owner can do it, it moves to
   #336, #310) on GitHub as "tolerable risk" with a link to the 2026-12-07
   history entry, once this merges. Changes GitHub state, so asked first.
 
+- Non-blocking, moved from `open-work-2026-11-12.md` on 2026-12-11 (re-read in
+  the code at `883acafb`):
+  - The expiry cron (`updateExpiredOffers`) and a store suspension
+    (`deactivateEstablishmentOffers`, `offers.service.ts:5681`) do not
+    invalidate the cached featured and urgent lists, so an expired or suspended
+    card stays until the TTL (120 s featured, 60 s urgent). Invalidate, or
+    accept the TTL?
+  - The Header logos are `loading='eager'` (`Header.tsx:547`, `:557`), so React
+    19.2 sends a preload link for them on every page. Mark them lazy, or accept
+    it.
+  - The web `minPassedTests` ratchet is 2,435 (`apps/web/jest.config.js:62`)
+    while the web suite passes 7,657; raise it.
+
 - Asked per feature when it starts (partial refunds in sales statistics;
   ClicToPay stored-card confirmation and tax numbers; social proof criteria,
   editor and sticker budget).
