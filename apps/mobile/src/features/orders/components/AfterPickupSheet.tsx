@@ -4,7 +4,9 @@
  * It replaced two popups in a row (the donation thank-you, then the review
  * sheet). Three blocks, each dropped when it has nothing to say:
  *
- *   thank-you + donation   only when the order carried a donation
+ *   thank-you + donation   only when the order carried a donation; with the
+ *                          goal choice inside it while gifts wait (GoalChoice
+ *                          says nothing when none waits)
  *   rate your bag          only when the order is not rated on this phone
  *   want more points?      only while the link box is open for this bag
  *
@@ -22,6 +24,7 @@ import { Button, Icon, Text } from '@/design-system/components/atoms';
 import { useTheme } from '@/design-system/providers';
 import { colorTokens, withAlpha } from '@/design-system/tokens/colors';
 import { spacingTokens } from '@/design-system/tokens/spacing';
+import { GoalChoice } from '@/features/donations/components/GoalChoice';
 import { useSocialPostBox } from '@/features/loyalty/hooks/useSocialPostBox';
 import { isBoxOpenFor } from '@/features/loyalty/utils/socialPostBox';
 
@@ -150,6 +153,8 @@ export const AfterPickupSheet: React.FC<AfterPickupSheetProps> = ({
                     })}
                   </Text>
                 ) : null}
+                {/* Where this gift (and any other waiting) goes: chosen here, at once. */}
+                <GoalChoice />
               </View>
             ) : null}
 

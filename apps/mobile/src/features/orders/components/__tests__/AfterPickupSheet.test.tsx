@@ -10,12 +10,13 @@
  */
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import i18next from 'i18next';
 import React from 'react';
 
 import { ThemeProvider } from '@/design-system/providers';
 import en from '@/i18n/locales/en.json';
+import { fakeDonationsServer, resetDonationsServer } from '@/test-utils/fakeDonationsApi';
 
 import { AfterPickupSheet, type AfterPickupDonation } from '../AfterPickupSheet';
 import { ReviewModal } from '../ReviewModal';
@@ -32,9 +33,15 @@ const mockGet = jest.fn(() =>
     ? new Promise(() => undefined)
     : Promise.resolve({ data: { status: 200, message: 'ok', data: mockBox } }),
 );
+// The donation routes are the fake backend's; every other GET is the box read.
 jest.mock('@/services/apiClient', () => ({
-  apiClient: { get: () => mockGet(), post: jest.fn() },
-  unwrapBackendResponse: (r: { data: { data: unknown } }) => r.data.data,
+  ...jest.requireActual<Record<string, unknown>>('@/services/apiClient'),
+  apiClient: jest.requireActual<{ fakeApiClient: unknown }>('@/test-utils/fakeDonationsApi')
+    .fakeApiClient,
+}));
+jest.mock('@/hooks/redux', () => ({
+  useAppDispatch: () => jest.fn(),
+  useAppSelector: (fn: (s: unknown) => unknown) => fn({ auth: { user: { role: 'consumer' } } }),
 }));
 const mockEnqueue = jest.fn((..._args: unknown[]): string => 'queued');
 jest.mock('@/services/OfflineWriteQueue', () => ({
@@ -109,6 +116,8 @@ beforeEach(() => {
   mockBox = BOX;
   mockOffline = false;
   mockCreateReview.mockResolvedValue({});
+  resetDonationsServer();
+  fakeDonationsServer.otherGet = () => mockGet();
   queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -185,6 +194,54 @@ describe('AfterPickupSheet blocks', () => {
 
     expect(h.onSeeHow).toHaveBeenCalledTimes(1);
     expect(h.onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('AfterPickupSheet goal choice (owner, 2026-12-11)', () => {
+  const WAITING = {
+    count: 1,
+    amount: 0.12,
+    currency: 'TND',
+    earliestDeadline: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+    autoGoalCategory: 'TSHIRTS' as const,
+  };
+
+  it('offers the choice inside the thank-you block while gifts wait, and sends it from there', async () => {
+    resetDonationsServer(WAITING);
+    fakeDonationsServer.otherGet = () => mockGet();
+    renderSheet({ donation: DONATION });
+
+    const choice = await screen.findByTestId('goal-choice');
+    expect(within(choice).getByText(en.donations.choice.title)).toBeTruthy();
+    // Inside the thank-you, not a block of its own.
+    const sheet = screen.getByTestId('after-pickup-sheet');
+    expect(within(sheet).getByText(ap.thanksPickedUp)).toBeTruthy();
+
+    fireEvent.press(within(choice).getByRole('radio', { name: en.donations.categories.MEDICINE }));
+    fireEvent.press(within(choice).getByTestId('goal-choice-confirm'));
+
+    expect(await screen.findByTestId('goal-choice-sent')).toBeTruthy();
+    expect(fakeDonationsServer.choices).toEqual(['MEDICINE']);
+    // The rest of the sheet is untouched: the review is still there to send.
+    expect(screen.getByText(en.orders.rateBag)).toBeTruthy();
+  });
+
+  it('shows the thank-you without a choice when no gift waits', async () => {
+    renderSheet({ donation: DONATION });
+
+    await waitFor(() => expect(fakeDonationsServer.pendingReads).toBe(1));
+    expect(screen.getByText(ap.thanksPickedUp)).toBeTruthy();
+    expect(screen.queryByTestId('goal-choice')).toBeNull();
+  });
+
+  it('an order with no donation has no thank-you block, so no choice either', async () => {
+    resetDonationsServer(WAITING);
+    fakeDonationsServer.otherGet = () => mockGet();
+    renderSheet({ donation: null });
+
+    await waitFor(() => expect(screen.getByText(en.orders.rateBag)).toBeTruthy());
+    expect(screen.queryByTestId('goal-choice')).toBeNull();
+    expect(fakeDonationsServer.pendingReads).toBe(0);
   });
 });
 

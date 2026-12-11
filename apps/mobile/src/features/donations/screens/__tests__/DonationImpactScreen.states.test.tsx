@@ -4,14 +4,32 @@
  * A failed stats request used to fall into the loading branch (`!stats` is true
  * on error too) and spin forever with no way out. It now shows an error with a
  * retry, and the loading state stays for the real wait.
+ *
+ * Gifts waiting for their goal: the choice comes first, above the stats, and
+ * in the error state too (it needs only the waiting gifts). The stats are
+ * stubbed; the choice runs on the real hooks over the faked HTTP routes.
  */
 
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import React from 'react';
+
+import { fakeDonationsServer, resetDonationsServer } from '@/test-utils/fakeDonationsApi';
 
 import en from '../../../../i18n/locales/en.json';
 import { ThemeProvider } from '../../../../design-system/providers';
 import { DonationImpactScreen } from '../DonationImpactScreen';
+
+jest.mock('@/services/apiClient', () => ({
+  ...jest.requireActual<Record<string, unknown>>('@/services/apiClient'),
+  apiClient: jest.requireActual<{ fakeApiClient: unknown }>('@/test-utils/fakeDonationsApi')
+    .fakeApiClient,
+}));
+
+jest.mock('@/hooks/redux', () => ({
+  useAppDispatch: () => jest.fn(),
+  useAppSelector: (fn: (s: unknown) => unknown) => fn({ auth: { user: { role: 'consumer' } } }),
+}));
 
 const mockState: {
   data: unknown;
@@ -21,6 +39,7 @@ const mockState: {
 } = { data: undefined, isLoading: false, isError: false, refetch: jest.fn() };
 
 jest.mock('../../hooks/useDonations', () => ({
+  ...jest.requireActual<Record<string, unknown>>('../../hooks/useDonations'),
   useDonationStats: () => mockState,
 }));
 
@@ -41,12 +60,24 @@ const pool = (status: 'active' | 'season_complete') => ({
   completedGoals: [],
 });
 
+let queryClient: QueryClient;
+
 const renderScreen = () =>
   render(
-    <ThemeProvider>
-      <DonationImpactScreen />
-    </ThemeProvider>,
+    <QueryClientProvider client={queryClient}>
+      <ThemeProvider>
+        <DonationImpactScreen />
+      </ThemeProvider>
+    </QueryClientProvider>,
   );
+
+const WAITING = {
+  count: 1,
+  amount: 0.14,
+  currency: 'TND',
+  earliestDeadline: '2026-12-12T10:00:00.000Z',
+  autoGoalCategory: 'TSHIRTS' as const,
+};
 
 describe('DonationImpactScreen states', () => {
   beforeEach(() => {
@@ -54,6 +85,12 @@ describe('DonationImpactScreen states', () => {
     mockState.isLoading = false;
     mockState.isError = false;
     mockState.refetch = jest.fn().mockResolvedValue(undefined);
+    resetDonationsServer();
+    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  });
+
+  afterEach(() => {
+    queryClient.clear();
   });
 
   it('holds the skeleton while the first request is in flight', () => {
@@ -126,5 +163,39 @@ describe('DonationImpactScreen states', () => {
     fireEvent.press(screen.getByText(en.common.retry));
 
     expect(mockState.refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('puts the goal choice first, above the stats, when gifts wait', async () => {
+    resetDonationsServer(WAITING);
+    mockState.data = pool('active');
+
+    renderScreen();
+
+    const choice = await screen.findByTestId('goal-choice');
+    expect(within(choice).getAllByRole('radio')).toHaveLength(5);
+    // First on the screen: before the hero's title.
+    const texts = screen.getAllByText(/./u).map(node => node.props['children'] as unknown);
+    expect(texts.indexOf(en.donations.choice.title)).toBeLessThan(
+      texts.indexOf(en.donations.togetherWeGive),
+    );
+  });
+
+  it('offers the choice in the error state too: it needs only the waiting gifts', async () => {
+    resetDonationsServer(WAITING);
+    mockState.isError = true;
+
+    renderScreen();
+
+    expect(await screen.findByTestId('goal-choice')).toBeTruthy();
+    expect(screen.getByText(en.donations.loadFailed)).toBeTruthy();
+  });
+
+  it('shows no choice when nothing waits', async () => {
+    mockState.data = pool('active');
+
+    renderScreen();
+
+    await waitFor(() => expect(fakeDonationsServer.pendingReads).toBe(1));
+    expect(screen.queryByTestId('goal-choice')).toBeNull();
   });
 });

@@ -48,6 +48,8 @@ import { useTheme } from '@/design-system/providers';
 import { colorTokens } from '@/design-system/tokens/colors';
 import { motionTokens } from '@/design-system/tokens/motion';
 import { spacingTokens } from '@/design-system/tokens/spacing';
+import { PendingGiftsBadge } from '@/features/donations/components/PendingGiftsBadge';
+import { usePendingDonations } from '@/features/donations/hooks/useDonations';
 import { VotingLiveDot } from '@/features/voting/components/VotingLiveDot';
 import { useIsKeyboardShown } from '@/hooks/useIsKeyboardShown';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
@@ -245,6 +247,10 @@ const FloatingTabBarComponent = ({
 
   const { barBottom, containerHeight } = getFloatingTabBarLayout({ bottomInset: insets.bottom });
 
+  // The Profile tab's red number is drawn by PendingGiftsBadge; the tab says it
+  // too, because a tab's own label is all a screen reader reads of it.
+  const pendingGifts = usePendingDonations().data?.count ?? 0;
+
   const handlePress = useCallback(
     (routeKey: string, routeName: string, isFocused: boolean) => {
       /*
@@ -319,6 +325,10 @@ const FloatingTabBarComponent = ({
            * fallback widens the type to `{}` and loses `title` entirely.
            */
           const label = descriptors[route.key]?.options.title ?? route.name;
+          const a11yLabel =
+            route.name === 'Profile' && pendingGifts > 0
+              ? `${label}, ${t('donations.choice.badgeA11y', { count: pendingGifts })}`
+              : label;
           const ink = isFocused ? theme.colors.primary : theme.colors.onSurfaceVariant;
 
           return (
@@ -334,7 +344,7 @@ const FloatingTabBarComponent = ({
               style={[styles.tab, isFocused ? styles.tabFocused : styles.tabResting]}
               accessibilityRole='tab'
               accessibilityState={{ selected: isFocused }}
-              accessibilityLabel={label}
+              accessibilityLabel={a11yLabel}
               accessibilityHint={t('tabs.a11ySwitchHint', { tab: label })}
               testID={`tab-${route.name}`}
             >
@@ -356,7 +366,8 @@ const FloatingTabBarComponent = ({
                   size={ICON_SIZE}
                   color={ink}
                 />
-                {route.name === 'Profile' && <VotingLiveDot />}
+                {/* One mark on the icon: waiting gifts win over the live vote. */}
+                {route.name === 'Profile' && <PendingGiftsBadge fallback={<VotingLiveDot />} />}
               </View>
             </Pressable>
           );
@@ -428,7 +439,7 @@ const styles = StyleSheet.create({
     marginHorizontal: TAB_PILL_INSET,
     borderRadius: TAB_PILL_RADIUS,
   },
-  /** Anchor for VotingLiveDot, which positions itself absolutely. */
+  /** Anchor for PendingGiftsBadge / VotingLiveDot, which position themselves absolutely. */
   iconWrapper: {
     position: 'relative',
   },

@@ -13,6 +13,15 @@ import { apiClient, unwrapBackendResponse, type BackendApiResponse } from '@/ser
 import type { DonationStats, UserDonationStats } from '../../../types/donations';
 import { toServiceError } from '@/utils/serviceError';
 
+import type { ApiSchemas } from '@foodwaste/shared';
+
+/** `GET /donations/me/pending`: the caller's gifts waiting for their goal. */
+export type PendingDonations = ApiSchemas['PendingDonationsResponseDto'];
+/** `POST /donations/me/choice`: what the choice gave its goal. */
+export type DonationChoice = ApiSchemas['DonationChoiceResponseDto'];
+/** A goal as the API names it. */
+export type DonationGoal = ApiSchemas['ChooseDonationGoalDto']['category'];
+
 /**
  * Donations API methods
  * All methods use centralized apiClient with automatic token injection and cancellation support
@@ -51,6 +60,42 @@ export const donationsApi = {
         { ...(signal != null && { signal }) },
       );
       return unwrapBackendResponse({ data: response.data }, 'user donation stats');
+    } catch (error) {
+      throw toServiceError(error);
+    }
+  },
+
+  /**
+   * The signed-in customer's gifts still waiting for their goal (consumers
+   * only): how many, their total, the first deadline, and where the sequence
+   * rule would send them now.
+   * @param signal - Optional AbortSignal for request cancellation
+   */
+  async getPending(signal?: AbortSignal): Promise<PendingDonations> {
+    try {
+      const response = await apiClient.get<BackendApiResponse<PendingDonations>>(
+        '/donations/me/pending',
+        { ...(signal != null && { signal }) },
+      );
+      return unwrapBackendResponse({ data: response.data }, 'pending donations');
+    } catch (error) {
+      throw toServiceError(error);
+    }
+  },
+
+  /**
+   * Gives every waiting gift of the customer the goal named. Final; a 409
+   * `DONATION_NOTHING_PENDING` means none was waiting any more.
+   * No AbortController: the answer moves money and must not be cut off.
+   */
+  async chooseGoal(category: DonationGoal): Promise<DonationChoice> {
+    try {
+      const body: ApiSchemas['ChooseDonationGoalDto'] = { category };
+      const response = await apiClient.post<BackendApiResponse<DonationChoice>>(
+        '/donations/me/choice',
+        body,
+      );
+      return unwrapBackendResponse({ data: response.data }, 'donation goal choice');
     } catch (error) {
       throw toServiceError(error);
     }

@@ -115,6 +115,9 @@ const ALLOWED_LOADING_PROPS: Readonly<Record<string, number>> = {
   // (no location, the per-order limit) is said in the sheet, answers kept.
   'features/driver/components/DriverReportSheet.tsx': 1,
   'features/loyalty/components/SocialPostLinkBox.tsx': 1, // the post link, which earns points
+  // The goal of every waiting gift (money, and final): the answer is the
+  // thank-you or why not, and the selected goal stays to send again.
+  'features/donations/components/GoalChoice.tsx': 1, // send the goal choice
   // Recovers the app's storage: "Try again" awaits the keystore (read, maybe
   // a key write), the store opens and the migration, which is not reliably
   // under 300 ms, and the answer decides whether the app leaves recovery.

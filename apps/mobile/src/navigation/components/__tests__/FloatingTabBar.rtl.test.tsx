@@ -24,7 +24,8 @@
  * what keeps it right in both directions without reading `isRTL`.
  */
 
-import { act, fireEvent, render, within } from '@testing-library/react-native';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, fireEvent, render, waitFor, within } from '@testing-library/react-native';
 import React from 'react';
 import { Animated, I18nManager, Keyboard, Platform, StyleSheet, Text } from 'react-native';
 
@@ -39,11 +40,28 @@ jest.mock('react-native-safe-area-context', () => ({
 }));
 
 jest.mock('@/features/voting/components/VotingLiveDot', () => ({
-  VotingLiveDot: () => null,
+  VotingLiveDot: () => {
+    const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+    return <View testID='voting-live-dot' />;
+  },
+}));
+
+// The waiting-gifts number runs on the real hooks over the faked HTTP routes.
+jest.mock('@/services/apiClient', () => ({
+  ...jest.requireActual<Record<string, unknown>>('@/services/apiClient'),
+  apiClient: jest.requireActual<{ fakeApiClient: unknown }>('@/test-utils/fakeDonationsApi')
+    .fakeApiClient,
+}));
+jest.mock('@/hooks/redux', () => ({
+  useAppDispatch: () => jest.fn(),
+  useAppSelector: (fn: (s: unknown) => unknown) => fn({ auth: { user: { role: 'consumer' } } }),
 }));
 
 jest.mock('@/hooks/useReducedMotion', () => ({ useReducedMotion: jest.fn(() => false) }));
 const mockReducedMotion = useReducedMotion as jest.MockedFunction<typeof useReducedMotion>;
+
+import en from '@/i18n/locales/en.json';
+import { resetDonationsServer } from '@/test-utils/fakeDonationsApi';
 
 import { getFloatingTabBarLayout } from '../../utils/floatingTabBarLayout';
 import { FloatingTabBar } from '../FloatingTabBar';
@@ -67,10 +85,14 @@ const makeProps = (focusedIndex: number): BottomTabBarProps =>
     insets: { top: 44, bottom: 0, left: 0, right: 0 },
   }) as unknown as BottomTabBarProps;
 
+let queryClient = new QueryClient();
+
 const tree = (focusedIndex: number): React.ReactElement => (
-  <ThemeProvider defaultTheme='light'>
-    <FloatingTabBar {...makeProps(focusedIndex)} />
-  </ThemeProvider>
+  <QueryClientProvider client={queryClient}>
+    <ThemeProvider defaultTheme='light'>
+      <FloatingTabBar {...makeProps(focusedIndex)} />
+    </ThemeProvider>
+  </QueryClientProvider>
 );
 
 const renderBar = (focusedIndex: number): ReturnType<typeof render> => render(tree(focusedIndex));
@@ -88,6 +110,12 @@ const withDirection = (isRTL: boolean, run: () => void): void => {
 
 beforeEach(() => {
   mockReducedMotion.mockReturnValue(false);
+  resetDonationsServer();
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+});
+
+afterEach(() => {
+  queryClient.clear();
 });
 
 describe.each([
@@ -169,9 +197,11 @@ describe('FloatingTabBar - the system navigation bar sits on a solid ground (DES
   // edge-to-edge the bar is see-through and Profile scrolled behind its buttons.
   const renderWithInset = (bottom: number) =>
     render(
-      <ThemeProvider defaultTheme='light'>
-        <FloatingTabBar {...makeProps(0)} insets={{ top: 44, bottom, left: 0, right: 0 }} />
-      </ThemeProvider>,
+      <QueryClientProvider client={queryClient}>
+        <ThemeProvider defaultTheme='light'>
+          <FloatingTabBar {...makeProps(0)} insets={{ top: 44, bottom, left: 0, right: 0 }} />
+        </ThemeProvider>
+      </QueryClientProvider>,
     );
   const bandOf = (bottom: number) =>
     renderWithInset(bottom).getByTestId(BAND, { includeHiddenElements: true });
@@ -448,9 +478,11 @@ describe('FloatingTabBar - pressing a tab', () => {
     const navigate = jest.fn();
     Object.assign(props.navigation, { emit, navigate });
     const view = render(
-      <ThemeProvider defaultTheme='light'>
-        <FloatingTabBar {...props} />
-      </ThemeProvider>,
+      <QueryClientProvider client={queryClient}>
+        <ThemeProvider defaultTheme='light'>
+          <FloatingTabBar {...props} />
+        </ThemeProvider>
+      </QueryClientProvider>,
     );
     return { view, emit, navigate };
   };
@@ -569,5 +601,49 @@ describe('FloatingTabBar - the space it takes', () => {
     expect(
       (container.paddingTop ?? 0) + (capsule.height ?? 0) + (container.paddingBottom ?? 0),
     ).toBe(expected);
+  });
+});
+
+describe('FloatingTabBar - the waiting gifts on the Profile tab (owner, 2026-12-11)', () => {
+  const waiting = (count: number) => ({
+    count,
+    amount: 0.07 * count,
+    currency: 'TND',
+    earliestDeadline: '2026-12-12T10:00:00.000Z',
+    autoGoalCategory: 'TSHIRTS' as const,
+  });
+
+  it('puts the red number on the Profile icon only, in place of the vote dot', async () => {
+    resetDonationsServer(waiting(2));
+    const { findByTestId, getByTestId } = renderBar(0);
+
+    const badge = await findByTestId('pending-gifts-badge');
+    expect(within(getByTestId('tab-Profile')).getByTestId('pending-gifts-badge')).toBe(badge);
+    expect(badge).toHaveTextContent('2');
+    // When both apply, the number wins: one mark on the icon.
+    expect(within(getByTestId('tab-Profile')).queryByTestId('voting-live-dot')).toBeNull();
+  });
+
+  it('says the waiting gifts in the Profile tab name, the only thing a screen reader reads', async () => {
+    resetDonationsServer(waiting(1));
+    const { getByTestId } = renderBar(0);
+
+    await waitFor(() =>
+      expect(getByTestId('tab-Profile').props['accessibilityLabel']).toBe(
+        `Profile label, ${en.donations.choice.badgeA11y_one.replace('{{count}}', '1')}`,
+      ),
+    );
+    expect(getByTestId('tab-Home').props['accessibilityLabel']).toBe('Home label');
+  });
+
+  it('keeps the vote dot, and the plain name, when nothing waits', async () => {
+    const { getByTestId, queryByTestId } = renderBar(0);
+
+    await waitFor(() =>
+      expect(queryClient.getQueryState(['donations', 'me', 'pending'])?.status).toBe('success'),
+    );
+    expect(queryByTestId('pending-gifts-badge')).toBeNull();
+    expect(within(getByTestId('tab-Profile')).getByTestId('voting-live-dot')).toBeTruthy();
+    expect(getByTestId('tab-Profile').props['accessibilityLabel']).toBe('Profile label');
   });
 });

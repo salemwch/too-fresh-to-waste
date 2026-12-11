@@ -1651,7 +1651,30 @@
     },
     "loadFailed": "Impossible de charger la progression des dons.",
     "noPoolTitle": "Pas encore de dons",
-    "noPoolBody": "Le fonds s’ouvre avec la prochaine commande finalisée."
+    "noPoolBody": "Le fonds s’ouvre avec la prochaine commande finalisée.",
+    "choice": {
+      "title": "Choisissez où va votre don",
+      "waiting": "{{amount}} de vos commandes attend sa destination.",
+      "confirm": "Envoyer {{amount}} vers {{goal}}",
+      "pickGoal": "Choisissez un objectif",
+      "final": "Votre choix est définitif : il ne pourra pas être modifié.",
+      "autoIn_one": "Sans choix d'ici {{count}} heure, il ira vers {{goal}}.",
+      "autoIn_many": "Sans choix d'ici {{count}} heures, il ira vers {{goal}}.",
+      "autoIn_other": "Sans choix d'ici {{count}} heures, il ira vers {{goal}}.",
+      "autoNow": "Le délai est passé : sans choix maintenant, il ira vers {{goal}}.",
+      "sent": "Merci ! {{amount}} va vers {{goal}}.",
+      "errorAlreadyGiven": "Votre don a déjà sa destination : rien n'a changé.",
+      "errorNetwork": "Pas de connexion. Votre choix est gardé : réessayez.",
+      "errorGeneric": "Votre choix n'a pas pu être envoyé. Réessayez.",
+      "goalHint": "Sélectionne cet objectif",
+      "badgeA11y_one": "{{count}} don attend votre choix",
+      "badgeA11y_many": "{{count}} dons attendent votre choix",
+      "badgeA11y_other": "{{count}} dons attendent votre choix",
+      "cardNotice_one": "{{amount}} attend votre choix, encore {{count}} h",
+      "cardNotice_many": "{{amount}} attend votre choix, encore {{count}} h",
+      "cardNotice_other": "{{amount}} attend votre choix, encore {{count}} h",
+      "cardNoticeNow": "{{amount}} attend votre choix"
+    }
   },
   "location": {
     "useCurrentLocation": "Utiliser la position actuelle",

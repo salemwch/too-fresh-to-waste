@@ -1604,7 +1604,27 @@
     },
     "loadFailed": "Could not load the donation progress.",
     "noPoolTitle": "No donations yet",
-    "noPoolBody": "The fund opens with the next completed order."
+    "noPoolBody": "The fund opens with the next completed order.",
+    "choice": {
+      "title": "Choose where your gift goes",
+      "waiting": "{{amount}} from your orders is waiting for its goal.",
+      "confirm": "Send {{amount}} to {{goal}}",
+      "pickGoal": "Choose a goal",
+      "final": "Your choice is final: it cannot be changed afterwards.",
+      "autoIn_one": "If you do not choose within {{count}} hour, it goes to {{goal}}.",
+      "autoIn_other": "If you do not choose within {{count}} hours, it goes to {{goal}}.",
+      "autoNow": "Time is up: unless you choose now, it goes to {{goal}}.",
+      "sent": "Thank you! {{amount}} goes to {{goal}}.",
+      "errorAlreadyGiven": "Your gift already has its goal: nothing was changed.",
+      "errorNetwork": "No connection. Your choice is kept: try again.",
+      "errorGeneric": "Your choice could not be sent. Try again.",
+      "goalHint": "Selects this goal",
+      "badgeA11y_one": "{{count}} gift waiting for your choice",
+      "badgeA11y_other": "{{count}} gifts waiting for your choice",
+      "cardNotice_one": "{{amount}} waiting for your choice, {{count}} h left",
+      "cardNotice_other": "{{amount}} waiting for your choice, {{count}} h left",
+      "cardNoticeNow": "{{amount}} waiting for your choice"
+    }
   },
   "location": {
     "useCurrentLocation": "Use Current Location",

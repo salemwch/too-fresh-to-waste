@@ -10,34 +10,15 @@ import { useTheme } from '@/design-system/providers';
 
 import { textAlignEnd } from '@/utils/rtl';
 
+import { GoalChoice } from '../components/GoalChoice';
+import { GOAL_CATEGORIES, GOAL_CATEGORY_CONFIG } from '../constants/goalCategories';
 import { useDonationStats } from '../hooks/useDonations';
 import { isPoolRunning } from '../utils/poolStatus';
-
-import type { DonationGoalCategory } from '@foodwaste/shared';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 
 import { colorTokens } from '@/design-system/tokens/colors';
 
 const { base: sp } = spacingTokens;
-
-const CATEGORY_CONFIG: Record<
-  DonationGoalCategory,
-  { icon: string; labelKey: string; color: string }
-> = {
-  TSHIRTS: { icon: 'shirt-outline', labelKey: 'donations.categories.TSHIRTS', color: '#E88D67' },
-  PANTS: {
-    icon: 'accessibility-outline',
-    labelKey: 'donations.categories.PANTS',
-    color: '#7B8CDE',
-  },
-  SHOES: { icon: 'footsteps-outline', labelKey: 'donations.categories.SHOES', color: '#6BBF8A' },
-  CHILDREN_STUDIES: {
-    icon: 'book-outline',
-    labelKey: 'donations.categories.CHILDREN_STUDIES',
-    color: '#D4A259',
-  },
-  MEDICINE: { icon: 'medkit-outline', labelKey: 'donations.categories.MEDICINE', color: '#E07B7B' },
-};
 
 const WHITE = '#FFFFFF';
 const WHITE_90 = 'rgba(255,255,255,0.9)';
@@ -120,6 +101,8 @@ export const DonationImpactScreen: React.FC = () => {
   if (isError && !stats) {
     return (
       <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
+        {/* The choice needs only the waiting gifts, not the stats that failed. */}
+        <GoalChoice style={styles.choice} />
         <View style={styles.loadingContainer}>
           <Icon
             name='alert-circle-outline'
@@ -191,6 +174,9 @@ export const DonationImpactScreen: React.FC = () => {
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        {/* Gifts waiting for their goal: the choice comes first (nothing when none waits). */}
+        <GoalChoice style={styles.choice} />
+
         {/* Hero banner */}
         <LinearGradient
           colors={['#E8756A', '#D4547A', '#B8488E']}
@@ -279,7 +265,8 @@ export const DonationImpactScreen: React.FC = () => {
           </Text>
 
           <View style={styles.categoriesList}>
-            {Object.entries(CATEGORY_CONFIG).map(([key, config]) => {
+            {GOAL_CATEGORIES.map(key => {
+              const config = GOAL_CATEGORY_CONFIG[key];
               const snap = progress.find(p => p.category === key);
               return (
                 <CategoryRow
@@ -331,6 +318,11 @@ const styles = StyleSheet.create({
   },
   loadingContainer: {
     padding: sp[5],
+  },
+  /** A margin on the choice itself, so nothing is left when it renders nothing. */
+  choice: {
+    marginHorizontal: sp.md,
+    marginTop: sp.md,
   },
   heroBanner: {
     paddingHorizontal: sp[5],
