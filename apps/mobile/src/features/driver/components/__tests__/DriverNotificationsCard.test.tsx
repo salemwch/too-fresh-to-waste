@@ -228,6 +228,10 @@ it('a save that answers after sign-out cleared the cache writes nothing back', a
 
   fireEvent(jobs(), 'valueChange', false);
   await settle(() => expect(mockPatch).toHaveBeenCalled());
+  // The mounted card refetches once its query is removed; that read never
+  // answers, so only a write-back by the save could fill the cache (under a
+  // loaded suite the refetch used to land first and fail this test).
+  mockGet.mockReturnValue(new Promise(() => {}));
   act(() => {
     client.removeQueries({ queryKey: ['notifications', 'preferences'] });
   });
