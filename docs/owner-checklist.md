@@ -97,6 +97,18 @@ date. Started 2026-12-07 from `.claude/work/close-open-work.md`.
       `pnpm --filter @foodwaste/backend maintenance:device-session-keys` (dry
       run, counts only), then `maintenance:device-session-keys:execute`. From:
       `session-revocation-resilience`, `open-work-2026-11-12`.
+- [ ] **Database URL without `mongodb+srv://`, before the MongoDB driver PR
+      merges.** Service `toofreshtowaste` > Environment > `DATABASE_URL`:
+      replace the `mongodb+srv://` string with the standard `mongodb://` string
+      that lists the three hosts
+      (`ac-s2npqht-shard-00-0{0,1,2}.puzhwhb.mongodb.net:27017`), with
+      `replicaSet=atlas-k60l0b-shard-0`, `authSource=admin`, `tls=true` and the
+      same user, password and database name. Atlas > Connect > Drivers shows the
+      full string if the old-driver option is chosen. Save (a redeploy of the
+      current version works with either string), check the service is healthy,
+      then merge. Until it is changed, the release step refuses to start and
+      Render keeps the old version serving. From: `mongoose-9-driver-7`,
+      `docs/decisions/dependency-history.md` (2026-12-09).
 
 ## Google Cloud
 
