@@ -1786,6 +1786,24 @@
       "size:40": 1
     }
   },
+  "apps/web/src/app/[locale]/(marketing)/error.tsx": {
+    "A": {
+      "gap:24": 1,
+      "px:16": 1,
+      "py:64": 1,
+      "space-y:4": 1,
+      "gap:8": 2,
+      "px:24": 2
+    },
+    "B": {
+      "size:56": 1,
+      "size:28": 1,
+      "size:16": 1
+    },
+    "C": {
+      "min-h:44": 2
+    }
+  },
   "apps/web/src/app/[locale]/(marketing)/esg/page.tsx": {
     "A": {
       "px:40": 10,

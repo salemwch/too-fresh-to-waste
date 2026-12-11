@@ -29,6 +29,13 @@ export const MARKETING_LAYOUT_NAMESPACES = [
   'section2',
 ] as const;
 
+/**
+ * The group's error boundary, `(marketing)/error.tsx`. It renders in place of
+ * a page that failed, inside the layout, so the layout sends its messages
+ * around `{children}`; each page's own provider replaces them below it.
+ */
+export const MARKETING_ERROR_NAMESPACES = ['marketingError'] as const;
+
 /** Per route, keyed by its path under (marketing)/, with `not-found` for the 404. */
 export const MARKETING_ROUTE_NAMESPACES = {
   '/': [

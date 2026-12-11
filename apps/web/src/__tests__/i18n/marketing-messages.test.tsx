@@ -21,6 +21,7 @@ import { NextIntlClientProvider, type AbstractIntlMessages } from 'next-intl';
 import Footer from '@/components/layout/Footer';
 import Header from '@/components/layout/Header';
 import {
+  MARKETING_ERROR_NAMESPACES,
   MARKETING_LAYOUT_NAMESPACES,
   MARKETING_ROUTE_NAMESPACES,
   type MarketingRoute,
@@ -87,8 +88,11 @@ it('finds the marketing routes', () => {
 /**
  * A segment's `error.tsx` renders inside the segment's layout in place of the
  * page, so the route's entry must cover it too, and only the layout can send it.
+ * The group's own `(marketing)/error.tsx` is not the homepage's: it covers
+ * every page and has its own entry (MARKETING_ERROR_NAMESPACES, below).
  */
 const errorBoundaryOf = (page: string): string | null => {
+  if (dirname(page) === MARKETING) return null;
   const file = join(dirname(page), 'error.tsx');
   return existsSync(file) ? file : null;
 };
@@ -149,9 +153,19 @@ describe('the (marketing) layout', () => {
 
   it('wraps only its own components, not the pages', () => {
     const source = readFileSync(layout, 'utf8');
-    expect(source).toContain('<ClientMessages namespaces={MARKETING_LAYOUT_NAMESPACES}>');
+    const own = '<ClientMessages namespaces={MARKETING_LAYOUT_NAMESPACES}>';
+    expect(source).toContain(own);
     // {children} sits outside the provider: each page brings its own.
-    expect(source.indexOf('{children}')).toBeLessThan(source.indexOf('<ClientMessages'));
+    expect(source.indexOf('{children}')).toBeLessThan(source.indexOf(own));
+  });
+
+  it('sends the group error boundary exactly what it reads, around the pages', () => {
+    expect(sorted(MARKETING_ERROR_NAMESPACES)).toEqual(
+      clientNamespacesOf(join(MARKETING, 'error.tsx')),
+    );
+    expect(readFileSync(layout, 'utf8')).toContain(
+      '<ClientMessages namespaces={MARKETING_ERROR_NAMESPACES}>{children}</ClientMessages>',
+    );
   });
 });
 
@@ -165,6 +179,7 @@ describe.each(Object.entries(LOCALES))('in %s', (locale, messages) => {
 
   it('every registered namespace exists', () => {
     const declared = new Set([
+      ...MARKETING_ERROR_NAMESPACES,
       ...MARKETING_LAYOUT_NAMESPACES,
       ...Object.values(MARKETING_ROUTE_NAMESPACES).flat(),
     ]);

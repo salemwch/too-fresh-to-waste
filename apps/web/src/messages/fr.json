@@ -719,6 +719,10 @@
     "loginDescription": "Entrez vos identifiants pour accéder à votre compte",
     "loginButton": "Se connecter",
     "loginPageTitle": "Connectez-vous à votre compte",
+    "loginMeta": {
+      "title": "Connexion",
+      "description": "Connectez-vous à votre compte Too Fresh To Waste."
+    },
     "signUpBusiness": "Inscrivez votre commerce alimentaire",
     "loginSuccess": "Bon retour !",
     "loginError": "Email ou mot de passe incorrect. Veuillez réessayer.",
@@ -3457,6 +3461,10 @@
     "heroTitle": "Transformez vos surplus en revenus.",
     "heroTitleAccent": "Développez votre activité avec un marketing intelligent.",
     "heroDescription": "Mettez en ligne vos invendus en moins de 2 minutes et transformez-les en chiffre d’affaires plutôt qu’en déchet.",
+    "meta": {
+      "title": "Inscrivez votre commerce",
+      "description": "Mettez en ligne vos invendus en moins de 2 minutes et transformez-les en chiffre d’affaires plutôt qu’en déchet."
+    },
     "searchPlaceholder": "Recherchez votre magasin...",
     "termsPrefix": "En continuant, vous acceptez la",
     "privacyPolicy": "Politique de confidentialité",
@@ -3778,6 +3786,10 @@
     }
   },
   "parclessBag": {
+    "meta": {
+      "title": "Parcless Bag - Transformez vos surplus en revenus",
+      "description": "Le Parcless Bag transforme vos invendus et surplus en revenus réels, réduit votre empreinte environnementale et nourrit des familles tunisiennes."
+    },
     "hero": {
       "eyebrow": "Programme Fabricants · Tunisie · 2025",
       "headline": {
@@ -8103,7 +8115,11 @@
     "body": "Cette page n’existe pas, ou quelqu’un l’a déjà récupérée.",
     "note": "…mais plein de paniers ailleurs",
     "ctaApp": "Trouver un panier dans l’appli",
-    "ctaHome": "Retour à l’accueil"
+    "ctaHome": "Retour à l’accueil",
+    "meta": {
+      "title": "Page introuvable",
+      "description": "Cette page n’existe pas, ou quelqu’un l’a déjà récupérée."
+    }
   },
   "revenueCalculator": {
     "eyebrow": "Votre commerce",
@@ -8208,6 +8224,12 @@
       "stopped": "Ce commerce ne vend pas sur Too Fresh To Waste en ce moment. Ce que ses ventes ont permis reste ici.",
       "cta": "Télécharger l’appli"
     }
+  },
+  "marketingError": {
+    "title": "Un problème est survenu",
+    "body": "Cette page n’a pas pu s’afficher. Réessayez dans un instant.",
+    "retry": "Réessayer",
+    "home": "Retour à l’accueil"
   },
   "storePageError": {
     "title": "Cette page n’a pas pu se charger",

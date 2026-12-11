@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 
 import { HandNote, InkBag } from '@/components/handdrawn';
@@ -6,6 +7,30 @@ import { AppDownloadButton } from '@/components/sections/AppDownloadButton';
 import { Link } from '@/i18n/routing';
 import { ClientMessages } from '@/components/i18n/ClientMessages';
 import { MARKETING_ROUTE_NAMESPACES } from '@/i18n/marketing-namespaces';
+import { composePageTitle } from '@/lib/page-title';
+import { NOINDEX_METADATA } from '@/lib/seo-metadata';
+
+/**
+ * The 404's own title. Next.js reads it only when the page's metadata ended in
+ * `notFound()` (Next 16 `createMetadataComponents` falls back to the
+ * not-found boundary's metadata then, and only then), which is why every page
+ * that can 404 calls `notFound()` from `generateMetadata` as well as from the
+ * page. Without it the 404 carried the homepage title. Next.js already marks
+ * a 404 noindex; it is stated here too so nothing depends on the status path.
+ */
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale } = await params;
+  const t = await getTranslations({ locale, namespace: 'notFoundPage.meta' });
+  return {
+    title: { absolute: composePageTitle(t('title')) },
+    description: t('description'),
+    ...NOINDEX_METADATA,
+  };
+}
 
 /**
  * The 404 for every locale path: unknown URLs (through `[...rest]`) and any

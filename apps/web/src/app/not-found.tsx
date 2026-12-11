@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 
 import { defaultLocale, locales, localeConfig } from '@/i18n/config';
-import { BRAND_PRIMARY_HEX } from '@/lib/brand-colors';
+import { BRAND_PRIMARY_HEX, STANDALONE_TOKEN_COLORS as TOKENS } from '@/lib/brand-colors';
 
 /**
  * The 404 for a URL that never reaches `[locale]`.
@@ -36,8 +36,8 @@ const STYLES = [
   'section+section{margin-top:3rem}',
   'section>p:first-child{font-weight:700}',
   'h1,h2{font-size:2.25rem;margin:.5rem 0 0}',
-  'section>p+p{font-size:1.125rem;color:#64748b;margin-top:.5rem}',
-  `a{display:inline-block;margin-top:1.5rem;padding:.75rem 1.5rem;background:${BRAND_PRIMARY_HEX};color:#fff;border-radius:.5rem;text-decoration:none}`,
+  `section>p+p{font-size:1.125rem;color:${TOKENS['muted-foreground']};margin-top:.5rem}`,
+  `a{display:inline-block;margin-top:1.5rem;padding:.75rem 1.5rem;background:${BRAND_PRIMARY_HEX};color:${TOKENS['primary-foreground']};border-radius:.5rem;text-decoration:none}`,
 ].join('');
 
 export default async function NotFound() {

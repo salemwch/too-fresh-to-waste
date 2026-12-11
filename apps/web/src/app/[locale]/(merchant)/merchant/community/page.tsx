@@ -190,7 +190,7 @@ export default function CommunityPage() {
         </div>
         <div className='h-3 w-full rounded-full bg-primary-500/10 overflow-hidden'>
           <motion.div
-            className='h-full rounded-full bg-gradient-to-r from-primary-500 to-[#2a5e63]'
+            className='h-full rounded-full bg-gradient-to-r from-primary-500 to-primary-400'
             initial={{ width: 0 }}
             animate={{ width: `${community?.progressPercentage ?? 0}%` }}
             transition={{ duration: 1.4, ease: 'easeOut' }}

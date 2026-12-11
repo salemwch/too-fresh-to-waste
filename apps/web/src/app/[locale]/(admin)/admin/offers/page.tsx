@@ -336,7 +336,7 @@ function AllOffersTable({
           const refusal = refused.get(offer._id);
           return (
             <div className='flex items-center gap-sm'>
-              {offer.isFeaturedManual && <Star className='size-3 shrink-0 text-[#FFA000]' />}
+              {offer.isFeaturedManual && <Star className='size-3 shrink-0 text-gold' />}
               <p className='max-w-[200px] truncate text-sm font-medium'>{offer.title}</p>
               {refusal && (
                 <Badge variant='outline' className='shrink-0 border-warning text-[10px]'>

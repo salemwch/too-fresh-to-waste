@@ -1,6 +1,8 @@
 import type { Config } from 'tailwindcss';
 import tailwindAnimate from 'tailwindcss-animate';
 
+import { STATUS_COLORS } from './src/lib/status-colors';
+
 const config: Config = {
   darkMode: 'class',
   content: [
@@ -100,11 +102,8 @@ const config: Config = {
           foreground: 'hsl(var(--card-foreground))',
         },
         gold: '#D4A017',
-        // Keep legacy utility colors
-        success: '#2E7D32',
-        error: '#D32F2F',
-        warning: '#F57C00',
-        info: '#2196F3',
+        // Status colours: one source with the code that paints without classes.
+        ...STATUS_COLORS,
       },
       fontFamily: {
         /*

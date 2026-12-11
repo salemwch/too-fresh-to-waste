@@ -56,6 +56,10 @@ export const FULLY_TRANSLATED_ROUTES = new Set<string>([
   '/heroes',
   // Store pages (`/m/<slug>`): the `storePage` namespace in all three locales.
   '/m',
+  // Sign-in and merchant sign-up: noindex, but translated (`auth`,
+  // `merchantSignup`), so each locale's canonical names itself.
+  '/login',
+  '/merchant-signup',
 ]);
 
 /**

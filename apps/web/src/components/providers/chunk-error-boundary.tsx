@@ -3,7 +3,7 @@
 import React from 'react';
 import { useTranslations } from 'next-intl';
 
-import { BRAND_PRIMARY_HEX } from '@/lib/brand-colors';
+import { BRAND_PRIMARY_HEX, STANDALONE_TOKEN_COLORS as TOKENS } from '@/lib/brand-colors';
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 
@@ -105,10 +105,12 @@ function FailurePage({ isChunk, onRetry }: { isChunk: boolean; onRetry: () => vo
       <p style={{ fontSize: '2.5rem' }} aria-hidden='true'>
         🔄
       </p>
-      <h1 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#111827', margin: 0 }}>
+      <h1 style={{ fontSize: '1.25rem', fontWeight: 700, color: TOKENS.foreground, margin: 0 }}>
         {isChunk ? t('updateTitle') : t('errorTitle')}
       </h1>
-      <p style={{ fontSize: '0.9rem', color: '#6b7280', maxWidth: 340, margin: 0 }}>
+      <p
+        style={{ fontSize: '0.9rem', color: TOKENS['muted-foreground'], maxWidth: 340, margin: 0 }}
+      >
         {isChunk ? t('updateBody') : t('errorBody')}
       </p>
       <button
@@ -117,7 +119,7 @@ function FailurePage({ isChunk, onRetry }: { isChunk: boolean; onRetry: () => vo
           marginTop: '0.5rem',
           padding: '0.625rem 1.75rem',
           backgroundColor: BRAND_PRIMARY_HEX,
-          color: '#fff',
+          color: TOKENS['primary-foreground'],
           borderRadius: '9999px',
           border: 'none',
           cursor: 'pointer',

@@ -2543,10 +2543,32 @@ harmonise without a product decision.
 `SF Pro` on iOS, `Roboto` on Android. Correct for native feel and performance;
 not a divergence to fix.
 
-**E11. Raw hex permitted in two places.** `ACCEPTED` `opengraph-image.tsx`
+**E11. Raw hex permitted only where listed.** `ACCEPTED` `opengraph-image.tsx`
 (Satori does not run Tailwind) and `partner-kit` print/swatch styles (the hex
-_is_ the content). Everywhere else, 221 raw hex occurrences and 92 arbitrary
-colour classes remain `OPEN` - see `DESIGN_AUDIT_REPORT.md` V5-V7.
+_is_ the content).
+
+As of 2026-12-11 every other value in web `src` is a token: a Tailwind class, a
+CSS variable (`var(--...)`, or `theme(...)` inside a stylesheet), or
+`tokenColor` for a script that needs a colour string. What remains is listed,
+file by file with its reason and its exact values, in
+`apps/web/src/__tests__/design/raw-hex.ratchet.test.ts`, which fails on any
+other hex in a `.ts`, `.tsx` or `.css` file (comments are not read: a contrast
+note naming the colour it measured paints nothing):
+
+- `lib/brand-colors.ts` (`BRAND_PRIMARY_HEX`, below) and `lib/status-colors.ts`
+  (`success` / `error` / `warning` / `info`, the one source `tailwind.config.ts`
+  spreads, read by the driver fleet map's markers).
+- `components/layout/Footer.tsx`: the official Instagram and LinkedIn logos,
+  drawn exactly (audit V7).
+- `types/loyalty.ts`: the four tier medal colours. No token holds them on web or
+  mobile; a §20 decision (tokens or not) is `OPEN`.
+- `humanity-mission/page.tsx`: one coral copy, removed by that page's rewrite.
+
+The audit's grep (`#rgb` / `#rrggbb` over `.ts`, `.tsx`, `.css`, tests,
+`opengraph-image` and `partner-kit` excluded) counts 55 in 13 files on
+2026-12-11, down from 88 in 22 that morning and 221 at the audit: 19 are the
+listed values above, 36 are comments. Arbitrary hex classes (`bg-[#...]`): none
+outside `partner-kit`.
 
 The brand primary (`#1E4448`) is narrower still, as of 2026-12-05: code paints
 it with a class or reads `--primary` (`tokenColor`), and its value is written
@@ -2554,7 +2576,11 @@ out only where no stylesheet reaches - the `themeColor` viewport meta, the root
 `global-error.tsx` and `not-found.tsx`, the silent-refresh retry page and the
 `ChunkErrorBoundary` fallback - each through `BRAND_PRIMARY_HEX`
 (`lib/brand-colors.ts`). `brand-primary-literal.test.ts` holds that value to
-`primary-500` and `--primary` and fails on any other copy.
+`primary-500` and `--primary` and fails on any other copy. Since 2026-12-11 the
+other colours those four pages paint are light tokens by value too
+(`STANDALONE_TOKEN_COLORS`: `background`, `foreground`, `muted-foreground`,
+`border`, `destructive`, `primary-foreground`), written as `hsl()` of each
+token's components and held to its `:root` declaration by the ratchet test.
 
 **E12. `font-display` and `font-playfair` are aliases.** `ACCEPTED` Both resolve
 to `font-heading` (Comfortaa) so the ~58 existing dashboard usages keep working.
@@ -3922,9 +3948,9 @@ and migrate badge usages.**
 
 **C7. Raw hex.** `CLAUDE.md:460` states "Never use raw hex values".
 **Resolution:** the rule stands, with exactly two accepted exceptions
-(`opengraph-image.tsx`, `partner-kit`) documented in §19-E11. The remaining 221
-occurrences and 92 arbitrary colour classes are open defects, not exceptions. No
-contradiction in principle; a large gap in practice.
+(`opengraph-image.tsx`, `partner-kit`) documented in §19-E11. The audit's 221
+occurrences are closed as of 2026-12-11: the few values left are listed with
+their reasons in §19-E11 and held there by `raw-hex.ratchet.test.ts`.
 
 **C8. Foreground colours in `globals.css`.** `--accent-foreground` and
 `--destructive-foreground` were both white, contradicting §2.4. **Resolution:**
@@ -4011,3 +4037,4 @@ deliberate decision from a drift.
 | 2026-11-02 | §19-E51 accepted: the floating tab bar draws an opaque band in `background` over the bottom inset, so the Android navigation buttons no longer sit on scrolling content (owner finding, 3-button navigation).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | 2026-12-06 | §13.18 added, §3.1 and §3.4 amended: the automatic offer cover (owner pick, look B "Cream and ink"). An offer with no photo shows the shop's photo, else a cover drawn by the app from the shop's type and name (cream ground, brand-green line icon, Comfortaa name, Caveat type label; Arabic sets the label in the body face). One decision function and one icon set in `packages/shared`. Caveat gains its second role and is bundled on mobile (`Caveat-SemiBold`, subset); the cover name is the one Comfortaa below 20px. Nothing is stored; `via.placeholder.com` leaves the mobile card.                                                                                                         |
 | 2026-12-06 | §13.19, §13.20 and §13.21 added, §13.18 amended: the offer window (owner pick, concept F). The Surprise Bag (New and Edit) and the manual offer are made in one `max-w-6xl` window of three columns that fits 1280 x 650 without scrolling and never scrolls sideways; the offer card is the photo field and shows the full automatic cover on web; one quantity stepper with no spin arrows; one price block with discount chips and the customer price worked out, a stored price no chip gives kept as stored.                                                                                                                                                                                          |
+| 2026-12-11 | §19-E11 and §21-C7 amended: raw hex in web `src` moved to tokens (88 occurrences in 22 files that morning, 221 at the audit); what remains is listed with its reason and values and held by `raw-hex.ratchet.test.ts`. The loyalty tier colours stay open as a §20 decision.                                                                                                                                                                                                                                                                                                                                                                                                                               |

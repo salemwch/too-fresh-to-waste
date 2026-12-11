@@ -21,7 +21,7 @@ same day migrated V1; see
 | V2  | **FIXED**            | body -> `bg-background text-foreground`             |
 | V3  | **FIXED**            | 7 `.dark` tokens repointed; `:root` untouched       |
 | V4  | **FIXED**            | input/textarea/select -> `text-md md:text-base`     |
-| V5  | **PARTIAL**          | 48 exact-token class renames; 43 need decisions     |
+| V5  | **FIXED** 2026-12-11 | Hex in `src` is tokens; ratchet test holds the rest |
 | V6  | OPEN                 | Needs a product decision                            |
 | V7  | **FIXED**            | 1 real near-miss; other 2 are the Instagram logo    |
 | V8  | **FIXED** (18 sites) | Count corrected from 20 - see the V8 entry          |
@@ -502,6 +502,16 @@ effort. "Screenshot" is omitted throughout for the reason given in the summary.
 
   `components/sections/Section2.tsx:22,43` uses `bg-[#f9f3f0]` and
   `text-[#5F6D6D]` where `bg-brand-cream` already exists.
+
+  **Update (2026-12-11).** Closed. The same grep (`.ts`, `.tsx`, `.css` under
+  web `src`, tests, `opengraph-image` and `partner-kit` excluded) counted 88 in
+  22 files that morning and counts 55 in 13 after the pass: 36 are comments
+  (contrast notes naming the colour measured) and 19 are values listed with
+  their reasons in DESIGN.md §19-E11 (`BRAND_PRIMARY_HEX`, the status colours'
+  one source, the Instagram and LinkedIn logos, the loyalty tier colours pending
+  a §20 decision, and one copy on the page being rewritten).
+  `apps/web/src/__tests__/design/raw-hex.ratchet.test.ts` fails on any other.
+  Arbitrary hex classes: none outside `partner-kit`.
 
 - **Exact fix:** map each to its token; add an ESLint rule banning
   `#[0-9a-fA-F]{6}` in `className`, with `partner-kit` and `opengraph-image`

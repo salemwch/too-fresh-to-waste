@@ -8,10 +8,16 @@ import { notFound } from 'next/navigation';
  * so this shadows nothing. The pattern next-intl documents for a localized
  * 404: https://next-intl.dev/docs/environments/error-files
  *
- * No `metadata` here: a page that calls `notFound()` contributes none, and the
- * 404 renders with the locale layout's head (verified 2026-10-15). It answers
- * 404 with Next.js's `noindex`, so nothing indexes it.
+ * Its metadata calls `notFound()` too: only then does Next.js take the head
+ * from `../not-found.tsx` (the "page not found" title). A page that 404s from
+ * its body alone keeps the locale layout's head, the homepage title, which is
+ * what this route showed until 2026-12-11. It answers 404 with Next.js's
+ * `noindex`, so nothing indexes it.
  */
+export function generateMetadata(): never {
+  notFound();
+}
+
 export default function UnknownMarketingPath(): never {
   notFound();
 }

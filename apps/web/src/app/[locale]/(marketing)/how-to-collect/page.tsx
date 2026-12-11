@@ -11,9 +11,23 @@ import { AppDownloadButton } from '@/components/sections/AppDownloadButton';
 import { ClientMessages } from '@/components/i18n/ClientMessages';
 import { MARKETING_ROUTE_NAMESPACES } from '@/i18n/marketing-namespaces';
 import { SectionWave } from '@/components/sections/SectionWave';
+import { getTranslationSlugs } from '@/lib/blog';
 
 interface PageProps {
   params: Promise<{ locale: string }>;
+}
+
+/**
+ * The walkthrough article this page ends on. Blog slugs differ per locale
+ * (`comment-recuperer-panier-surprise` in French), so the link goes through the
+ * posts' shared `translationKey`: the English slug was a 404 on /fr and /ar.
+ */
+const ARTICLE_TRANSLATION_KEY = 'how-to-collect';
+
+/** The article in `locale`, or the blog index when it has no translation there. */
+function articleHref(locale: Locale): string {
+  const slug = getTranslationSlugs(ARTICLE_TRANSLATION_KEY)[locale];
+  return slug ? `/blog/${slug}` : '/blog';
 }
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
@@ -231,7 +245,7 @@ export default async function HowToCollectPage({ params }: PageProps) {
               </AppDownloadButton>
             </div>
             <Link
-              href='/blog/how-to-collect-surprise-bag'
+              href={articleHref(locale as Locale)}
               className='inline-block mt-2xl text-white/75 text-xs hover:text-white transition-colors'
             >
               {t('cta.article')}

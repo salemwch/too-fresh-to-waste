@@ -1,7 +1,8 @@
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 
 import en from '@/messages/en.json';
+import { STATUS_COLORS } from '@/lib/status-colors';
 import type { LiveDriver } from '@/types/admin';
 
 import { DriverFleetMap } from '../driver-fleet-map';
@@ -45,7 +46,10 @@ beforeAll(() => {
     maps: { SymbolPath: { CIRCLE: 0 }, Size: class {} },
   };
 });
-afterEach(() => root.style.removeProperty('--primary'));
+afterEach(() => {
+  root.style.removeProperty('--primary');
+  root.style.removeProperty('--input');
+});
 
 function renderMap(drivers: LiveDriver[]) {
   return render(
@@ -105,5 +109,25 @@ describe('the fleet map colours', () => {
 
     expect(screen.getByTestId('marker').getAttribute('data-fill')).not.toBe('hsl(186, 41%, 20%)');
     expect(screen.getByTestId('marker').getAttribute('data-fill')).not.toBe('');
+  });
+
+  it.each([
+    ['idle', STATUS_COLORS.success],
+    ['stale', STATUS_COLORS.warning],
+  ] as const)('draws a driver %s in its status colour', (activity, colour) => {
+    renderMap([{ ...DRIVER, activity }]);
+
+    expect(screen.getByTestId('marker')).toHaveAttribute('data-fill', colour);
+  });
+
+  it('draws an offline driver in the --input token, and nothing before the page has it', () => {
+    root.style.setProperty('--input', '174 8% 50%');
+    renderMap([{ ...DRIVER, activity: 'offline' }]);
+    expect(screen.getByTestId('marker')).toHaveAttribute('data-fill', 'hsl(174, 8%, 50%)');
+
+    cleanup();
+    root.style.removeProperty('--input');
+    renderMap([{ ...DRIVER, activity: 'offline' }]);
+    expect(screen.getByTestId('marker')).toHaveAttribute('data-fill', '');
   });
 });

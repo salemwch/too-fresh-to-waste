@@ -45,7 +45,7 @@ export function CampaignSidePanel({ onLaunchCampaign, isTrialSuspended }: Campai
             ? 'Your free trial has ended. Contact the admin team to reactivate your account.'
             : undefined
         }
-        className='w-full flex items-center justify-between gap-sm px-[14px] py-[10px] rounded-xl bg-gradient-to-b from-[#2a5c62] to-primary-500 text-white shadow-[0_4px_0_0_#0f2e31] transition-[transform,box-shadow] duration-100 ease-out hover:brightness-105 active:translate-y-[4px] active:shadow-none group disabled:cursor-not-allowed disabled:opacity-50'
+        className='w-full flex items-center justify-between gap-sm px-[14px] py-[10px] rounded-xl bg-gradient-to-b from-primary-400 to-primary-500 text-white shadow-[0_4px_0_0_theme(colors.primary.700)] transition-[transform,box-shadow] duration-100 ease-out hover:brightness-105 active:translate-y-[4px] active:shadow-none group disabled:cursor-not-allowed disabled:opacity-50'
       >
         <div className='flex items-center gap-[10px]'>
           <div className='h-[30px] w-[30px] rounded-lg bg-brand-coral grid place-items-center shrink-0'>

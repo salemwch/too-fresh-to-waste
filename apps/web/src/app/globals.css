@@ -234,13 +234,26 @@
 
   /* Companies page — gradient backgrounds that can't be expressed as a single Tailwind class */
   .bg-companies-hero {
-    background: linear-gradient(135deg, #f9f3f0 0%, rgba(0, 82, 80, 0.06) 50%, #f9f3f0 100%);
+    background: linear-gradient(
+      135deg,
+      theme('colors.cream') 0%,
+      theme('colors.brand.teal / 6%') 50%,
+      theme('colors.cream') 100%
+    );
   }
   .bg-gradient-teal {
-    background: linear-gradient(135deg, #005250 0%, #007a78 100%);
+    background: linear-gradient(
+      135deg,
+      theme('colors.brand.teal') 0%,
+      theme('colors.brand.teal-light') 100%
+    );
   }
   .bg-gradient-teal-r {
-    background: linear-gradient(to right, #005250, #007a78);
+    background: linear-gradient(
+      to right,
+      theme('colors.brand.teal'),
+      theme('colors.brand.teal-light')
+    );
   }
 
   /* ── New merchant dashboard design system ── */
@@ -252,16 +265,12 @@
   }
 
   .bg-gradient-primary {
-    background: linear-gradient(135deg, #1e4448, #2a5e63);
-  }
-
-  .bg-gradient-coral {
-    background: linear-gradient(135deg, #ff7973, #ff5e56);
+    background: linear-gradient(135deg, theme('colors.primary.500'), theme('colors.primary.400'));
   }
 
   /* Dashboard cream background */
   .bg-dashboard {
-    background-color: #f9f3f0;
+    background-color: theme('colors.cream');
   }
 
   /* Admin sidebar minimal scrollbar */

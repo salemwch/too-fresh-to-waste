@@ -1,6 +1,9 @@
 import { setRequestLocale } from 'next-intl/server';
 import { ClientMessages } from '@/components/i18n/ClientMessages';
-import { MARKETING_LAYOUT_NAMESPACES } from '@/i18n/marketing-namespaces';
+import {
+  MARKETING_ERROR_NAMESPACES,
+  MARKETING_LAYOUT_NAMESPACES,
+} from '@/i18n/marketing-namespaces';
 import { Footer } from '@/components/layout';
 import { HeroesCta } from '@/components/sections';
 import { AppLaunchModal } from '@/components/sections/AppLaunchModal';
@@ -26,8 +29,13 @@ export default async function MarketingLayout({ children, params }: MarketingLay
         Main content. Each page sends its own client components their messages
         (ClientMessages + MARKETING_ROUTE_NAMESPACES): the layout's provider
         wraps only the layout's components below, so no namespace is sent twice.
+        The one provider around {children} carries only the error boundary's
+        copy (error.tsx renders here in place of a page that failed); a page's
+        own provider replaces it.
       */}
-      <div id='main-content'>{children}</div>
+      <div id='main-content'>
+        <ClientMessages namespaces={MARKETING_ERROR_NAMESPACES}>{children}</ClientMessages>
+      </div>
 
       {/* One observer for every `.sr-*` entrance on the page (DESIGN.md §8.4). */}
       <ScrollRevealObserver />

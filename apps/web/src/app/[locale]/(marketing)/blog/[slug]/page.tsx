@@ -39,7 +39,8 @@ export async function generateMetadata({ params }: PostPageProps): Promise<Metad
   const { locale, slug } = await params;
   const loc = locale as Locale;
   const post = getPostBySlug(slug, loc);
-  if (!post) return {};
+  // The 404's own title (../../not-found.tsx), not the homepage's.
+  if (!post) notFound();
 
   // Previously this emitted a locale-less `/blog/${slug}` for all three
   // locales, so every language declared the *same* canonical — telling Google

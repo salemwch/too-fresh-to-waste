@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { usePathname } from 'next/navigation';
 
 import { defaultLocale, localeConfig, type Locale } from '@/i18n/config';
-import { BRAND_PRIMARY_HEX } from '@/lib/brand-colors';
+import { BRAND_PRIMARY_HEX, STANDALONE_TOKEN_COLORS as TOKENS } from '@/lib/brand-colors';
 import { localeOfPath } from '@/lib/request-locale';
 
 /**
@@ -60,8 +60,12 @@ export default function GlobalError({
       <body
         style={{ fontFamily: 'system-ui, sans-serif', textAlign: 'center', padding: '4rem 1rem' }}
       >
-        <h1 style={{ fontSize: '2.25rem', fontWeight: 700, color: '#dc2626' }}>{copy.title}</h1>
-        <p style={{ fontSize: '1.125rem', color: '#64748b', marginTop: '0.5rem' }}>{copy.body}</p>
+        <h1 style={{ fontSize: '2.25rem', fontWeight: 700, color: TOKENS.destructive }}>
+          {copy.title}
+        </h1>
+        <p style={{ fontSize: '1.125rem', color: TOKENS['muted-foreground'], marginTop: '0.5rem' }}>
+          {copy.body}
+        </p>
         <div
           style={{
             marginTop: '1.5rem',
@@ -78,7 +82,7 @@ export default function GlobalError({
               minHeight: '44px',
               padding: '0.625rem 1.5rem',
               backgroundColor: BRAND_PRIMARY_HEX,
-              color: '#fff',
+              color: TOKENS['primary-foreground'],
               borderRadius: '0.5rem',
               border: 'none',
               cursor: 'pointer',

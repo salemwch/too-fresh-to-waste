@@ -9,9 +9,9 @@ import { useScrollReveal } from '@/hooks/useScrollReveal';
  * Section 2: App Introduction
  *
  * Features:
- * - Background color #f9f3f0 (cream/beige)
+ * - Cream ground (`bg-brand-cream`)
  * - Title with primary green color and rewards icon
- * - Subtitle with #5F6D6D color
+ * - Subtitle in the light-ground body ink (`text-primary-500/75`)
  * - App Store and Google Play download buttons
  */
 export default function Section2() {
@@ -59,7 +59,7 @@ export default function Section2() {
 
         {/* Subtitle */}
         <p
-          className='sr-up text-[#5F6D6D] text-base md:text-lg lg:text-xl text-center mb-3xl max-w-4xl mx-auto leading-relaxed'
+          className='sr-up text-primary-500/75 text-base md:text-lg lg:text-xl text-center mb-3xl max-w-4xl mx-auto leading-relaxed'
           style={{ '--sr-delay': '0.4s' } as React.CSSProperties}
         >
           {t.rich('description', {

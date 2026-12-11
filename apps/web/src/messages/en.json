@@ -719,6 +719,10 @@
     "loginDescription": "Enter your credentials to access your account",
     "loginButton": "Sign In",
     "loginPageTitle": "Log in to your Account",
+    "loginMeta": {
+      "title": "Log in",
+      "description": "Log in to your Too Fresh To Waste account."
+    },
     "signUpBusiness": "Sign up your food business",
     "loginSuccess": "Welcome back!",
     "loginError": "Invalid email or password. Please try again.",
@@ -3457,6 +3461,10 @@
     "heroTitle": "Lead the Green Revolution",
     "heroTitleAccent": "Reduce food waste, protect the planet, and make your business grow with our Strategic Marketing.",
     "heroDescription": "List your unsold food in under 2 minutes and turn it into revenue instead of waste.",
+    "meta": {
+      "title": "Sign up your business",
+      "description": "List your unsold food in under 2 minutes and turn it into revenue instead of waste."
+    },
     "searchPlaceholder": "Search for your store...",
     "termsPrefix": "By continuing, you agree to Too Fresh To Waste's",
     "privacyPolicy": "Privacy Policy",
@@ -3778,6 +3786,10 @@
     }
   },
   "parclessBag": {
+    "meta": {
+      "title": "Parcless Bag - Turn your surplus into revenue",
+      "description": "The Parcless Bag turns your unsold stock and production surplus into real revenue, while reducing your environmental footprint and feeding Tunisian families."
+    },
     "hero": {
       "eyebrow": "Manufacturer Program · Tunisia · 2025",
       "headline": {
@@ -8094,7 +8106,11 @@
     "body": "This page does not exist, or someone already picked it up.",
     "note": "…but plenty of bags elsewhere",
     "ctaApp": "Find a bag in the app",
-    "ctaHome": "Back to the homepage"
+    "ctaHome": "Back to the homepage",
+    "meta": {
+      "title": "Page not found",
+      "description": "This page does not exist, or someone already picked it up."
+    }
   },
   "revenueCalculator": {
     "eyebrow": "Your business",
@@ -8199,6 +8215,12 @@
       "stopped": "This shop is not selling on Too Fresh To Waste at the moment. What its sales did stays here.",
       "cta": "Get the app"
     }
+  },
+  "marketingError": {
+    "title": "Something went wrong",
+    "body": "This page could not be displayed. Please try again in a moment.",
+    "retry": "Try again",
+    "home": "Back to the home page"
   },
   "storePageError": {
     "title": "This page could not load",

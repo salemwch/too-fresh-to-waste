@@ -6,6 +6,7 @@ import { GoogleMap, useJsApiLoader, MarkerF, PolylineF, InfoWindowF } from '@rea
 import { MapPinOff, TriangleAlert } from 'lucide-react';
 import { Skeleton } from '@foodwaste/ui';
 import { useMapsAuthFailure } from '@/hooks/use-maps-auth-failure';
+import { STATUS_COLORS } from '@/lib/status-colors';
 import {
   ADMIN_MAP_LOADER_ID,
   GOOGLE_MAPS_API_KEY as MAPS_API_KEY,
@@ -23,24 +24,34 @@ const DEFAULT_CENTRE = TUNIS_CENTRE;
 const DEFAULT_ZOOM = 12;
 
 /**
- * Marker fill per activity.
+ * Marker fill per activity, all tokens (DESIGN.md §19-E11).
  *
- * Deliberately not the muted/primary tokens: these are painted onto satellite
- * and street imagery rather than onto the app's background, so they need to
- * hold up against arbitrary colours underneath. Each is paired with a white
- * stroke below for the same reason. En route is the brand primary itself, so
- * it reads its token (`activityColor`) rather than a copy of its hex.
+ * Painted onto satellite and street imagery rather than onto the app's
+ * background, so each is paired with a white stroke below to hold up against
+ * whatever lies underneath. Idle and stale are the `success` and `warning`
+ * status colours by value (the Maps API takes no class); en route (the brand
+ * primary) and offline (`--input`, the non-text grey that clears 3:1) are read
+ * from the page's tokens.
  */
-const OFF_ROUTE_COLOR: Record<Exclude<DriverActivity, 'en_route'>, string> = {
-  idle: '#2E7D32',
-  stale: '#F57C00',
-  offline: '#78909C',
-};
+const OFF_ROUTE_COLOR = {
+  idle: STATUS_COLORS.success,
+  stale: STATUS_COLORS.warning,
+} as const satisfies Partial<Record<DriverActivity, string>>;
 
 /** The marker, route and legend colour of an activity; null before the page has its tokens. */
 function activityColor(activity: DriverActivity): string | null {
-  return activity === 'en_route' ? (mapTokenColor('primary') ?? null) : OFF_ROUTE_COLOR[activity];
+  switch (activity) {
+    case 'en_route':
+      return mapTokenColor('primary') ?? null;
+    case 'offline':
+      return mapTokenColor('input') ?? null;
+    default:
+      return OFF_ROUTE_COLOR[activity];
+  }
 }
+
+/** The marker stroke and the pickup / destination label colour, Tailwind's `white`. */
+const ON_MAP_WHITE = 'white';
 
 const MAP_CONTAINER_STYLE = { width: '100%', height: '100%' } as const;
 
@@ -155,7 +166,7 @@ export function DriverFleetMap({ drivers, isLoading, selectedId, onSelect }: Dri
               path: google.maps.SymbolPath.CIRCLE,
               fillColor: activityColor(driver.activity),
               fillOpacity: 1,
-              strokeColor: '#FFFFFF',
+              strokeColor: ON_MAP_WHITE,
               strokeWeight: 2,
               // The selected driver reads larger so it stays findable after
               // the side panel scrolls the list.
@@ -177,7 +188,7 @@ export function DriverFleetMap({ drivers, isLoading, selectedId, onSelect }: Dri
               lat: selected.assignment.pickup.lat,
               lng: selected.assignment.pickup.lng,
             }}
-            label={{ text: 'P', color: '#FFFFFF', fontSize: '11px', fontWeight: '700' }}
+            label={{ text: 'P', color: ON_MAP_WHITE, fontSize: '11px', fontWeight: '700' }}
             title={selected.assignment.pickup.name ?? t('pickup')}
             zIndex={5}
           />
@@ -188,7 +199,7 @@ export function DriverFleetMap({ drivers, isLoading, selectedId, onSelect }: Dri
               lat: selected.assignment.destination.lat,
               lng: selected.assignment.destination.lng,
             }}
-            label={{ text: 'D', color: '#FFFFFF', fontSize: '11px', fontWeight: '700' }}
+            label={{ text: 'D', color: ON_MAP_WHITE, fontSize: '11px', fontWeight: '700' }}
             title={selected.assignment.destination.city ?? t('destination')}
             zIndex={5}
           />

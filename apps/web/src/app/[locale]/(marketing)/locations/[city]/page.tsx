@@ -30,7 +30,8 @@ export async function generateMetadata({ params }: CityPageProps): Promise<Metad
   const loc = locale as Locale;
   const city = getCityBySlug(slug);
 
-  if (!city) return {};
+  // The 404's own title (../../not-found.tsx), not the homepage's.
+  if (!city) notFound();
 
   const path = `/locations/${city.slug}`;
   const alternateLanguages: Record<string, string> = {

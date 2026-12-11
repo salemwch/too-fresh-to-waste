@@ -122,10 +122,14 @@ describe('revenue calculator units in French and Arabic', () => {
 describe('the slider fill', () => {
   // The real implementation (the mock above only wraps it).
   it('starts from the left, where a left-to-right range starts', () => {
-    expect(rangeFill(25, false)).toMatch(/^linear-gradient\(to right, #FFA000 0%, #FFA000 25%/);
+    expect(rangeFill(25, false)).toMatch(
+      /^linear-gradient\(to right, hsl\(var\(--secondary\)\) 0%, hsl\(var\(--secondary\)\) 25%/,
+    );
   });
 
   it('starts from the right in Arabic, where the range starts', () => {
-    expect(rangeFill(25, true)).toMatch(/^linear-gradient\(to left, #FFA000 0%, #FFA000 25%/);
+    expect(rangeFill(25, true)).toMatch(
+      /^linear-gradient\(to left, hsl\(var\(--secondary\)\) 0%, hsl\(var\(--secondary\)\) 25%/,
+    );
   });
 });

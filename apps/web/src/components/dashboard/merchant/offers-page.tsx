@@ -478,7 +478,7 @@ export function MerchantOffersView() {
             icon={Sparkles}
             label={t('merchantOffers.tabActive')}
             count={statusCounts[OfferStatus.ACTIVE]}
-            bg='bg-[#c8e6df]'
+            bg='bg-primary-100'
             text='text-primary-500'
             iconColor='text-primary-500/50'
           />

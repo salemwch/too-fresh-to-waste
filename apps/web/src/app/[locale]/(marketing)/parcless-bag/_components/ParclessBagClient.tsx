@@ -43,8 +43,11 @@ function BagSVG() {
             y2='400'
             gradientUnits='userSpaceOnUse'
           >
-            <stop offset='0%' stopColor='#254E55' />
-            <stop offset='100%' stopColor='#152E33' />
+            {/* The fixed ramp, not --primary: this page looks the same in both
+                themes (parcless-bag.css). `currentColor` is the stop's own
+                text colour, so the stop takes the token's value. */}
+            <stop offset='0%' className='text-primary-500' stopColor='currentColor' />
+            <stop offset='100%' className='text-primary-600' stopColor='currentColor' />
           </linearGradient>
           <linearGradient id='bagShine' x1='0' y1='0' x2='1' y2='1'>
             <stop offset='0%' stopColor='rgba(255,255,255,0.06)' />

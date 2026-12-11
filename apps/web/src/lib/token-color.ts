@@ -1,5 +1,5 @@
 /** The `globals.css` colour tokens code reads as a colour string. */
-export type ColorToken = 'primary' | 'secondary' | 'accent' | 'destructive' | 'card';
+export type ColorToken = 'primary' | 'secondary' | 'accent' | 'destructive' | 'card' | 'input';
 
 /**
  * A design token as a colour string, for what paints without Tailwind classes
