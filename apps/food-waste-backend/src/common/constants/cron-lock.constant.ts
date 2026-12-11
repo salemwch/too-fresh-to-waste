@@ -71,6 +71,8 @@ export const CronLockName = {
   // ── Donations ────────────────────────────────────────────────────────────
   DONATIONS_DAILY: 'donations.daily',
   DONATIONS_MONTHLY: 'donations.monthly',
+  // A gift whose choice of goal passed its 24 hours: allocated AUTO
+  DONATION_CHOICE_SWEEP: 'donations.choice-sweep',
 
   // ── Voting ───────────────────────────────────────────────────────────────
   VOTING_CYCLE_TRANSITION: 'voting.cycle-transition',

@@ -4,6 +4,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 
 import { AdminUserDeletedEvent } from '../../common/events/admin-user.events';
+import { DonationsService } from '../donations.service';
 import { UserDonation, UserDonationDocument } from '../schemas/user-donation.schema';
 
 @Injectable()
@@ -13,6 +14,7 @@ export class AdminUserEventsListener {
   constructor(
     @InjectModel(UserDonation.name)
     private readonly userDonationModel: Model<UserDonationDocument>,
+    private readonly donationsService: DonationsService,
   ) {}
 
   // ============================================
@@ -21,12 +23,35 @@ export class AdminUserEventsListener {
 
   @OnEvent('admin.user.deleted')
   async handleUserDeletedLegacy(event: AdminUserDeletedEvent): Promise<void> {
+    await this.allocatePendingGifts(event);
     await this.softDeleteUserDonations(event);
   }
 
   // ============================================
   // PRIVATE METHODS
   // ============================================
+
+  /**
+   * A closed account's gifts still waiting for their goal are allocated by the
+   * sequence rule now (owner, 2026-12-11), before they are soft-deleted. A
+   * failure is logged: the sweep allocates a soft-deleted PENDING gift at its
+   * deadline all the same.
+   */
+  private async allocatePendingGifts(event: AdminUserDeletedEvent): Promise<void> {
+    try {
+      const allocated = await this.donationsService.allocatePendingForUser(
+        new Types.ObjectId(event.userId),
+      );
+      if (allocated > 0) {
+        this.logger.log(`Allocated ${allocated} waiting gift(s) of closed account ${event.userId}`);
+      }
+    } catch (error) {
+      this.logger.error(
+        `Waiting gifts of closed account ${event.userId} were not allocated; the sweep allocates them at their deadline`,
+        error,
+      );
+    }
+  }
 
   private async softDeleteUserDonations(event: AdminUserDeletedEvent): Promise<void> {
     try {

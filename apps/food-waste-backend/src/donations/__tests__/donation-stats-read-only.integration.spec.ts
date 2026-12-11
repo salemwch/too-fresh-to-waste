@@ -72,6 +72,7 @@ describe('The donation fund GETs read only (real MongoDB, HTTP)', () => {
       {} as never,
       {} as never,
       {} as unknown as CronLockService,
+      {} as never,
     );
 
     const moduleRef = await Test.createTestingModule({
@@ -184,6 +185,28 @@ describe('The donation fund GETs read only (real MongoDB, HTTP)', () => {
         totalDonations: 120,
         targetAmount: 480,
         progressPercentage: 25,
+      });
+      expect(await storedPools()).toEqual(before);
+    });
+
+    it('five goals open: the legacy fields describe the goal an unchosen gift would go to', async () => {
+      // TSHIRTS and PANTS are a round ahead: the sequence rule picks SHOES.
+      const ahead = [DonationGoalCategory.TSHIRTS, DonationGoalCategory.PANTS];
+      for (const category of Object.values(DonationGoalCategory)) {
+        await pool({
+          activeGoalCategory: category,
+          season: ahead.includes(category) ? 4 : 3,
+          currentAmount: category === DonationGoalCategory.SHOES ? 60 : 10,
+        });
+      }
+      const before = await storedPools();
+
+      const reply = await get(path);
+
+      expect(reply.data).toMatchObject({
+        activeGoalCategory: DonationGoalCategory.SHOES,
+        season: 3,
+        totalDonations: 60,
       });
       expect(await storedPools()).toEqual(before);
     });

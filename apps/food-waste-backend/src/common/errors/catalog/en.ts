@@ -167,6 +167,7 @@ export const EN = {
   APP_UPDATE_REQUIRED: 'Please update the app to continue.',
   DONATION_FAILED: 'Could not record the donation. Please try again.',
   DONATION_STATS_FAILED: 'Could not load the donation figures. Please try again later.',
+  DONATION_NOTHING_PENDING: 'Your gifts already have their goal: none is waiting for your choice.',
   ORDER_TOTAL_INVALID: 'The order total must be greater than zero.',
   DRIVER_CASH_CHANGED: 'The cash records changed while saving. Please try again.',
   DRIVER_PROFILE_NOT_FOUND: 'Your driver profile is not set up. Contact the TFTW team.',

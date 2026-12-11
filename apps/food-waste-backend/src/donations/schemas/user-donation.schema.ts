@@ -19,6 +19,26 @@ export enum DonationBadge {
 }
 
 /**
+ * How a gift found its goal (owner, 2026-12-11): the customer chooses within
+ * 24 h of the order's completion, otherwise the sequence rule does.
+ */
+export enum DonationAllocation {
+  PENDING = 'PENDING',
+  CHOSEN = 'CHOSEN',
+  AUTO = 'AUTO',
+}
+
+/** One pool a gift credited, and how much went to it. */
+export interface DonationAllocationEntry {
+  poolId: Types.ObjectId;
+  category: DonationGoalCategory;
+  amount: number;
+}
+
+/** How a refund settled a gift (`UserDonation.reversalOutcome`). */
+export type DonationReversalOutcome = 'POOL_REDUCED' | 'ABSORBED_BY_PLATFORM' | 'NOT_ALLOCATED';
+
+/**
  * Metadata for user donation tracking
  */
 export interface UserDonationMetadata {
@@ -41,8 +61,13 @@ export class UserDonation {
   @Prop({ required: true, type: Types.ObjectId, ref: 'Order' })
   orderId!: Types.ObjectId;
 
-  @Prop({ required: true, type: Types.ObjectId, ref: 'DonationPool' })
-  donationPoolId!: Types.ObjectId;
+  /**
+   * The first pool the gift credited, set when it is allocated. Absent while
+   * the gift waits for its goal (`allocation: PENDING`). Every gift stored
+   * before the choice of goal carries it (it was required then).
+   */
+  @Prop({ type: Types.ObjectId, ref: 'DonationPool' })
+  donationPoolId?: Types.ObjectId;
 
   /**
    * The merchant whose sale produced this contribution. Denormalized rather
@@ -57,26 +82,48 @@ export class UserDonation {
   establishmentId?: Types.ObjectId;
 
   /**
-   * The goal the pool was funding at the moment of contribution. Captured here
-   * because DonationPool.activeGoalCategory rotates in place - reading it later
-   * returns today's goal, not the one this money went to.
-   *
-   * Known approximation, deliberately accepted. When a contribution tips the
-   * pool past its target, `donations.service.ts` cascades the overflow into
-   * the next goal category, but this field books the whole amount under the
-   * category that was active at write time. The split donation is therefore
-   * over-attributed to the outgoing goal and under-attributed to the incoming
-   * one.
-   *
-   * The error is bounded to one donation per rotation, and a single donation
-   * is `subtotal * 0.19 * 0.05` - well under a TND. Splitting the field into
-   * per-category amounts would double the write and complicate every read of
-   * the ledger to correct a rounding-scale figure that no merchant-facing
-   * number exposes. Revisit only if the ledger ever has to reconcile against
-   * per-goal pool totals to the millime.
+   * The goal of the first pool the gift credited, set at allocation with
+   * `donationPoolId`. A gift that overflowed into a next round names every
+   * pool it reached in `allocations`; this field keeps the first for the
+   * readers that group by it. On a gift allocated before the choice of goal,
+   * the goal the single pool was funding at write time.
    */
   @Prop({ type: String, enum: DonationGoalCategory })
   goalCategoryAtContribution?: DonationGoalCategory;
+
+  /**
+   * How the gift found its goal. PENDING: waiting for the customer's choice
+   * until `choiceDeadline`; CHOSEN: the customer's goal; AUTO: the deadline
+   * passed (or the account was closed) and the sequence rule chose. Absent on
+   * a gift allocated before the choice existed.
+   */
+  @Prop({ type: String, enum: DonationAllocation })
+  allocation?: DonationAllocation;
+
+  /** When a PENDING gift is allocated AUTO: its order's completion + 24 h. */
+  @Prop({ type: Date })
+  choiceDeadline?: Date;
+
+  /** When the gift was credited to its goal (CHOSEN or AUTO). */
+  @Prop({ type: Date })
+  allocatedAt?: Date;
+
+  /**
+   * Every pool the gift credited and how much, in order: one entry, or more
+   * when it filled a round and the rest went on. A refund reverses each one.
+   */
+  @Prop({
+    type: [
+      {
+        _id: false,
+        poolId: { type: Types.ObjectId, ref: 'DonationPool', required: true },
+        category: { type: String, enum: DonationGoalCategory, required: true },
+        amount: { type: Number, required: true, min: 0 },
+      },
+    ],
+    default: undefined,
+  })
+  allocations?: DonationAllocationEntry[];
 
   @Prop({ required: true, min: 0 })
   amount!: number;
@@ -115,10 +162,13 @@ export class UserDonation {
    * How the reversal was settled. POOL_REDUCED: the goal was still being
    * funded, so the amount came back out of the pool. ABSORBED_BY_PLATFORM: the
    * goal had already been funded and cannot be un-funded, so the charity keeps
-   * the money and TFTW pays for it.
+   * the money and TFTW pays for it (when a gift reached several pools, any
+   * part absorbed makes the whole ABSORBED_BY_PLATFORM; the ledger keeps the
+   * exact part). NOT_ALLOCATED: the gift was still waiting for its goal, so
+   * no pool had it.
    */
-  @Prop({ type: String, enum: ['POOL_REDUCED', 'ABSORBED_BY_PLATFORM'] })
-  reversalOutcome?: 'POOL_REDUCED' | 'ABSORBED_BY_PLATFORM';
+  @Prop({ type: String, enum: ['POOL_REDUCED', 'ABSORBED_BY_PLATFORM', 'NOT_ALLOCATED'] })
+  reversalOutcome?: DonationReversalOutcome;
 
   @Prop({ default: false })
   isDeleted!: boolean;
@@ -140,6 +190,22 @@ UserDonationSchema.index({ orderId: 1 }, { unique: true });
 UserDonationSchema.index({ isDeleted: 1, userId: 1 });
 UserDonationSchema.index({ isDeleted: 1, deletedAt: 1 }, { sparse: true });
 UserDonationSchema.index({ createdAt: -1 });
+/** The sweep: PENDING gifts whose choice deadline has passed, oldest first. */
+UserDonationSchema.index(
+  { choiceDeadline: 1 },
+  {
+    name: 'pending_gifts_by_deadline',
+    partialFilterExpression: { allocation: DonationAllocation.PENDING },
+  },
+);
+/** A customer's waiting gifts (`GET /donations/me/pending`, the choice). */
+UserDonationSchema.index(
+  { userId: 1, choiceDeadline: 1 },
+  {
+    name: 'pending_gifts_by_user',
+    partialFilterExpression: { allocation: DonationAllocation.PENDING },
+  },
+);
 
 // =============================================================================
 // SOFT-DELETE MIDDLEWARE — Auto-exclude deleted donations from queries

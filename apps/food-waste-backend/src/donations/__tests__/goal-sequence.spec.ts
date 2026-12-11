@@ -1,14 +1,7 @@
 import { DonationGoalCategory } from '@foodwaste/shared';
 
-import {
-  GOAL_SEQUENCE,
-  getGoalIndex,
-  getNextGoal,
-  isLastGoal,
-  getFirstGoal,
-  positionAfter,
-  roundStart,
-} from '../constants/goal-sequence.constant';
+import { GOAL_SEQUENCE, getGoalIndex } from '../constants/goal-sequence.constant';
+import { goalTarget, openingRound, toMillimes } from '../utils/goal-pools.util';
 
 describe('Goal sequence', () => {
   it('has exactly 5 categories in the expected order', () => {
@@ -43,76 +36,50 @@ describe('Goal sequence', () => {
     });
   });
 
-  describe('getNextGoal', () => {
-    it('returns PANTS after TSHIRTS', () => {
-      expect(getNextGoal(DonationGoalCategory.TSHIRTS)).toBe(DonationGoalCategory.PANTS);
+  // The sequence's other use, the rule for an unchosen gift: auto-rotation.spec.ts.
+
+  describe('openingRound: a goal with no ACTIVE pool opens the round after its newest', () => {
+    it('a goal that never had a pool opens round 1', () => {
+      expect(openingRound(null)).toBe(1);
+      expect(openingRound(undefined)).toBe(1);
     });
 
-    it('returns SHOES after PANTS', () => {
-      expect(getNextGoal(DonationGoalCategory.PANTS)).toBe(DonationGoalCategory.SHOES);
+    it.each([1, 2, 7])('newest pool of round %i: the next round', season => {
+      expect(openingRound({ season })).toBe(season + 1);
     });
 
-    it('returns CHILDREN_STUDIES after SHOES', () => {
-      expect(getNextGoal(DonationGoalCategory.SHOES)).toBe(DonationGoalCategory.CHILDREN_STUDIES);
-    });
-
-    it('returns MEDICINE after CHILDREN_STUDIES', () => {
-      expect(getNextGoal(DonationGoalCategory.CHILDREN_STUDIES)).toBe(
-        DonationGoalCategory.MEDICINE,
-      );
-    });
-
-    it('returns TSHIRTS after MEDICINE: the next round starts again (owner, 2026-11-18)', () => {
-      expect(getNextGoal(DonationGoalCategory.MEDICINE)).toBe(DonationGoalCategory.TSHIRTS);
-    });
-
-    it('restarts the sequence after a category outside it', () => {
-      expect(getNextGoal('UNKNOWN' as DonationGoalCategory)).toBe(DonationGoalCategory.TSHIRTS);
+    it('a pool stored with no round number counts as round 1', () => {
+      expect(openingRound({})).toBe(2);
+      expect(openingRound({ season: null })).toBe(2);
     });
   });
 
-  describe('positionAfter / roundStart', () => {
+  describe("goalTarget: a goal's target from its price", () => {
+    it('price x count from the snapshot', () => {
+      expect(goalTarget(DonationGoalCategory.PANTS, { itemPrice: 2.5, targetCount: 3 })).toBe(7.5);
+    });
+
+    it('to the millime, never a float tail', () => {
+      expect(goalTarget(DonationGoalCategory.PANTS, { itemPrice: 0.1, targetCount: 3 })).toBe(0.3);
+    });
+
+    it('each missing field falls back to its default', () => {
+      expect(goalTarget(DonationGoalCategory.TSHIRTS, null)).toBe(3000);
+      expect(goalTarget(DonationGoalCategory.TSHIRTS, { itemPrice: 2 })).toBe(600);
+      expect(goalTarget(DonationGoalCategory.TSHIRTS, { targetCount: 2 })).toBe(20);
+    });
+
     it.each([
-      [DonationGoalCategory.TSHIRTS, 2, DonationGoalCategory.PANTS, 2, 1],
-      [DonationGoalCategory.PANTS, 2, DonationGoalCategory.SHOES, 2, 2],
-      [DonationGoalCategory.SHOES, 2, DonationGoalCategory.CHILDREN_STUDIES, 2, 3],
-      [DonationGoalCategory.CHILDREN_STUDIES, 2, DonationGoalCategory.MEDICINE, 2, 4],
-      [DonationGoalCategory.MEDICINE, 2, DonationGoalCategory.TSHIRTS, 3, 0],
-    ])('after %s of round %i: %s of round %i, at %i', (goal, round, next, nextRound, index) => {
-      expect(positionAfter(goal, round)).toEqual({
-        activeGoalCategory: next,
-        season: nextRound,
-        goalIndex: index,
-        completedGoals: GOAL_SEQUENCE.slice(0, index),
-      });
-    });
-
-    it('a round starts at the first goal with nothing completed', () => {
-      expect(roundStart(7)).toEqual({
-        activeGoalCategory: DonationGoalCategory.TSHIRTS,
-        season: 7,
-        goalIndex: 0,
-        completedGoals: [],
-      });
+      ['a zero price', { itemPrice: 0, targetCount: 10 }],
+      ['a negative count', { itemPrice: 1, targetCount: -1 }],
+      ['a price that is not a number', { itemPrice: Number.NaN, targetCount: 1 }],
+    ])('%s: null, the goal is not opened', (_, stored) => {
+      expect(goalTarget(DonationGoalCategory.SHOES, stored)).toBeNull();
     });
   });
 
-  describe('isLastGoal', () => {
-    it('returns false for all goals except MEDICINE', () => {
-      expect(isLastGoal(DonationGoalCategory.TSHIRTS)).toBe(false);
-      expect(isLastGoal(DonationGoalCategory.PANTS)).toBe(false);
-      expect(isLastGoal(DonationGoalCategory.SHOES)).toBe(false);
-      expect(isLastGoal(DonationGoalCategory.CHILDREN_STUDIES)).toBe(false);
-    });
-
-    it('returns true for MEDICINE', () => {
-      expect(isLastGoal(DonationGoalCategory.MEDICINE)).toBe(true);
-    });
-  });
-
-  describe('getFirstGoal', () => {
-    it('returns TSHIRTS', () => {
-      expect(getFirstGoal()).toBe(DonationGoalCategory.TSHIRTS);
-    });
+  it('toMillimes keeps three decimals', () => {
+    expect(toMillimes(0.1 + 0.2)).toBe(0.3);
+    expect(toMillimes(1.23456)).toBe(1.235);
   });
 });

@@ -1,110 +1,85 @@
+/**
+ * The sequence rule for a gift nobody chose a goal for (owner, 2026-12-11):
+ * the first goal, in GOAL_SEQUENCE order, among those in the lowest round.
+ * The credit loop applying it against a real replica set is
+ * donation-pool-rounds.integration.spec.ts.
+ */
 import { DonationGoalCategory } from '@foodwaste/shared';
 
-import { getNextGoal, isLastGoal } from '../constants/goal-sequence.constant';
-import { DEFAULT_CATEGORY_PRICES } from '../interfaces/donation.interface';
-import { DonationPoolStatus } from '../schemas/donation-pool.schema';
+import { GOAL_SEQUENCE, autoGoalOf } from '../constants/goal-sequence.constant';
 
-describe('Auto-rotation logic', () => {
-  describe('overflow calculation', () => {
-    it('computes overflow when donation exceeds target', () => {
-      const currentAmount = 305;
-      const targetAmount = 300;
-      const overflow = parseFloat(Math.max(0, currentAmount - targetAmount).toFixed(3));
-      expect(overflow).toBe(5);
-    });
+const { TSHIRTS, PANTS, SHOES, CHILDREN_STUDIES, MEDICINE } = DonationGoalCategory;
 
-    it('no overflow when exactly at target', () => {
-      const currentAmount = 300;
-      const targetAmount = 300;
-      const overflow = parseFloat(Math.max(0, currentAmount - targetAmount).toFixed(3));
-      expect(overflow).toBe(0);
-    });
+const rounds = (entries: Array<[DonationGoalCategory, number]>) =>
+  new Map<DonationGoalCategory, number>(entries);
 
-    it('no overflow when below target', () => {
-      const currentAmount = 290;
-      const targetAmount = 300;
-      const overflow = parseFloat(Math.max(0, currentAmount - targetAmount).toFixed(3));
-      expect(overflow).toBe(0);
-    });
+/** Every goal in round `round`, except the ones `over` sets. */
+const allAt = (round: number, over: Array<[DonationGoalCategory, number]> = []) =>
+  rounds([...GOAL_SEQUENCE.map(c => [c, round] as [DonationGoalCategory, number]), ...over]);
 
-    it('handles fractional overflow correctly (TND millimes)', () => {
-      const currentAmount = 300.147;
-      const targetAmount = 300;
-      const overflow = parseFloat(Math.max(0, currentAmount - targetAmount).toFixed(3));
-      expect(overflow).toBe(0.147);
-    });
+describe('autoGoalOf: where an unchosen gift goes', () => {
+  it('every goal in the same round: the first of the sequence', () => {
+    expect(autoGoalOf(allAt(1))).toBe(TSHIRTS);
   });
 
-  describe('goal advancement decision', () => {
-    it.each([
-      [DonationGoalCategory.TSHIRTS, DonationGoalCategory.PANTS],
-      [DonationGoalCategory.PANTS, DonationGoalCategory.SHOES],
-      [DonationGoalCategory.SHOES, DonationGoalCategory.CHILDREN_STUDIES],
-      [DonationGoalCategory.CHILDREN_STUDIES, DonationGoalCategory.MEDICINE],
-    ])('advances from %s to %s', (current, expected) => {
-      expect(getNextGoal(current)).toBe(expected);
-    });
-
-    it('returns TSHIRTS after MEDICINE: the next round starts', () => {
-      expect(getNextGoal(DonationGoalCategory.MEDICINE)).toBe(DonationGoalCategory.TSHIRTS);
-    });
+  it.each([
+    [[TSHIRTS], PANTS],
+    [[TSHIRTS, PANTS], SHOES],
+    [[TSHIRTS, PANTS, SHOES], CHILDREN_STUDIES],
+    [[TSHIRTS, PANTS, SHOES, CHILDREN_STUDIES], MEDICINE],
+  ])('goals %j finished round 1: %s, the first still in it', (finished, expected) => {
+    expect(
+      autoGoalOf(
+        allAt(
+          1,
+          finished.map(c => [c, 2]),
+        ),
+      ),
+    ).toBe(expected);
   });
 
-  describe('new pool creation for next goal', () => {
-    it('carries over overflow as initial currentAmount', () => {
-      const overflow = 5.25;
-      const nextCategory = DonationGoalCategory.PANTS;
-      const defaults = DEFAULT_CATEGORY_PRICES[nextCategory];
-      const newPool = {
-        currentAmount: overflow,
-        targetAmount: defaults.itemPrice * defaults.targetCount,
-        status: DonationPoolStatus.ACTIVE,
-        activeGoalCategory: nextCategory,
-        season: 1,
-        goalIndex: 1,
-      };
-      expect(newPool.currentAmount).toBe(5.25);
-      expect(newPool.activeGoalCategory).toBe(DonationGoalCategory.PANTS);
-      expect(newPool.goalIndex).toBe(1);
-      expect(newPool.targetAmount).toBe(4500); // 15 * 300
-    });
-
-    it('caps funded pool currentAmount at targetAmount', () => {
-      const currentAmount = 305;
-      const targetAmount = 300;
-      const cappedAmount = Math.min(currentAmount, targetAmount);
-      expect(cappedAmount).toBe(300);
-    });
-
-    it('accumulates completedGoals through the sequence', () => {
-      const previouslyCompleted = [DonationGoalCategory.TSHIRTS];
-      const justCompleted = DonationGoalCategory.PANTS;
-      const newCompletedGoals = [...previouslyCompleted, justCompleted];
-      expect(newCompletedGoals).toEqual([DonationGoalCategory.TSHIRTS, DonationGoalCategory.PANTS]);
-    });
+  it('every goal finished round 1: the next round starts again at the first', () => {
+    expect(autoGoalOf(allAt(2))).toBe(TSHIRTS);
   });
 
-  describe('cascade overflow', () => {
-    it('overflow larger than next target triggers recursive advancement', () => {
-      const tshirtTarget =
-        DEFAULT_CATEGORY_PRICES[DonationGoalCategory.TSHIRTS].itemPrice *
-        DEFAULT_CATEGORY_PRICES[DonationGoalCategory.TSHIRTS].targetCount;
-      const pantsTarget =
-        DEFAULT_CATEGORY_PRICES[DonationGoalCategory.PANTS].itemPrice *
-        DEFAULT_CATEGORY_PRICES[DonationGoalCategory.PANTS].targetCount;
-
-      expect(tshirtTarget).toBe(3000);
-      expect(pantsTarget).toBe(4500);
-
-      const massiveOverflow = 5000;
-      const afterPants = parseFloat((massiveOverflow - pantsTarget).toFixed(3));
-      expect(afterPants).toBe(500);
-    });
+  it('a goal chosen two rounds ahead never makes the rule skip the others', () => {
+    expect(autoGoalOf(allAt(1, [[TSHIRTS, 3]]))).toBe(PANTS);
   });
 
-  describe('end of a round', () => {
-    it('MEDICINE is the last goal', () => {
-      expect(isLastGoal(DonationGoalCategory.MEDICINE)).toBe(true);
-    });
+  it('a goal left behind is filled first, wherever it is in the sequence', () => {
+    expect(
+      autoGoalOf(
+        allAt(4, [
+          [MEDICINE, 2],
+          [SHOES, 3],
+        ]),
+      ),
+    ).toBe(MEDICINE);
+  });
+
+  it('two goals share the lowest round: the earlier in the sequence wins', () => {
+    expect(
+      autoGoalOf(
+        allAt(5, [
+          [CHILDREN_STUDIES, 2],
+          [PANTS, 2],
+        ]),
+      ),
+    ).toBe(PANTS);
+  });
+
+  it('a goal missing from the map is not considered', () => {
+    expect(
+      autoGoalOf(
+        rounds([
+          [SHOES, 3],
+          [MEDICINE, 2],
+        ]),
+      ),
+    ).toBe(MEDICINE);
+  });
+
+  it('no goal at all: null', () => {
+    expect(autoGoalOf(rounds([]))).toBeNull();
   });
 });

@@ -5,6 +5,7 @@ import type {
   LoyaltyStats,
   DonatePointsResponse,
 } from '@foodwaste/shared';
+import { DonationGoalCategory } from '@foodwaste/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import {
   IsOptional,
@@ -14,6 +15,7 @@ import {
   Min,
   IsBoolean,
   IsDateString,
+  IsEnum,
   IsMongoId,
 } from 'class-validator';
 
@@ -143,6 +145,16 @@ export class DonatePointsDto implements DonatePointsInput {
   @IsOptional()
   @IsString()
   message?: string | undefined;
+
+  @ApiProperty({
+    enum: DonationGoalCategory,
+    required: false,
+    description:
+      'Optional: the goal the points go to. Without it the sequence rule chooses (the first goal of the lowest round).',
+  })
+  @IsOptional()
+  @IsEnum(DonationGoalCategory)
+  category?: DonationGoalCategory | undefined;
 }
 
 export class UpdateLeaderboardConsentDto {

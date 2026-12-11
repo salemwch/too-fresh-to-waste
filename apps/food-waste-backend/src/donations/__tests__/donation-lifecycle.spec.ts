@@ -1,19 +1,15 @@
 import { DonationGoalCategory } from '@foodwaste/shared';
 
-import {
-  GOAL_SEQUENCE,
-  getNextGoal,
-  getGoalIndex,
-  isLastGoal,
-  getFirstGoal,
-} from '../constants/goal-sequence.constant';
+import { GOAL_SEQUENCE, getGoalIndex } from '../constants/goal-sequence.constant';
 import { DEFAULT_CATEGORY_PRICES, DONATION_CONSTANTS } from '../interfaces/donation.interface';
 import { DonationPoolStatus } from '../schemas/donation-pool.schema';
-import { UserDonationSchema } from '../schemas/user-donation.schema';
+import { DonationAllocation, UserDonationSchema } from '../schemas/user-donation.schema';
 import {
   PLATFORM_FOOD_SHARE,
   DONATION_RATE_OF_COMMISSION,
 } from '../../orders/utils/order-pricing.util';
+
+const FIRST_GOAL = GOAL_SEQUENCE[0] as DonationGoalCategory;
 
 describe('Donation lifecycle', () => {
   // ─── Formula correctness ───────────────────────────────────────────────────
@@ -88,40 +84,12 @@ describe('Donation lifecycle', () => {
       expect(GOAL_SEQUENCE[4]).toBe(DonationGoalCategory.MEDICINE);
     });
 
-    it('getFirstGoal returns TSHIRTS', () => {
-      expect(getFirstGoal()).toBe(DonationGoalCategory.TSHIRTS);
-    });
-
     it('getGoalIndex is consistent with GOAL_SEQUENCE', () => {
       for (let i = 0; i < GOAL_SEQUENCE.length; i++) {
         const cat = GOAL_SEQUENCE[i];
         expect(cat).toBeDefined();
         expect(getGoalIndex(cat as DonationGoalCategory)).toBe(i);
       }
-    });
-
-    it('getNextGoal chains through the entire sequence, then starts it again', () => {
-      let current = getFirstGoal();
-      const visited: DonationGoalCategory[] = [];
-      for (let step = 0; step < GOAL_SEQUENCE.length * 2; step++) {
-        visited.push(current);
-        current = getNextGoal(current);
-      }
-      expect(visited).toEqual([...GOAL_SEQUENCE, ...GOAL_SEQUENCE]);
-    });
-
-    it('isLastGoal is true only for MEDICINE', () => {
-      for (const cat of GOAL_SEQUENCE) {
-        if (cat === DonationGoalCategory.MEDICINE) {
-          expect(isLastGoal(cat)).toBe(true);
-        } else {
-          expect(isLastGoal(cat)).toBe(false);
-        }
-      }
-    });
-
-    it('getNextGoal restarts the sequence after an unknown category', () => {
-      expect(getNextGoal('INVALID' as DonationGoalCategory)).toBe(getFirstGoal());
     });
   });
 
@@ -242,7 +210,7 @@ describe('Donation lifecycle', () => {
 
   describe('new season', () => {
     it('new season starts at goalIndex 0 with first goal', () => {
-      const firstCategory = getFirstGoal();
+      const firstCategory = FIRST_GOAL;
       expect(firstCategory).toBe(DonationGoalCategory.TSHIRTS);
       expect(getGoalIndex(firstCategory)).toBe(0);
     });
@@ -258,14 +226,14 @@ describe('Donation lifecycle', () => {
         season: 2,
         goalIndex: 0,
         completedGoals: [] as DonationGoalCategory[],
-        activeGoalCategory: getFirstGoal(),
+        activeGoalCategory: FIRST_GOAL,
       };
       expect(newSeasonPool.completedGoals).toEqual([]);
       expect(newSeasonPool.goalIndex).toBe(0);
     });
 
     it('default target comes from DEFAULT_CATEGORY_PRICES, not hardcoded', () => {
-      const firstCategory = getFirstGoal();
+      const firstCategory = FIRST_GOAL;
       const defaults = DEFAULT_CATEGORY_PRICES[firstCategory];
       const expectedTarget = defaults.itemPrice * defaults.targetCount;
       expect(expectedTarget).toBe(3000); // TSHIRTS: 10 * 300
@@ -376,9 +344,22 @@ describe('Donation lifecycle', () => {
       expect(fundedPoolUpdate.$set.currentAmount).toBe(3000);
     });
 
-    // Which pool is "the ACTIVE one" is held by `uniq_single_active_pool`
+    // Which pool is a goal's ACTIVE one is held by `uniq_active_pool_per_goal`
     // (pool-initialization-race.spec.ts) and exercised against a real
     // replica set in donation-pool-rounds.integration.spec.ts.
+
+    it('a waiting gift is found by the sweep and by its customer through partial indexes', () => {
+      const pending = { allocation: DonationAllocation.PENDING };
+      expect(UserDonationSchema.indexes()).toEqual(
+        expect.arrayContaining([
+          [{ choiceDeadline: 1 }, expect.objectContaining({ partialFilterExpression: pending })],
+          [
+            { userId: 1, choiceDeadline: 1 },
+            expect.objectContaining({ partialFilterExpression: pending }),
+          ],
+        ]),
+      );
+    });
 
     it('season field defaults to 1 for backward compatibility', () => {
       // Pools created before the migration have no season field.

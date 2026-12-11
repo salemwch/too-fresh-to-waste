@@ -42,6 +42,11 @@ import {
   type DonationPoolSnapshotDocument,
 } from '../../src/donations/schemas/donation-pool-snapshot.schema';
 import {
+  PoolContributorSchema,
+  type PoolContributorDocument,
+} from '../../src/donations/schemas/pool-contributor.schema';
+import {
+  DonationAllocation,
   UserDonationSchema,
   type UserDonationDocument,
 } from '../../src/donations/schemas/user-donation.schema';
@@ -101,6 +106,8 @@ describe('Pickup and admin refund - events, commission and charity against a rea
   let poolModel: Model<DonationPoolDocument>;
   let snapshotModel: Model<DonationPoolSnapshotDocument>;
   let donationModel: Model<UserDonationDocument>;
+  let contributorModel: Model<PoolContributorDocument>;
+  let donations: DonationsService;
 
   let orders: OrdersService;
   let admin: OrderManagementService;
@@ -129,6 +136,10 @@ describe('Pickup and admin refund - events, commission and charity against a rea
   const balanceOf = async (id: Types.ObjectId) =>
     (await establishmentModel.findById(id).select('commissionDue').lean())?.commissionDue ?? 0;
   const pooled = async () => (await poolModel.findOne({}).lean())?.currentAmount;
+  /** How the order's gift found its goal: PENDING until the customer chooses. */
+  const allocationOf = async (orderId: Types.ObjectId) =>
+    (await donationModel.findOne({ orderId }).setOptions({ includeDeleted: true }).lean())
+      ?.allocation;
   const netOf = async (orderId: Types.ObjectId, type: string) => {
     const rows = await platformTxModel.find({ orderId, type }).lean();
     return parseFloat(rows.reduce((sum, r) => sum + r.amount, 0).toFixed(3));
@@ -272,6 +283,7 @@ describe('Pickup and admin refund - events, commission and charity against a rea
       DonationPoolSnapshotSchema,
     );
     donationModel = model<UserDonationDocument>('UserDonation', UserDonationSchema);
+    contributorModel = model<PoolContributorDocument>('PoolContributor', PoolContributorSchema);
     const refundRequestModel = model<RefundRequestDocument>('RefundRequest', RefundRequestSchema);
 
     // Collections must exist before a transaction writes to them.
@@ -286,6 +298,7 @@ describe('Pickup and admin refund - events, commission and charity against a rea
         poolModel,
         snapshotModel,
         donationModel,
+        contributorModel,
         refundRequestModel,
       ].map(async m => {
         await m.createCollection();
@@ -306,12 +319,13 @@ describe('Pickup and admin refund - events, commission and charity against a rea
       logger: noopLogger(),
     });
 
-    const donations = Object.create(DonationsService.prototype) as DonationsService;
+    donations = Object.create(DonationsService.prototype) as DonationsService;
     Object.assign(donations, {
       donationPoolModel: poolModel,
       snapshotModel,
       userDonationModel: donationModel,
       platformTxModel,
+      poolContributorModel: contributorModel,
       donationsQueue: { add: jest.fn().mockResolvedValue(undefined) },
       cronLock: { runExclusive: jest.fn() },
       logger: noopLogger(),
@@ -440,7 +454,9 @@ describe('Pickup and admin refund - events, commission and charity against a rea
       expect(await balanceOf(establishmentId)).toBe(1.9);
       expect(emitted).toEqual(['order.completed']);
       expect(await donationModel.countDocuments({ orderId })).toBe(1);
-      expect(await pooled()).toBe(PLEDGE);
+      // Pledged now; the pool is credited when the customer chooses the goal.
+      expect(await allocationOf(orderId)).toBe(DonationAllocation.PENDING);
+      expect(await pooled()).toBe(0);
       expect(await netOf(orderId, 'DONATION')).toBe(PLEDGE);
       // A cash sale: the merchant already holds the money, TFTW owes nothing.
       expect(payout.createLedgerEntry).not.toHaveBeenCalled();
@@ -460,7 +476,8 @@ describe('Pickup and admin refund - events, commission and charity against a rea
       expect(konnect.processPickupConfirmation).toHaveBeenCalledTimes(1);
       expect(await netOf(orderId, 'COMMISSION_EARNED')).toBe(1.9);
       expect(emitted).toEqual(['order.completed']);
-      expect(await pooled()).toBe(PLEDGE);
+      expect(await allocationOf(orderId)).toBe(DonationAllocation.PENDING);
+      expect(await netOf(orderId, 'DONATION')).toBe(PLEDGE);
     });
 
     // The case where the real decision and the no-decision fallback (100% to
@@ -507,7 +524,8 @@ describe('Pickup and admin refund - events, commission and charity against a rea
 
       expect(await balanceOf(establishmentId)).toBe(1.9);
       expect(emitted).toEqual(['order.completed']);
-      expect(await pooled()).toBe(PLEDGE);
+      expect(await donationModel.countDocuments({ orderId })).toBe(1);
+      expect(await netOf(orderId, 'DONATION')).toBe(PLEDGE);
     });
 
     it('locks after five wrong codes, then refuses even the right one', async () => {
@@ -554,9 +572,11 @@ describe('Pickup and admin refund - events, commission and charity against a rea
   });
 
   describe('refund after completion', () => {
-    it('in person (cash): the commission and the pledge both come back', async () => {
+    it('in person (cash), its goal chosen: the commission and the pledge both come back', async () => {
       const { orderId, customerId, establishmentId } = await readyOrder('cash');
       await pickUp(orderId, customerId);
+      await donations.chooseGoal(customerId, DonationGoalCategory.TSHIRTS);
+      expect(await pooled()).toBe(PLEDGE);
 
       await refund(orderId, 'Customer returned the bag');
 
@@ -587,8 +607,14 @@ describe('Pickup and admin refund - events, commission and charity against a rea
       expect(konnect.processRefundRequest).toHaveBeenCalledTimes(1);
       expect(await netOf(orderId, 'COMMISSION_EARNED')).toBe(0);
       expect(emitted).toEqual(['order.completed', 'order.refunded']);
+      // Its goal was never chosen: no pool had it, and the pledge goes.
       expect(await pooled()).toBe(0);
       expect(await netOf(orderId, 'DONATION')).toBe(0);
+      const reversed = await donationModel
+        .findOne({ orderId })
+        .setOptions({ includeDeleted: true })
+        .lean();
+      expect(reversed?.reversalOutcome).toBe('NOT_ALLOCATED');
     });
 
     it('online: a second refund is refused and reverses nothing twice', async () => {

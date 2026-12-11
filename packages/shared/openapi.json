@@ -21608,6 +21608,86 @@
         "summary": "Not now, for a daily bag suggestion",
         "tags": ["🏪 Establishments Management"]
       }
+    },
+    "/api/v1/donations/me/pending": {
+      "get": {
+        "description": "How many of the caller’s order gifts still wait for a goal, their total, the earliest deadline (completion + 24 h; past it the sequence rule chooses), and the goal the rule would choose now. Read only. Consumers only.",
+        "operationId": "DonationsController_getPendingDonations_api/v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingDonationsResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "Not a consumer account"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The caller's gifts waiting for their goal",
+        "tags": ["Donations"]
+      }
+    },
+    "/api/v1/donations/me/choice": {
+      "post": {
+        "description": "Every gift of the caller still waiting for its goal goes to the goal named, at once; what fills a round goes to that goal’s next round. The choice is final: a gift already given its goal (by an earlier choice or by the sequence rule after 24 h) is not moved. Consumers only.",
+        "operationId": "DonationsController_chooseGoal_api/v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChooseDonationGoalDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DonationChoiceResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "category is not a goal"
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "Not a consumer account"
+          },
+          "409": {
+            "description": "DONATION_NOTHING_PENDING: no gift of the caller waits for its goal"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Choose the goal of every gift waiting",
+        "tags": ["Donations"]
+      }
     }
   },
   "info": {
@@ -26499,6 +26579,11 @@
           "message": {
             "type": "string",
             "description": "Optional: Custom message for the donation"
+          },
+          "category": {
+            "type": "string",
+            "enum": ["TSHIRTS", "PANTS", "SHOES", "CHILDREN_STUDIES", "MEDICINE"],
+            "description": "Optional: the goal the points go to. Without it the sequence rule chooses (the first goal of the lowest round)."
           }
         },
         "required": ["amount"]
@@ -35051,6 +35136,72 @@
           }
         },
         "required": ["enabled", "deepestDiscount"]
+      },
+      "PendingDonationsResponseDto": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Gifts waiting for their goal"
+          },
+          "amount": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Their total, in TND to the millime"
+          },
+          "currency": {
+            "type": "string",
+            "example": "TND"
+          },
+          "earliestDeadline": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When the first of them is given its goal by the sequence rule; null when none waits"
+          },
+          "autoGoalCategory": {
+            "type": "string",
+            "enum": ["TSHIRTS", "PANTS", "SHOES", "CHILDREN_STUDIES", "MEDICINE"],
+            "description": "The goal the sequence rule would choose now (first goal of the lowest round)"
+          }
+        },
+        "required": ["count", "amount", "currency", "earliestDeadline", "autoGoalCategory"]
+      },
+      "ChooseDonationGoalDto": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string",
+            "enum": ["TSHIRTS", "PANTS", "SHOES", "CHILDREN_STUDIES", "MEDICINE"],
+            "description": "The goal every gift of the caller still waiting for its goal goes to. Final."
+          }
+        },
+        "required": ["category"]
+      },
+      "DonationChoiceResponseDto": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Gifts given the goal"
+          },
+          "amount": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Their total, in TND to the millime"
+          },
+          "currency": {
+            "type": "string",
+            "example": "TND"
+          },
+          "category": {
+            "type": "string",
+            "enum": ["TSHIRTS", "PANTS", "SHOES", "CHILDREN_STUDIES", "MEDICINE"]
+          }
+        },
+        "required": ["count", "amount", "currency", "category"]
       }
     }
   }

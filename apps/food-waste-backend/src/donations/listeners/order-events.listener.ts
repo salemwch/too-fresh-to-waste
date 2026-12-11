@@ -225,6 +225,8 @@ export class OrderEventsListener {
         merchantId: new Types.ObjectId(event.merchantId),
         ...(establishmentId ? { establishmentId } : {}),
         amount: donationAmount,
+        // The 24 hours to choose the gift's goal run from the completion.
+        completedAt: event.completedAt,
         metadata: {
           platform: 'web',
         },

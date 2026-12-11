@@ -1,13 +1,30 @@
-import { Controller, Get, UseGuards, Logger, HttpStatus, HttpCode } from '@nestjs/common';
+import { UserRole } from '@foodwaste/shared';
+import {
+  Body,
+  Controller,
+  Get,
+  Post,
+  UseGuards,
+  Logger,
+  HttpStatus,
+  HttpCode,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiExtraModels, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { Types } from 'mongoose';
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../common/decorators/roles.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { nullableRef } from '../common/dto/nullable-object';
 import { Public } from '../common/decorators/public.decorator';
 
 import { DonationsService } from './donations.service';
+import {
+  ChooseDonationGoalDto,
+  DonationChoiceResponseDto,
+  PendingDonationsResponseDto,
+} from './dto/donation-choice.dto';
 import { DonationStatsResponseDto, UserDonationStatsResponseDto } from './dto/donation-stats.dto';
 
 /**
@@ -106,6 +123,60 @@ export class DonationsController {
       this.logger.error(`Error fetching user stats for ${userId}`, error);
       throw error;
     }
+  }
+
+  /**
+   * GET /donations/me/pending
+   * The caller's gifts waiting for their goal (the Profile badge and card).
+   */
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.CONSUMER)
+  @Get('me/pending')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: "The caller's gifts waiting for their goal",
+    description:
+      'How many of the caller’s order gifts still wait for a goal, their total, the earliest deadline (completion + 24 h; past it the sequence rule chooses), and the goal the rule would choose now. Read only. Consumers only.',
+  })
+  @ApiResponse({ status: HttpStatus.OK, type: PendingDonationsResponseDto })
+  @ApiResponse({ status: HttpStatus.UNAUTHORIZED, description: 'Not signed in' })
+  @ApiResponse({ status: HttpStatus.FORBIDDEN, description: 'Not a consumer account' })
+  async getPendingDonations(
+    @CurrentUser('userId') userId: string,
+  ): Promise<{ message: string; data: PendingDonationsResponseDto }> {
+    const pending = await this.donationsService.getPendingDonations(new Types.ObjectId(userId));
+    return { message: 'Pending donations retrieved', data: pending };
+  }
+
+  /**
+   * POST /donations/me/choice
+   * The customer's goal for every gift of theirs still waiting. Final.
+   */
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.CONSUMER)
+  @Post('me/choice')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Choose the goal of every gift waiting',
+    description:
+      'Every gift of the caller still waiting for its goal goes to the goal named, at once; what fills a round goes to that goal’s next round. The choice is final: a gift already given its goal (by an earlier choice or by the sequence rule after 24 h) is not moved. Consumers only.',
+  })
+  @ApiResponse({ status: HttpStatus.OK, type: DonationChoiceResponseDto })
+  @ApiResponse({ status: HttpStatus.BAD_REQUEST, description: 'category is not a goal' })
+  @ApiResponse({ status: HttpStatus.UNAUTHORIZED, description: 'Not signed in' })
+  @ApiResponse({ status: HttpStatus.FORBIDDEN, description: 'Not a consumer account' })
+  @ApiResponse({
+    status: HttpStatus.CONFLICT,
+    description: 'DONATION_NOTHING_PENDING: no gift of the caller waits for its goal',
+  })
+  async chooseGoal(
+    @CurrentUser('userId') userId: string,
+    @Body() dto: ChooseDonationGoalDto,
+  ): Promise<{ message: string; data: DonationChoiceResponseDto }> {
+    const chosen = await this.donationsService.chooseGoal(new Types.ObjectId(userId), dto.category);
+    return { message: 'Donation goal chosen', data: chosen };
   }
 
   /**

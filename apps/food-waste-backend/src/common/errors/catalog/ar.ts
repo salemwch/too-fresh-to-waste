@@ -152,6 +152,7 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   APP_UPDATE_REQUIRED: 'يرجى تحديث التطبيق للمتابعة.',
   DONATION_FAILED: 'تعذّر تسجيل التبرع. حاول مرة أخرى.',
   DONATION_STATS_FAILED: 'تعذّر تحميل أرقام التبرعات. حاول لاحقًا.',
+  DONATION_NOTHING_PENDING: 'تبرعاتك لها هدفها بالفعل: لا يوجد تبرع ينتظر اختيارك.',
   ORDER_TOTAL_INVALID: 'يجب أن يكون مجموع الطلب أكبر من صفر.',
   DRIVER_CASH_CHANGED: 'تغيّرت سجلات النقد أثناء الحفظ. حاول مرة أخرى.',
   DRIVER_PROFILE_NOT_FOUND: 'ملف السائق الخاص بك غير مُعدّ. تواصل مع فريق TFTW.',

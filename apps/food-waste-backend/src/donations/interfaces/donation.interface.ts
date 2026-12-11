@@ -33,6 +33,12 @@ export interface CreateDonationInput {
   moneySaved?: number;
   currency?: string;
   isAnonymous?: boolean;
+  /**
+   * When the order was completed: the customer may choose the gift's goal for
+   * {@link DONATION_CHOICE_WINDOW_MS} from it. A missing or unreadable value
+   * counts from the moment the gift is recorded.
+   */
+  completedAt?: Date | string;
   metadata?: {
     deviceInfo?: string;
     platform?: 'mobile' | 'web';
@@ -96,6 +102,12 @@ export const DEFAULT_CATEGORY_PRICES: Record<
   [DonationGoalCategory.CHILDREN_STUDIES]: { itemPrice: 25, targetCount: 150 },
   [DonationGoalCategory.MEDICINE]: { itemPrice: 5, targetCount: 500 },
 };
+
+/**
+ * How long a customer may choose the goal of an order's gift, from the order's
+ * completion (owner, 2026-12-11). Past it the sweep allocates it AUTO.
+ */
+export const DONATION_CHOICE_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Badge thresholds for gamification

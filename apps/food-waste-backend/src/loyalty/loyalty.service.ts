@@ -651,8 +651,9 @@ export class LoyaltyService {
   }
 
   /**
-   * Donate points to the community food relief pool: converts them to TND
-   * and adds that to the active goal, with TFTW booking the pledge it funds.
+   * Donate points to the community food relief fund: converts them to TND
+   * and adds that to the goal the donor chose (none: the sequence rule), with
+   * TFTW booking the pledge it funds and the donor counted a contributor.
    */
   async donatePoints(userId: string, donateDto: DonatePointsDto): Promise<DonatePointsResponseDto> {
     try {
@@ -701,6 +702,11 @@ export class LoyaltyService {
             { new: true, session },
           );
           return debited;
+        },
+        {
+          userId: new Types.ObjectId(userId),
+          // No goal named (an app from before the choice): the sequence rule.
+          ...(donateDto.category ? { category: donateDto.category } : {}),
         },
       );
 

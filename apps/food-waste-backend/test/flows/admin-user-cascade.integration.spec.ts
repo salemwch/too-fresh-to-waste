@@ -217,7 +217,12 @@ describe('Admin delete / restore cascade - string event ids against ObjectId-sto
     );
 
     loyalty = new LoyaltyListener(loyaltyModel, heroWall as never);
-    donations = new DonationsListener(donationModel);
+    // Allocating the waiting gifts first is proven against a real replica set
+    // in donations/__tests__/donation-choice.integration.spec.ts; these
+    // seeds are gifts allocated before the choice existed.
+    donations = new DonationsListener(donationModel, {
+      allocatePendingForUser: jest.fn().mockResolvedValue(0),
+    } as never);
     // The favourites cascade goes through FavoritesService, which also keeps
     // the offers' favoriteCount (src/favorites/__tests__/favorite-account-cascade).
     favorites = new FavoritesListener(

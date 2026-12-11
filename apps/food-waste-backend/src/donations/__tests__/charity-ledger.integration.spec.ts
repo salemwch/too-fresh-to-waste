@@ -6,17 +6,18 @@
  * subtotal - pickup and delivery, cash and online, NORMAL and SETTLEMENT - and
  * a refunded sale takes its pledge back. What these tests pin down:
  *
- * - the pool, the category snapshot, the contribution and the DONATION ledger
- *   row move together, once per order;
+ * - the contribution (PENDING until its goal is chosen) and the DONATION
+ *   ledger row move together, once per order; the pool and the category
+ *   snapshot move when the gift is allocated;
  * - an order whose payment already booked a DONATION row (before revenue moved
  *   to completion) is not pledged twice;
  * - a refund gives the money back to a goal still being funded, and is
  *   absorbed by TFTW when the goal was already funded - the ledger ending at
- *   what the charity actually keeps, in both cases;
+ *   what the charity actually keeps, in both cases; a gift still waiting for
+ *   its goal was in no pool, and its pledge simply goes;
  * - a reversed contribution stops counting as the customer's.
  *
- *   docker compose up -d mongodb mongo-init
- *   MONGO_TEST_URI="..." pnpm --filter @foodwaste/backend test:db
+ *   pnpm --filter @foodwaste/backend test:db:local src/donations/__tests__/charity-ledger
  */
 
 import { DonationGoalCategory } from '@foodwaste/shared';
@@ -37,7 +38,15 @@ import {
   DonationPoolSnapshotSchema,
   type DonationPoolSnapshotDocument,
 } from '../schemas/donation-pool-snapshot.schema';
-import { UserDonationSchema, type UserDonationDocument } from '../schemas/user-donation.schema';
+import {
+  PoolContributorSchema,
+  type PoolContributorDocument,
+} from '../schemas/pool-contributor.schema';
+import {
+  DonationAllocation,
+  UserDonationSchema,
+  type UserDonationDocument,
+} from '../schemas/user-donation.schema';
 
 const MONGO_URI = requireMongoTestUri();
 
@@ -47,6 +56,7 @@ describe('DonationsService charity ledger — against a real MongoDB', () => {
   let snapshotModel: Model<DonationPoolSnapshotDocument>;
   let donationModel: Model<UserDonationDocument>;
   let platformTxModel: Model<PlatformTransactionDocument>;
+  let contributorModel: Model<PoolContributorDocument>;
   let queueAdd: jest.Mock;
   let service: DonationsService;
   let poolId: Types.ObjectId;
@@ -69,6 +79,12 @@ describe('DonationsService charity ledger — against a real MongoDB', () => {
     });
     return donation;
   };
+  /** The customer chooses the goal of every gift waiting: the pool is credited. */
+  const allocate = async (category = CATEGORY) => {
+    await service.chooseGoal(USER_ID, category);
+  };
+  const gift = (orderId: Types.ObjectId) =>
+    donationModel.findOne({ orderId }).setOptions({ includeDeleted: true }).lean();
 
   beforeAll(async () => {
     connection = mongoose.createConnection(MONGO_URI, {
@@ -93,12 +109,17 @@ describe('DonationsService charity ledger — against a real MongoDB', () => {
       'PlatformTransaction',
       PlatformTransactionSchema,
     ) as unknown as Model<PlatformTransactionDocument>;
+    contributorModel = connection.model(
+      'PoolContributor',
+      PoolContributorSchema,
+    ) as unknown as Model<PoolContributorDocument>;
     // Collections must exist before a transaction writes to them.
     await Promise.all([
       poolModel.syncIndexes(),
       snapshotModel.syncIndexes(),
       donationModel.syncIndexes(),
       platformTxModel.syncIndexes(),
+      contributorModel.syncIndexes(),
     ]);
 
     queueAdd = jest.fn().mockResolvedValue(undefined);
@@ -108,6 +129,7 @@ describe('DonationsService charity ledger — against a real MongoDB', () => {
       snapshotModel,
       userDonationModel: donationModel,
       platformTxModel,
+      poolContributorModel: contributorModel,
       donationsQueue: { add: queueAdd },
       cronLock: { runExclusive: jest.fn() },
       logger: { log: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
@@ -120,11 +142,13 @@ describe('DonationsService charity ledger — against a real MongoDB', () => {
   });
 
   beforeEach(async () => {
+    queueAdd.mockReset().mockResolvedValue(undefined);
     await Promise.all([
       poolModel.deleteMany({}),
       snapshotModel.deleteMany({}),
       donationModel.collection.deleteMany({}),
       platformTxModel.deleteMany({}),
+      contributorModel.deleteMany({}),
     ]);
     const created = await poolModel.create({
       currentAmount: 0,
@@ -149,10 +173,16 @@ describe('DonationsService charity ledger — against a real MongoDB', () => {
     });
   });
 
-  it('pledges once: contribution, pool, snapshot and ledger together', async () => {
+  it('pledges once: the gift waits for its goal with the ledger row; the pool moves at the choice', async () => {
     const orderId = new Types.ObjectId();
 
     await donate(orderId, 0.095);
+
+    expect(await gift(orderId)).toMatchObject({ allocation: DonationAllocation.PENDING });
+    expect(await netPledged(orderId)).toBe(0.095);
+    expect((await pool())?.currentAmount).toBe(0);
+
+    await allocate();
 
     expect((await pool())?.currentAmount).toBe(0.095);
     expect((await snapshot())?.totalAmount).toBe(0.095);
@@ -160,15 +190,30 @@ describe('DonationsService charity ledger — against a real MongoDB', () => {
     expect(await netPledged(orderId)).toBe(0.095);
   });
 
-  it('does not pledge twice when order.completed is delivered twice', async () => {
+  it('does not pledge twice when order.completed is delivered twice; the badge job keeps one id', async () => {
     const orderId = new Types.ObjectId();
 
     await donate(orderId);
     await donate(orderId);
 
-    expect((await pool())?.currentAmount).toBe(0.095);
     expect(await platformTxModel.countDocuments({ orderId })).toBe(1);
-    expect(queueAdd).toHaveBeenCalledTimes(1);
+    expect(await donationModel.countDocuments({ orderId })).toBe(1);
+    // The replay queues the badge job again under the same id (Bull keeps
+    // one), so a first enqueue that failed is made good.
+    const jobIds = queueAdd.mock.calls.map(call => (call[2] as { jobId: string }).jobId);
+    expect(jobIds).toHaveLength(2);
+    expect(new Set(jobIds).size).toBe(1);
+  });
+
+  it('a badge job that fails to queue never fails a recorded gift', async () => {
+    const orderId = new Types.ObjectId();
+    queueAdd.mockRejectedValueOnce(new Error('redis down'));
+
+    const donation = await donate(orderId);
+
+    expect(donation.orderId.toString()).toBe(orderId.toString());
+    expect(await gift(orderId)).toMatchObject({ allocation: DonationAllocation.PENDING });
+    expect(await netPledged(orderId)).toBe(0.095);
   });
 
   // PM2 workers race: two redeliveries both pass the findOne guard, one
@@ -188,7 +233,6 @@ describe('DonationsService charity ledger — against a real MongoDB', () => {
 
     expect(mine.orderId.toString()).toBe(orderId.toString());
     expect(await donationModel.countDocuments({ orderId })).toBe(1);
-    expect((await pool())?.currentAmount).toBe(0.095);
     expect(await netPledged(orderId)).toBe(0.095);
   });
 
@@ -202,6 +246,7 @@ describe('DonationsService charity ledger — against a real MongoDB', () => {
     });
 
     await donate(orderId);
+    await allocate();
 
     // The pool is the charity's record and still receives it; only the
     // ledger row already exists.
@@ -212,6 +257,7 @@ describe('DonationsService charity ledger — against a real MongoDB', () => {
   it('gives a refunded pledge back to a goal still being funded', async () => {
     const orderId = new Types.ObjectId();
     await donate(orderId);
+    await allocate();
 
     const outcome = await service.reverseForOrder(orderId, 'refunded in person');
 
@@ -224,6 +270,7 @@ describe('DonationsService charity ledger — against a real MongoDB', () => {
   it('lets TFTW absorb a refunded pledge when the goal was already funded', async () => {
     const orderId = new Types.ObjectId();
     await donate(orderId);
+    await allocate();
     await poolModel.updateOne({ _id: poolId }, { $set: { status: DonationPoolStatus.FUNDED } });
 
     const outcome = await service.reverseForOrder(orderId, 'refunded');
@@ -234,9 +281,70 @@ describe('DonationsService charity ledger — against a real MongoDB', () => {
     expect(await netPledged(orderId)).toBe(0.095);
   });
 
+  it('a refunded gift still waiting for its goal touches no pool, and its pledge goes', async () => {
+    const orderId = new Types.ObjectId();
+    await donate(orderId);
+
+    const outcome = await service.reverseForOrder(orderId, 'refunded');
+
+    expect(outcome).toBe('NOT_ALLOCATED');
+    expect(await gift(orderId)).toMatchObject({ reversalOutcome: 'NOT_ALLOCATED' });
+    expect((await pool())?.currentAmount).toBe(0);
+    expect(await netPledged(orderId)).toBe(0);
+    // Never allocated afterwards: not by a choice, not by the sweep.
+    await expect(allocate()).rejects.toMatchObject({ status: 409 });
+    await donationModel.collection.updateOne(
+      { orderId },
+      { $set: { choiceDeadline: new Date(Date.now() - 1000) } },
+    );
+    expect(await service.runChoiceSweep()).toBe(0);
+    expect((await pool())?.currentAmount).toBe(0);
+  });
+
+  it('a refunded gift that reached two rounds: the funded part absorbed, the open part taken back', async () => {
+    const orderId = new Types.ObjectId();
+    await poolModel.updateOne({ _id: poolId }, { $set: { currentAmount: 999.9 } });
+    await donate(orderId, 0.3);
+    await allocate();
+    const next = await poolModel.findOne({ status: DonationPoolStatus.ACTIVE }).lean();
+    expect(next).toMatchObject({ season: 2, currentAmount: 0.2 });
+
+    const outcome = await service.reverseForOrder(orderId, 'refunded');
+
+    expect(outcome).toBe('ABSORBED_BY_PLATFORM');
+    expect((await pool())?.currentAmount).toBe(1000);
+    expect((await poolModel.findById(next?._id).lean())?.currentAmount).toBe(0);
+    // The charity keeps the 0.1 the funded round holds; TFTW pays for it.
+    expect(await netPledged(orderId)).toBe(0.1);
+  });
+
+  it('a gift allocated before the choice existed is reversed through its single pool', async () => {
+    const orderId = new Types.ObjectId();
+    await poolModel.updateOne({ _id: poolId }, { $set: { currentAmount: 0.095 } });
+    await donationModel.collection.insertOne({
+      userId: USER_ID,
+      orderId,
+      merchantId: new Types.ObjectId(),
+      donationPoolId: poolId,
+      goalCategoryAtContribution: CATEGORY,
+      amount: 0.095,
+      currency: 'TND',
+      contributedAt: new Date(),
+      reversedAt: null,
+      isDeleted: false,
+    });
+    await platformTxModel.create({ orderId, type: 'DONATION', amount: 0.095, reference: 'R' });
+
+    expect(await service.reverseForOrder(orderId, 'refunded')).toBe('POOL_REDUCED');
+
+    expect((await pool())?.currentAmount).toBe(0);
+    expect(await netPledged(orderId)).toBe(0);
+  });
+
   it('re-books an absorbed pledge a legacy refund had already reversed', async () => {
     const orderId = new Types.ObjectId();
     await donate(orderId);
+    await allocate();
     // The old payment-time refund path negated the pledge on its own.
     await platformTxModel.create({
       orderId,
@@ -255,6 +363,7 @@ describe('DonationsService charity ledger — against a real MongoDB', () => {
   it('reverses once, however often the refund event arrives', async () => {
     const orderId = new Types.ObjectId();
     await donate(orderId);
+    await allocate();
 
     expect(await service.reverseForOrder(orderId, 'refunded')).toBe('POOL_REDUCED');
     expect(await service.reverseForOrder(orderId, 'refunded')).toBe('NONE');
@@ -270,6 +379,7 @@ describe('DonationsService charity ledger — against a real MongoDB', () => {
   it('never re-pledges a refunded order when its completion is replayed', async () => {
     const orderId = new Types.ObjectId();
     await donate(orderId);
+    await allocate();
     await service.reverseForOrder(orderId, 'refunded');
 
     await donate(orderId);

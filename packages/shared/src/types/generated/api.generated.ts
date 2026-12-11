@@ -8463,6 +8463,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/donations/me/pending': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The caller's gifts waiting for their goal
+     * @description How many of the caller’s order gifts still wait for a goal, their total, the earliest deadline (completion + 24 h; past it the sequence rule chooses), and the goal the rule would choose now. Read only. Consumers only.
+     */
+    get: operations['DonationsController_getPendingDonations_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/donations/me/choice': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Choose the goal of every gift waiting
+     * @description Every gift of the caller still waiting for its goal goes to the goal named, at once; what fills a round goes to that goal’s next round. The choice is final: a gift already given its goal (by an earlier choice or by the sequence rule after 24 h) is not moved. Consumers only.
+     */
+    post: operations['DonationsController_chooseGoal_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -10987,6 +11027,11 @@ export interface components {
       isAnonymous?: boolean;
       /** @description Optional: Custom message for the donation */
       message?: string;
+      /**
+       * @description Optional: the goal the points go to. Without it the sequence rule chooses (the first goal of the lowest round).
+       * @enum {string}
+       */
+      category?: 'TSHIRTS' | 'PANTS' | 'SHOES' | 'CHILDREN_STUDIES' | 'MEDICINE';
     };
     DonatePointsResponseDto: {
       success: boolean;
@@ -15102,6 +15147,41 @@ export interface components {
        * @example 70
        */
       deepestDiscount: number;
+    };
+    PendingDonationsResponseDto: {
+      /** @description Gifts waiting for their goal */
+      count: number;
+      /** @description Their total, in TND to the millime */
+      amount: number;
+      /** @example TND */
+      currency: string;
+      /**
+       * Format: date-time
+       * @description When the first of them is given its goal by the sequence rule; null when none waits
+       */
+      earliestDeadline: string | null;
+      /**
+       * @description The goal the sequence rule would choose now (first goal of the lowest round)
+       * @enum {string}
+       */
+      autoGoalCategory: 'TSHIRTS' | 'PANTS' | 'SHOES' | 'CHILDREN_STUDIES' | 'MEDICINE';
+    };
+    ChooseDonationGoalDto: {
+      /**
+       * @description The goal every gift of the caller still waiting for its goal goes to. Final.
+       * @enum {string}
+       */
+      category: 'TSHIRTS' | 'PANTS' | 'SHOES' | 'CHILDREN_STUDIES' | 'MEDICINE';
+    };
+    DonationChoiceResponseDto: {
+      /** @description Gifts given the goal */
+      count: number;
+      /** @description Their total, in TND to the millime */
+      amount: number;
+      /** @example TND */
+      currency: string;
+      /** @enum {string} */
+      category: 'TSHIRTS' | 'PANTS' | 'SHOES' | 'CHILDREN_STUDIES' | 'MEDICINE';
     };
   };
   responses: never;
@@ -30593,6 +30673,90 @@ export interface operations {
       };
       /** @description ESTABLISHMENT_NOT_FOUND */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'DonationsController_getPendingDonations_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PendingDonationsResponseDto'];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not a consumer account */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'DonationsController_chooseGoal_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ChooseDonationGoalDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DonationChoiceResponseDto'];
+        };
+      };
+      /** @description category is not a goal */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not a consumer account */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description DONATION_NOTHING_PENDING: no gift of the caller waits for its goal */
+      409: {
         headers: {
           [name: string]: unknown;
         };

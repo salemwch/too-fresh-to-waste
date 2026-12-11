@@ -1,8 +1,9 @@
 /**
  * The admin's restart names the round the admin was looking at
  * (`POST /admin/donations/pool/reset`, body `{ season }`), and only that
- * round is restarted. Without it, two admins restarting together both
- * restarted: two rounds were added and the history kept an empty one.
+ * round is restarted (every goal opens the next round). Without it, two
+ * admins restarting together both restarted: two rounds were added and the
+ * history kept an empty one.
  * Real MongoDB (replica set), real HTTP and validation.
  *
  *   pnpm --filter @foodwaste/backend test:db:local src/donations/__tests__/donation-pool-restart
@@ -21,6 +22,7 @@ import { AllExceptionsFilter } from '../../common/filters/all-exceptions.filter'
 import { TransformInterceptor } from '../../common/interceptors/transFormInterceptor';
 import type { CronLockService } from '../../common/services/cron-lock.service';
 import { DonationsAdminController } from '../donations-admin.controller';
+import { GOAL_SEQUENCE } from '../constants/goal-sequence.constant';
 import { DonationsService } from '../donations.service';
 import {
   DonationPoolSchema,
@@ -69,6 +71,7 @@ describe('The admin restart names the round it restarts (real MongoDB, HTTP)', (
       {} as never,
       {} as never,
       {} as unknown as CronLockService,
+      {} as never,
     );
 
     const moduleRef = await Test.createTestingModule({
@@ -140,8 +143,10 @@ describe('The admin restart names the round it restarts (real MongoDB, HTTP)', (
   };
 
   const activePools = () => poolModel.find({ status: DonationPoolStatus.ACTIVE }).lean();
+  /** The rounds of the ACTIVE pools after a restart: every goal, at `round`. */
+  const everyGoalAt = (round: number) => GOAL_SEQUENCE.map(() => round);
 
-  it('a restart of the round shown starts the next round at the first goal', async () => {
+  it('a restart of the round shown opens every goal at the next round', async () => {
     await pool({ season: 3 });
 
     const reply = await restart({ season: 3 });
@@ -153,7 +158,7 @@ describe('The admin restart names the round it restarts (real MongoDB, HTTP)', (
       totalDonations: 0,
     });
     const active = await activePools();
-    expect(active.map(p => p.season)).toEqual([4]);
+    expect(active.map(p => p.season)).toEqual(everyGoalAt(4));
   });
 
   it('a round stored as SEASON_COMPLETE is shown, and its restart goes through', async () => {
@@ -178,7 +183,7 @@ describe('The admin restart names the round it restarts (real MongoDB, HTTP)', (
     expect(replies.map(r => r.status).sort()).toEqual([200, 409]);
     expect(replies.find(r => r.status === 409)?.body['code']).toBe('CONFLICT');
     // One round added, not two: no empty round in the history.
-    expect((await activePools()).map(p => p.season)).toEqual([4]);
+    expect((await activePools()).map(p => p.season)).toEqual(everyGoalAt(4));
     expect(await poolModel.countDocuments({ season: 5 })).toBe(0);
   });
 
@@ -205,7 +210,7 @@ describe('The admin restart names the round it restarts (real MongoDB, HTTP)', (
 
       expect(replies.map(r => r.status).sort()).toEqual([200, 409]);
       expect(replies.find(r => r.status === 409)?.body['code']).toBe('CONFLICT');
-      expect(await activePools()).toHaveLength(1);
+      expect(await activePools()).toHaveLength(GOAL_SEQUENCE.length);
     },
   );
 
@@ -234,7 +239,7 @@ describe('The admin restart names the round it restarts (real MongoDB, HTTP)', (
     const overtaken = await restart({ season: 3 });
 
     expect([(await overtaking)?.status, overtaken.status]).toEqual([200, 409]);
-    expect((await activePools()).map(p => p.season)).toEqual([4]);
+    expect((await activePools()).map(p => p.season)).toEqual(everyGoalAt(4));
   });
 
   it('the newest pool stored with no round number counts as round 1: its restart opens round 2', async () => {
@@ -256,7 +261,7 @@ describe('The admin restart names the round it restarts (real MongoDB, HTTP)', (
     const replies = await Promise.all([restart({ season: 1 }), restart({ season: 1 })]);
 
     expect(replies.map(r => r.status).sort()).toEqual([200, 409]);
-    expect((await activePools()).map(p => p.season)).toEqual([2]);
+    expect((await activePools()).map(p => p.season)).toEqual(everyGoalAt(2));
   });
 
   it('a restart of a round no longer shown answers 409 CONFLICT and changes nothing', async () => {

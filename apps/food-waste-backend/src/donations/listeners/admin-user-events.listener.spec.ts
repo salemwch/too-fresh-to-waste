@@ -10,13 +10,20 @@ describe('DonationsAdminUserEventsListener', () => {
   let listener: AdminUserEventsListener;
   let mockDonationModel: { updateMany: jest.Mock };
   let mockChain: { setOptions: jest.Mock };
+  let allocatePendingForUser: jest.Mock;
 
   beforeEach(() => {
     mockChain = { setOptions: jest.fn().mockResolvedValue({ modifiedCount: 5 }) };
     mockDonationModel = {
       updateMany: jest.fn().mockReturnValue(mockChain),
     };
-    listener = new AdminUserEventsListener(mockDonationModel as never);
+    allocatePendingForUser = jest.fn().mockResolvedValue(0);
+    listener = new AdminUserEventsListener(
+      mockDonationModel as never,
+      {
+        allocatePendingForUser,
+      } as never,
+    );
   });
 
   afterEach(() => jest.restoreAllMocks());
@@ -47,6 +54,40 @@ describe('DonationsAdminUserEventsListener', () => {
       const event = new AdminUserDeletedEvent(USER_ID, 'admin-1', 'admin@test.com', false, 'test');
 
       await expect(listener.handleUserDeletedLegacy(event)).resolves.toBeUndefined();
+    });
+  });
+
+  // The allocation itself, against a real replica set:
+  // donations/__tests__/donation-choice.integration.spec.ts.
+  describe('waiting gifts on user deletion', () => {
+    const event = () =>
+      new AdminUserDeletedEvent(USER_ID, 'admin-1', 'admin@test.com', false, 'test');
+
+    it('allocates the waiting gifts before soft-deleting them', async () => {
+      const order: string[] = [];
+      allocatePendingForUser.mockImplementation(async () => {
+        order.push('allocate');
+        const allocated = await Promise.resolve(2);
+        return allocated;
+      });
+      mockChain.setOptions.mockImplementation(async () => {
+        order.push('soft-delete');
+        const result = await Promise.resolve({ modifiedCount: 2 });
+        return result;
+      });
+
+      await listener.handleUserDeletedLegacy(event());
+
+      expect(allocatePendingForUser).toHaveBeenCalledWith(new Types.ObjectId(USER_ID));
+      expect(order).toEqual(['allocate', 'soft-delete']);
+    });
+
+    it('a failed allocation still soft-deletes (the sweep allocates them at their deadline)', async () => {
+      allocatePendingForUser.mockRejectedValue(new Error('write conflict'));
+
+      await expect(listener.handleUserDeletedLegacy(event())).resolves.toBeUndefined();
+
+      expect(mockDonationModel.updateMany).toHaveBeenCalledTimes(1);
     });
   });
 

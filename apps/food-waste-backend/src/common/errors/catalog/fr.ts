@@ -170,6 +170,7 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   APP_UPDATE_REQUIRED: 'Veuillez mettre à jour l’application pour continuer.',
   DONATION_FAILED: 'Impossible d’enregistrer le don. Veuillez réessayer.',
   DONATION_STATS_FAILED: 'Impossible de charger les chiffres des dons. Réessayez plus tard.',
+  DONATION_NOTHING_PENDING: 'Vos dons ont déjà leur objectif : aucun n’attend votre choix.',
   ORDER_TOTAL_INVALID: 'Le total de la commande doit être supérieur à zéro.',
   DRIVER_CASH_CHANGED:
     'Les données d’espèces ont changé pendant l’enregistrement. Veuillez réessayer.',

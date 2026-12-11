@@ -83,6 +83,12 @@ export const CronSchedule = {
    * pricing: each fifth of the sale window is judged at most 5 minutes late.
    */
   DYNAMIC_PRICING_SWEEP: '15 2-59/5 * * * *',
+  /**
+   * Every 5 minutes from minute 0, at :50 (5 s after LOYALTY_ORDER_COMPLETION_SWEEP's
+   * :45). Donations: gifts whose 24-hour choice of goal has passed are
+   * allocated by the sequence rule.
+   */
+  DONATION_CHOICE_SWEEP: '50 0-59/5 * * * *',
   /** Every 10 minutes from minute 7, at :50. */
   ORDER_EXPIRY: '50 7-59/10 * * * *',
   /** Every 10 minutes from minute 6, at :15 (store stops: trial / paid period ends, unsettled stops). */

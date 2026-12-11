@@ -108,6 +108,7 @@ export class DonationPool {
   @Prop({ type: Object })
   metadata?: DonationPoolMetadata;
 
+  /** This goal's round: each goal counts its own (a funded pool opens its goal's next). */
   @Prop({ required: true, default: 1, min: 1 })
   season!: number;
 
@@ -129,31 +130,31 @@ export const DonationPoolSchema = SchemaFactory.createForClass(DonationPool);
 // Indexes for performance optimization
 DonationPoolSchema.index({ status: 1, isArchived: 1 });
 
+/** The name of the index that keeps one ACTIVE pool per goal. */
+export const ACTIVE_POOL_PER_GOAL_INDEX = 'uniq_active_pool_per_goal';
+
 /**
- * At most one ACTIVE, non-archived pool may exist. This is the domain's central
- * invariant — a donation credits "the ACTIVE pool" by a `findOneAndUpdate`,
- * so a second ACTIVE pool makes every credit arbitrary and silently splits
- * contributions and goal progress.
+ * At most one ACTIVE, non-archived pool per goal: five goals, five pools open
+ * at once, each its own goal's current round (`season`). A gift credits "the
+ * ACTIVE pool of its goal" by a `findOneAndUpdate`, so a second ACTIVE pool of
+ * one goal would make every credit to it arbitrary and split its progress.
  *
- * It has to be enforced by the database, not by application code. The
- * service once created the default pool at startup, and the backend runs PM2
- * in cluster mode, so that constructor ran once per worker, concurrently: four
- * workers, four ACTIVE pools, all within 600 ms. Today the write that finds no
- * ACTIVE pool opens the next one (`DonationsService.openNextPool`), and two
- * such writes can still race. Only a unique index can serialise inserts
- * across processes; a plain upsert matching zero documents still inserts in
- * each.
+ * It has to be enforced by the database, not by application code: the backend
+ * runs PM2 in cluster mode, and two writes that both find a goal with no
+ * ACTIVE pool both open one (`DonationsService.openGoalPool`). Only a unique
+ * index serialises inserts across processes; the losing writer's E11000 (or
+ * its transaction's write conflict) is its normal path.
  *
- * partialFilterExpression, never `sparse` — MongoDB rejects an index declaring
+ * It replaced `uniq_single_active_pool` (one ACTIVE pool in all), dropped by
+ * migration 20261211-01 before this one is built.
+ *
+ * partialFilterExpression, never `sparse` - MongoDB rejects an index declaring
  * both, and it then silently never builds.
- *
- * Adding this to a database that already holds duplicates will fail to build.
- * Run scripts/migrations/dedupe-active-donation-pools.ts first.
  */
 DonationPoolSchema.index(
-  { status: 1 },
+  { activeGoalCategory: 1 },
   {
-    name: 'uniq_single_active_pool',
+    name: ACTIVE_POOL_PER_GOAL_INDEX,
     unique: true,
     partialFilterExpression: { status: DonationPoolStatus.ACTIVE, isArchived: false },
   },
