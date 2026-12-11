@@ -14,6 +14,7 @@ import * as argon2 from 'argon2';
 import { MongoClient } from 'mongodb';
 
 import { USER_PASSWORD_HASH_OPTIONS } from '../auth/utils/password-hash';
+import { assertSafeDatabaseUrl } from '../database/srv-connection-guard';
 
 async function main() {
   const mongoUrl = process.env['DATABASE_URL'];
@@ -24,6 +25,7 @@ async function main() {
     console.error('❌  DATABASE_URL is not set in .env');
     process.exit(1);
   }
+  assertSafeDatabaseUrl(mongoUrl);
   if (!newPassword) {
     console.error('❌  NEW_ADMIN_PASSWORD env var is required');
     console.error(

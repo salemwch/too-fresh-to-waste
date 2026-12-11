@@ -22,6 +22,7 @@ import {
 } from './token-lifetimes';
 import { parseCommissionCutoff } from './commission-cutoff.util';
 import { describeWeakSecret } from './weak-secrets';
+import { srvConnectionRefusal } from '../database/srv-connection-guard';
 import { PRODUCT_NAME } from '../common/constants/product.constant';
 import { parseAccessTokenKeyPair } from '../auth/utils/access-token-keys';
 import {
@@ -98,9 +99,18 @@ export const envValidationSchema = Joi.object({
   WEB_CONCURRENCY: Joi.number().integer().min(1).default(2),
 
   // ── Database ─────────────────────────────────────────────────────────
-  DATABASE_URL: Joi.string().required().messages({
-    'any.required': 'DATABASE_URL is required (MongoDB connection string)',
-  }),
+  // A mongodb+srv:// string is refused while the driver is unpatched
+  // (GHSA-qmhq-mh7j-xr7c, `srv-connection-guard.ts`); never echoed.
+  DATABASE_URL: Joi.string()
+    .required()
+    .custom((value: string, helpers) => {
+      const refusal = srvConnectionRefusal(value);
+      return refusal === null ? value : helpers.error('database.srv', { refusal });
+    })
+    .messages({
+      'any.required': 'DATABASE_URL is required (MongoDB connection string)',
+      'database.srv': '{{#refusal}}',
+    }),
 
   // ── Redis ────────────────────────────────────────────────────────────
   REDIS_HOST: Joi.string().default('localhost'),

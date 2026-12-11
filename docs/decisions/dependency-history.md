@@ -1215,3 +1215,50 @@ run. The resolved package set changes only in the rows above (compared from the
 `packages:` section before and after). The pins of `bull`, `google-auth-library`
 and `@react-native-google-signin/google-signin` (caret to the version already
 resolved) are in the same lockfile change.
+
+## MongoDB driver 6.22.0, and the SRV redirect refused at boot (2026-12-09)
+
+Two driver advisories, published after `master` last went green, failed the
+`security` job on every branch (first seen on PR #226).
+
+**Fixed inside the line.** GHSA-77w5-j825-v4qm (high, CVE-2026-119179,
+mongodb >= 6.11.0 < 6.22.0): with `timeoutMS` set, a write that timed out left
+its reply unread on a pooled connection, and the next operation on it read
+another user's reply. Nothing in the backend sets `timeoutMS` (searched `src/`,
+`scripts/`, `test/`), so it was not reachable; patched anyway. Mongoose 8
+declares `mongodb ~6.20.0` up to its last 8.x (8.24.13, `npm view`), so the
+backend's own `mongodb` and Mongoose's copy are both moved by the override
+`mongodb@^6: ^6.22.0` and the manifest `^6.22.0`. The resolved package set
+changes in that one row (`mongodb@6.20.0` to `6.22.0`, compared from the
+`packages:` section); the other lockfile lines are the optional-peer rewrite
+described in the entry above. Proven by the full `test:db:local` on the real
+replica set and `check:all`.
+
+**Accepted, with the workaround enforced.** GHSA-qmhq-mh7j-xr7c (critical,
+CVE-2026-126837, mongodb >= 3.3.3 < 7.8.0): with a `mongodb+srv://` string, a
+crafted SRV record sends the connection to a host outside the cluster's domain,
+and TLS does not stop it. It needs control of the DNS answers the driver gets.
+Production used an Atlas `mongodb+srv://` string, so it was reachable. The only
+fix is driver 7.8.0, which Mongoose 8 cannot load: it means Mongoose 9 (driver
+`~7.9`), a cross-major move of the whole data layer
+(`.claude/work/mongoose-9-driver-7.md`). Until then the advisory's own
+workaround is enforced in code rather than in a runbook:
+`src/database/srv-connection-guard.ts` refuses a `mongodb+srv://` string at app
+boot (`env.validation.ts`), in the release step and index scripts
+(`resolveDatabaseUrl`) and in the two admin seeds, and lifts itself once the
+driver Mongoose loads is >= 7.8.0. Production's `DATABASE_URL` moves to the
+standard `mongodb://` string listing the three hosts
+(`ac-s2npqht-shard-00-0{0,1,2}.puzhwhb.mongodb.net:27017`, replica set
+`atlas-k60l0b-shard-0`, `authSource=admin`, from the cluster's public SRV and
+TXT records) before this deploys; until it does, the release step refuses to
+start and Render keeps the old version serving. If Atlas changes the cluster's
+hosts (a tier change), that string must be updated. The backup job uses the
+database tools (`mongodump`, Go), not the Node driver, and keeps its SRV string.
+The ad hoc scripts under `scripts/` that read `DATABASE_URL` themselves are run
+by hand and are not guarded; run them with the same `mongodb://` string.
+
+Added to `pnpm.auditConfig.ignoreGhsas`. Re-check when the backend moves to
+Mongoose 9, or if a 6.x driver release backports the SRV fix: then remove the
+guard, this ignore entry and the seed-list requirement together
+(`srv-connection-guard.spec.ts` fails on purpose once the installed driver is
+fixed).
