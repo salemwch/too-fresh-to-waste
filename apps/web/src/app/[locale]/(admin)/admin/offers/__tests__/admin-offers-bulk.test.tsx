@@ -519,3 +519,17 @@ describe('AdminOffersPage delete dialog', () => {
     expect(mutate).not.toHaveBeenCalled();
   });
 });
+
+describe('AdminOffersPage featured mark', () => {
+  it('names a hand-featured offer for a screen reader, and outlines its star in primary ink', () => {
+    rows = [{ ...FREE, isFeaturedManual: true } as AdminOfferItem, RESERVED];
+    renderPage();
+
+    const star = within(rowOf(FREE.title)).getByRole('img', {
+      name: en.dashboard.adminOffers.columns.featured,
+    });
+    // Gold alone is 2.38:1 on white; the primary outline carries the 3:1 a mark needs.
+    expect(star).toHaveClass('text-primary-500');
+    expect(within(rowOf(RESERVED.title)).queryByRole('img')).toBeNull();
+  });
+});

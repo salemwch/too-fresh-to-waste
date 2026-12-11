@@ -336,7 +336,14 @@ function AllOffersTable({
           const refusal = refused.get(offer._id);
           return (
             <div className='flex items-center gap-sm'>
-              {offer.isFeaturedManual && <Star className='size-3 shrink-0 text-gold' />}
+              {/* Gold alone is 2.38:1 on white; the primary outline carries the 3:1 a mark needs. */}
+              {offer.isFeaturedManual && (
+                <Star
+                  role='img'
+                  aria-label={t('columns.featured')}
+                  className='size-3 shrink-0 fill-gold text-primary-500'
+                />
+              )}
               <p className='max-w-[200px] truncate text-sm font-medium'>{offer.title}</p>
               {refusal && (
                 <Badge variant='outline' className='shrink-0 border-warning text-[10px]'>
