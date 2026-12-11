@@ -145,7 +145,7 @@
       "react-email>next": "15.5.29",
       "react-email>glob": "^13.0.7",
       "react-email>esbuild": "^0.28.1",
-      "protobufjs": "^8.6.6",
+      "protobufjs": "^8.8.0",
       "prismjs": "^1.30.0",
       "fast-xml-builder": "^1.1.7",
       "uuid": "^14.0.3",
@@ -215,7 +215,11 @@
         "GHSA-c6wh-w8c3-cv3g",
         "GHSA-qxr8-q827-836c",
         "GHSA-c859-jr93-m5j4",
-        "GHSA-qmhq-mh7j-xr7c"
+        "GHSA-qmhq-mh7j-xr7c",
+        "GHSA-c5cf-gf4q-92vj",
+        "GHSA-4x64-245j-54h4",
+        "GHSA-2xp8-p559-r942",
+        "GHSA-9j36-46c5-8qff"
       ]
     }
   }
