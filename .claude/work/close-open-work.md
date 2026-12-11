@@ -219,9 +219,11 @@ is closed with the reason; only the owner can do it, it moves to
   mobile 50, web 21, shared 8); the lockfile pins what installs. Pinning them
   all exactly is a lockfile-wide change and more Dependabot pull requests.
   Owner: pin all, or pin new dependencies only (today's practice)?
-- Non-blocking: dismiss the five accepted Dependabot alerts (#341, #339, #337,
-  #336, #310) on GitHub as "tolerable risk" with a link to the 2026-12-07
-  history entry, once this merges. Changes GitHub state, so asked first.
+- Answered (owner, 2026-12-11): the five accepted Dependabot alerts (#341, #339,
+  #337, #336, #310) are dismissed on GitHub as "tolerable risk" with a link to
+  the 2026-12-07 history entry, with the css-what and mongodb alerts accepted on
+  2026-12-09 and 2026-12-11 (PR #228): an open alert with no possible update
+  fails a Dependabot job, which held the #227 deploy.
 
 - Non-blocking, moved from `open-work-2026-11-12.md` on 2026-12-11 (re-read in
   the code at `883acafb`):
