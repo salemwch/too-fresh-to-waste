@@ -168,7 +168,16 @@ UserDonations stay as they are (allocated).
       deletion, points, stats, admin, other readers, migration; real-MongoDB
       specs red first; `check:all`
 - [ ] S shared types and `openapi.json` regenerated
-- [ ] M mobile: badge, card notice, choice component in three places,
+- [ ] M1 (done 2026-12-11, uncommitted) mobile badge, card notice, GoalChoice on
+      DonationImpact and in the post-pickup sheet. No mobile points-donation
+      screen exists: the only `POST /loyalty/donate` caller is the web merchant
+      loyalty page, so the goal picker there is W.
+- [ ] M2 mobile: DonationImpact five equal goals and ImpactBanner from
+      `goals[]`; HomeScreen invalidates a shared key, not the literal;
+      VotingLiveDot's label is read inside the tab label; knip on
+      `fakeDonationsApi` `NONE_PENDING`; `DONATION_NOTHING_PENDING` in the
+      packages/shared client list (registration chain)
+- [ ] M mobile (umbrella): badge, card notice, choice component in three places,
       DonationImpact five goals; en/fr/ar; `test`, `type-check`
 - [ ] W web: humanity page, admin, merchant pages; en/fr/ar; gates
 - [ ] A web audit (2026-12-11; gates were green, 7681 tests): fix the fr/ar 404
@@ -186,12 +195,15 @@ UserDonations stay as they are (allocated).
       sections, dashboard pages, driver-fleet-map via `tokenColor`), add a
       ratchet test so none come back, update DESIGN.md §19-E11 and the audit
       count.
-- [ ] T loyalty tier colours: web `types/loyalty.ts` and mobile
+- [ ] T (owner 2026-12-11: the app's set for both - bronze #B87333->#CD7F32,
+      silver #C0C0C0->#E8E8E8, gold #FFD700->#DAA520, platinum #1A1A2E->#16213E
+      with white text) loyalty tier colours: web `types/loyalty.ts` and mobile
       `loyalty/constants/tiers.ts` disagree (platinum light grey on web, dark
       navy on mobile) and neither is a token: owner picks one palette, then a
       DESIGN.md §20 addition shared by both apps
-- [ ] G admin offers featured star (`text-gold` on white) is under 3:1 for a
-      non-text mark (WCAG 1.4.11)
+- [x] G (done 2026-12-11: gold fill, primary outline, labelled) admin offers
+      featured star (`text-gold` on white) is under 3:1 for a non-text mark
+      (WCAG 1.4.11)
 - [ ] Remove the humanity-mission `#ff7973` allowlist entry with the page
       rewrite
 - [ ] Review lenses once; full gates; PR
