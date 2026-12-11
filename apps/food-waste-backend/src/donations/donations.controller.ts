@@ -48,14 +48,14 @@ export class DonationsController {
   @Get('stats')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'Get current donation pool statistics',
+    summary: 'The donation fund: five goals and the single-pool fields',
     description:
-      'The pool the fund shows: the active one, or a round stored as SEASON_COMPLETE before the pool started looping (the next donation continues it). data is null when neither exists (no donation yet, or only funded or archived pools). Read only: it never creates a pool. Public, no authentication.',
+      'goals: every goal in sequence order with its current round; pendingAmount: the order gifts still waiting for their goal; autoGoalCategory: where an unchosen gift goes now; the all-time totals. The single-pool fields (totalDonations, season, activeGoalCategory, ...) describe the ACTIVE pool of autoGoalCategory, for the app versions already installed, or a round stored as SEASON_COMPLETE before the pool started looping. data is null while neither exists. Read only: it never creates a pool. Public, no authentication.',
   })
   @ApiExtraModels(DonationStatsResponseDto)
   @ApiResponse({
     status: HttpStatus.OK,
-    description: 'The shown pool, or null when there is none',
+    description: 'The fund, or null when no pool is shown',
     schema: nullableRef(DonationStatsResponseDto),
   })
   @ApiResponse({

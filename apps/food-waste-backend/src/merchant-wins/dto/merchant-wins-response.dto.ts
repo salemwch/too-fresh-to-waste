@@ -107,7 +107,7 @@ export class WinsFundDto {
         nextItemProgress: {
           type: 'number',
           description:
-            '0-99: how far the shop sales are toward their next item in the active category.',
+            '0-99: how far the shop sales are toward their next item in the category an unchosen gift goes to now.',
         },
         contributed: {
           type: 'boolean',
@@ -122,17 +122,23 @@ export class WinsFundDto {
   @ApiProperty(
     nullableObject(
       {
-        activeCategory: { type: 'string', enum: CATEGORIES },
+        activeCategory: {
+          type: 'string',
+          enum: CATEGORIES,
+          description:
+            'The goal a gift with no goal chosen goes to now: five goals are open at once.',
+        },
         items: {
           ...FUND_ITEMS,
-          description: 'Items funded this season by every shop, only categories with an item.',
+          description:
+            "Items each goal's current round has bought, every shop together; only goals with an item.",
         },
         businesses: {
           type: 'number',
           description: 'Merchant accounts whose sales have fed the fund, all time.',
         },
       },
-      'Null when no pool is active or the fund cannot be read.',
+      'Null when no goal has an active pool or the fund cannot be read.',
     ),
   )
   season!: WinsFundSeasonDto | null;

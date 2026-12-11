@@ -35,14 +35,14 @@ transparent impact tracking, gamification, and community engagement features.
 ### Key Features
 
 ✅ **Automatic Donation Collection** - 5% of platform fee (25% of order total)
-goes to donations ✅ **Donation Pool Management** - Rotating pools with target
-amounts and distribution tracking ✅ **Real-Time Statistics** - Public endpoint
-for community impact metrics ✅ **User Contribution Tracking** - Personal
-donation history with rankings ✅ **Gamification System** - 5-tier badge system
-(First Step → Champion) ✅ **Meal Impact Calculation** - Transparent conversion
-of donations to meals (5 TND/meal) ✅ **Distribution Transparency** - Full audit
-trail of donations to beneficiary organizations ✅ **Automated Pool Rotation** -
-Monthly archival via cron jobs
+goes to donations ✅ **Five Goals, the Customer Chooses** - every goal open at
+once, one ACTIVE pool each, the gift waiting 24 h for its goal ✅ **Real-Time
+Statistics** - Public endpoint for community impact metrics ✅ **User
+Contribution Tracking** - Personal donation history with rankings ✅
+**Gamification System** - 5-tier badge system (First Step → Champion) ✅ **Meal
+Impact Calculation** - Transparent conversion of donations to meals (5 TND/meal)
+✅ **Distribution Transparency** - Full audit trail of donations to beneficiary
+organizations ✅ **Automated Pool Rotation** - Monthly archival via cron jobs
 
 ---
 
@@ -50,49 +50,21 @@ Monthly archival via cron jobs
 
 ### High-Level Flow
 
+Five goals are open at once (owner, 2026-12-11): `TSHIRTS`, `PANTS`, `SHOES`,
+`CHILDREN_STUDIES`, `MEDICINE`, each with its own ACTIVE pool and its own
+rounds.
+
 ```
-┌─────────────────────────────────────────┐
-│      Order Created (5 TND)              │
-└──────┬──────────────────────────────────┘
-       │
-       ▼
-┌─────────────────────────────────────────┐
-│   Calculate Donation Amount             │
-│   Platform Fee: 5 * 0.25 = 1.25 TND    │
-│   Donation: 1.25 * 0.05 = 0.0625 TND   │
-└──────┬──────────────────────────────────┘
-       │
-       ▼
-┌─────────────────────────────────────────┐
-│   DonationsService.createDonation()     │
-│   ├─ Get/create active pool             │
-│   ├─ Check idempotency (orderId)        │
-│   ├─ Calculate meal count (0.05/5 = 0)  │
-│   └─ Create UserDonation record         │
-└──────┬──────────────────────────────────┘
-       │
-       ▼
-┌─────────────────────────────────────────┐
-│   Update Donation Pool (Atomic)         │
-│   ├─ Increment currentAmount (+0.05)    │
-│   ├─ Increment mealCount (+0)           │
-│   └─ Update contributor count           │
-└──────┬──────────────────────────────────┘
-       │
-       ▼
-┌─────────────────────────────────────────┐
-│   Calculate & Assign User Badges        │
-│   ├─ Get user total donations           │
-│   ├─ Check badge thresholds             │
-│   └─ Update badgesEarned array          │
-└──────┬──────────────────────────────────┘
-       │
-       ▼
-┌─────────────────────────────────────────┐
-│   Check Pool Target Reached             │
-│   ├─ If currentAmount >= targetAmount   │
-│   └─ Transition status: ACTIVE → FUNDED │
-└─────────────────────────────────────────┘
+order.completed
+  -> createDonation: UserDonation PENDING (choiceDeadline = completion + 24 h)
+     + TFTW's pledge, one transaction; no pool moves; badge job queued
+  -> the customer chooses (POST /donations/me/choice): CHOSEN, every gift
+     waiting, final
+     or 24 h pass (5-minute sweep): AUTO, the first goal of the lowest round
+     or the account closes: AUTO at once
+  -> creditGoals (one transaction): the goal's ACTIVE pool, its snapshot, the
+     contributor; a round that reaches its target is FUNDED and the goal's next
+     round opens with the rest (CHOSEN: same goal; AUTO: the rule again)
 ```
 
 ### Donation Pool Lifecycle
@@ -156,12 +128,27 @@ donations/
 
 **Public Endpoints:**
 
-- `GET /donations/stats` - Current donation pool statistics (public, no auth)
+- `GET /donations/stats` - The five goals, the money waiting, the all-time
+  totals, and the single-pool fields of the AUTO goal's pool (public, no auth)
 - `GET /donations/health` - Health check for monitoring
 
 **Protected Endpoints:**
 
 - `GET /donations/user/stats` - User-specific donation statistics (requires JWT)
+- `GET /donations/me/pending` - The caller's gifts waiting for their goal
+- `POST /donations/me/choice` - The goal of every gift waiting (final)
+
+**Admin Endpoints (`DonationsAdminController`):**
+
+- `GET /admin/donations/pool` - The five goals (`DonationGoalsOverviewDto`),
+  never null
+- `PATCH /admin/donations/pool` - Each goal's item price and count
+  (`{ categoryPricing: [...] }`, each goal at most once)
+- `GET /admin/donations/history` - Past rounds by goal, newest first
+
+Removed 2026-12-11: `POST /admin/donations/pool/reset` (the round restart) and
+the PATCH fields `targetAmount`, `cause`, `activeGoalCategory`, `targetDate`
+(refused with 400 now): with five goals open there is no "active goal".
 
 **Example:**
 
@@ -194,10 +181,28 @@ async getUserDonationStats(
 }
 ```
 
-**Response Example:**
+**Response Example (`GET /donations/stats`, `data`; `goals` shortened):**
 
 ```json
 {
+  "goals": [
+    {
+      "category": "TSHIRTS",
+      "round": 2,
+      "currentAmount": 50,
+      "targetAmount": 3000,
+      "itemPrice": 10,
+      "targetCount": 300,
+      "itemsFunded": 5,
+      "percent": 1.67,
+      "contributorCount": 2,
+      "roundsCompleted": 1
+    }
+  ],
+  "pendingAmount": 0.55,
+  "autoGoalCategory": "SHOES",
+  "totalGivenToGoals": 3123.5,
+  "totalContributors": 3,
   "totalDonations": 847.3,
   "targetAmount": 1000,
   "mealCount": 169,
@@ -259,11 +264,10 @@ calculateMealCount(donationAmount: number): number {
 **Donation Creation (Called by the order completion listener):**
 
 `createDonation` returns early when the order already has a contribution
-(`orderId` is unique, reversed ones included). Otherwise one transaction credits
-the ACTIVE pool (opening the next one when none is), saves the `UserDonation`
-against it and books TFTW's DONATION ledger row; a goal the credit funded then
-rotates, and the contributor count and badges run in the `donations` queue. See
-**Atomic Pool Updates and Opening** below.
+(`orderId` is unique, reversed ones included). Otherwise one transaction saves
+the `UserDonation` PENDING and books TFTW's DONATION ledger row; no pool moves
+until the gift has its goal. The badge job is queued after (a failed enqueue is
+logged, never DONATION_FAILED). See **Five Goals and the Credit Loop** below.
 
 **Badge Calculation:**
 
@@ -628,20 +632,17 @@ await this.donationsService.createDonation({
 **2. Donation Creation Flow:**
 
 - Idempotency check (prevent duplicate donations per order)
-- Get active donation pool (create if none exists)
-- Calculate meal impact
-- Create UserDonation record
-- Atomically update DonationPool counters
-- Update unique contributor count
-- Calculate and assign user badges
-- Check if pool target reached (transition to FUNDED)
+- Create the UserDonation PENDING and the pledge (one transaction)
+- Queue the badge job
+- Later, on the choice, the sweep or an account closure: credit the goal
+  (`creditGoals`), counting the contributor and funding any round it fills
 
 **3. Pool Status Transitions:**
 
 ```
 ACTIVE → FUNDED:
-  Triggered when currentAmount >= targetAmount
-  Automatic via checkPoolTargetReached()
+  Triggered when a credit (or the admin's lower target) brings currentAmount
+  to targetAmount; the same transaction opens that goal's next round
 
 FUNDED → DISTRIBUTED:
   Manual admin action (not yet implemented)
@@ -669,50 +670,40 @@ if (existingDonation) {
 }
 ```
 
-**Atomic Pool Updates and Opening (2026-11-18):**
+**Five Goals and the Credit Loop (2026-12-11):**
 
-The pool never ends. Its goals run
-`TSHIRTS → PANTS → SHOES → CHILDREN_STUDIES → MEDICINE`, and after MEDICINE the
-next round (stored as `season`) starts again at TSHIRTS. Nothing creates a pool
-at boot or on a read:
+Every goal is open at once, each with its own ACTIVE pool
+(`uniq_active_pool_per_goal`) and its own rounds (`season`). Nothing creates a
+pool at boot or on a read:
 
-- A donation credits the ACTIVE pool with one `findOneAndUpdate` matching
-  `status: ACTIVE`, inside the transaction that saves the contribution and the
-  ledger row (`creditActivePool`). With no ACTIVE pool, the same transaction
-  opens the next one first (`openNextPool`), continuing from the newest stored
-  pool; TSHIRTS of round 1 only on an empty collection.
-  `uniq_single_active_pool` settles two writes opening together: the loser's
-  write conflict retries it into the winner's pool.
-- A credit that reaches the target funds the goal and opens its successor with
-  the overflow, after the credit commits (`rotateIfFunded` → `fundGoal` →
-  `openPool`). Every goal the overflow fills outright is funded in that same
-  transaction, at most `MAX_GOALS_FUNDED_PER_ROTATION` (20); past the cap the
-  last opened pool stays ACTIVE over its target and the next credit continues.
-  If any successor fails to save, the whole cascade rolls back: the goal stays
-  ACTIVE over its target and the next credit funds it.
-- Every opening first creates any missing category snapshot (credits `$inc` it
-  without an upsert).
+- Every credit goes through `creditGoals`, inside one transaction: the goal's
+  ACTIVE pool (`activePoolOf`, opening the goal's next round when it has none;
+  `uniq_active_pool_per_goal` settles two writes opening together, the loser
+  retried by `inPoolTransaction`), its category snapshot, and the contributor
+  (an upsert on `PoolContributor`; a new row adds one to `contributorCount`).
+- A round that reaches its target is FUNDED at exactly its target and the same
+  transaction opens the goal's next round (`fundPool`); what is left of the gift
+  goes on: CHOSEN to that next round, AUTO by `autoGoalOf` again. At most
+  `MAX_GOALS_FUNDED_PER_ROTATION` (20) rounds per credit; past the cap the rest
+  stays on the last pool, ACTIVE over its target, and the next credit funds it.
+- The gift records every pool it reached (`allocations`), the first as
+  `donationPoolId` / `goalCategoryAtContribution`.
 - A goal's target is the price the admin set for it (its category snapshot),
   each field falling back to its default; a target that is not a positive number
-  is refused. A new round starts the category totals at zero.
+  is refused. A goal's snapshot follows its current round.
 - A points donation (`LoyaltyService.donatePoints` → `donateFromPoints`) debits
-  the points, credits the pool and books TFTW's DONATION row in one transaction;
-  the rotation runs after the commit.
-- `PATCH /admin/donations/pool` writes only to the ACTIVE pool: a goal funded
-  since the read answers 409 `CONFLICT`, before any price moves. A target set at
-  or below the amount funds the goal at once.
-- `POST /admin/donations/pool/reset` is the admin's restart: every pool archived
-  (ACTIVE and FUNDED ones become ARCHIVED; DISTRIBUTED and SEASON_COMPLETE keep
-  their status), a new round at TSHIRTS, goal prices back to their defaults. The
-  body names the round the admin saw (`{ season }`, omitted when no pool was
-  shown); when the pool shown now is another round (another admin restarted, or
-  a donation finished the round) it answers 409 `CONFLICT` and changes nothing,
-  so two restarts together restart once. A pool stored with no round number
-  counts as round 1.
-- A pool stored as SEASON_COMPLETE (the old stop that waited for an admin) is
-  shown until the next donation continues it as a funded MEDICINE, but only when
-  no ACTIVE pool exists: next to an ACTIVE pool, donations credit that pool and
-  the waiting round stays as it is.
+  the points, credits the goal named (none: AUTO) and books TFTW's DONATION row
+  in one transaction.
+- `PATCH /admin/donations/pool` sets each goal's price and count in one
+  transaction: the current round takes the new target at once, and a balance
+  already at it funds the round and opens the next with the rest.
+- A refund reverses a PENDING gift without touching a pool (NOT_ALLOCATED); an
+  allocated one comes back out of each pool it reached while that pool is ACTIVE
+  and holds it, otherwise TFTW absorbs it (ABSORBED_BY_PLATFORM).
+- The reads (`GET /donations/stats`, `GET /admin/donations/pool`) never write: a
+  goal with no ACTIVE pool is shown empty at the round its first gift would
+  open. A pool stored as SEASON_COMPLETE (the old stop that waited for an admin)
+  is shown by the public stats only while no pool is ACTIVE.
 
 **Error Handling:**
 

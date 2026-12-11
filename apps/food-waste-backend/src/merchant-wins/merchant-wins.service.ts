@@ -167,12 +167,13 @@ export class MerchantWinsService {
   }
 
   /**
-   * Null when no pool is ACTIVE (none at all, or only a legacy round stored
-   * as SEASON_COMPLETE, which the next donation continues: there is no goal
-   * being funded to name) or the fund
-   * cannot be read: the page says so, the rest stands. Reads with
-   * `findCurrentStats`, never `getCurrentStats`, which creates a pool when
-   * none is active.
+   * The fund's card, the same for every merchant: the goal an unchosen gift
+   * goes to now (`autoGoalCategory`; five goals are open at once, owner
+   * 2026-12-11), the items each goal's current round has bought, and how many
+   * businesses feed the fund. Null when no goal has an ACTIVE pool (none at
+   * all, or only a legacy round stored as SEASON_COMPLETE: nothing is being
+   * funded to name) or the fund cannot be read: the page says so, the rest
+   * stands. Reads with `findCurrentStats`, which never writes.
    */
   private async season(): Promise<WinsFundSeasonDto | null> {
     try {
@@ -187,12 +188,9 @@ export class MerchantWinsService {
             return null;
           }
           const value: WinsFundSeasonDto = {
-            activeCategory: stats.activeGoalCategory,
+            activeCategory: stats.autoGoalCategory,
             items: fundedInGoalOrder(
-              stats.categoryProgress.map(c => ({
-                category: c.category,
-                count: c.totalItems,
-              })),
+              stats.goals.map(goal => ({ category: goal.category, count: goal.itemsFunded })),
             ),
             businesses: businesses.filter(id => id !== null && id !== undefined).length,
           };

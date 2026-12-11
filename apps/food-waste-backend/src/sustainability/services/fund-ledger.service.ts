@@ -4,7 +4,11 @@ import { Model, Types } from 'mongoose';
 
 import { GOAL_SEQUENCE } from '../../donations/constants/goal-sequence.constant';
 import { DEFAULT_CATEGORY_PRICES } from '../../donations/interfaces/donation.interface';
-import { UserDonation, UserDonationDocument } from '../../donations/schemas/user-donation.schema';
+import {
+  DonationAllocation,
+  UserDonation,
+  UserDonationDocument,
+} from '../../donations/schemas/user-donation.schema';
 import { Establishment } from '../../establishments/schemas/establishment.schema';
 import type { FundLedgerResponse, FundedItem } from '../dto/sustainability.dto';
 
@@ -36,11 +40,18 @@ export function toFundedItems(amountByCategory: Record<string, number>): FundedI
   }, []);
 }
 
-/** One row out of the `$group` stage in {@link FundLedgerService.getFundLedger}. */
+/** One row out of the pipeline in {@link FundLedgerService.getFundLedger}. */
 export interface FundLedgerAggregationRow {
+  /** The goal, or null: a gift waiting for its goal, or one stored before goals were named. */
   _id: string | null;
   amount: number;
   count: number;
+  /**
+   * True for the gifts still waiting for their customer's choice of goal
+   * (owner, 2026-12-11): money the sales generated, under no goal yet.
+   * Absent counts as false.
+   */
+  waiting?: boolean;
   /**
    * Nullable on purpose. `$min` returns `null` when every document in the
    * group is missing `contributedAt`, and `required: true` on the schema is a
@@ -65,13 +76,16 @@ export interface FundLedgerAggregationRow {
 export function accumulateFundLedgerRows(rows: FundLedgerAggregationRow[]): FundLedgerResponse {
   const amountByCategory: Record<string, number> = {};
   let totalTnd = 0;
+  let waitingTnd = 0;
   let contributionCount = 0;
   let firstContributionAt: Date | null = null;
 
   for (const row of rows) {
     totalTnd += row.amount;
     contributionCount += row.count;
-    if (row._id) {
+    if (row.waiting === true) {
+      waitingTnd += row.amount;
+    } else if (row._id) {
       amountByCategory[row._id] = (amountByCategory[row._id] ?? 0) + row.amount;
     }
     if (row.first && (!firstContributionAt || row.first < firstContributionAt)) {
@@ -83,6 +97,7 @@ export function accumulateFundLedgerRows(rows: FundLedgerAggregationRow[]): Fund
 
   return {
     totalTnd: Math.round(totalTnd * 1000) / 1000,
+    waitingTnd: Math.round(waitingTnd * 1000) / 1000,
     currency: 'TND',
     contributionCount,
     items,
@@ -136,15 +151,47 @@ export class FundLedgerService {
       match['establishmentId'] = new Types.ObjectId(establishmentId);
     }
 
+    /*
+     * A gift is counted once, its money under each goal it reached: an
+     * allocated gift names its parts (`allocations`: what filled a round went
+     * on to the next, possibly another goal's); a gift allocated before the
+     * choice of goal has one part, its `goalCategoryAtContribution`. A gift
+     * waiting for its customer's choice is its own bucket, under no goal. The
+     * schema's aggregate hook drops deleted and refunded gifts first.
+     */
     const rows = await this.userDonationModel
       .aggregate<FundLedgerAggregationRow>([
         { $match: match },
         {
+          $project: {
+            contributedAt: 1,
+            waiting: { $eq: ['$allocation', DonationAllocation.PENDING] },
+            parts: {
+              $cond: [
+                { $gt: [{ $size: { $ifNull: ['$allocations', []] } }, 0] },
+                '$allocations',
+                [{ category: '$goalCategoryAtContribution', amount: '$amount' }],
+              ],
+            },
+          },
+        },
+        { $unwind: { path: '$parts', includeArrayIndex: 'part' } },
+        {
           $group: {
-            _id: '$goalCategoryAtContribution',
-            amount: { $sum: '$amount' },
-            count: { $sum: 1 },
+            _id: { category: { $ifNull: ['$parts.category', null] }, waiting: '$waiting' },
+            amount: { $sum: '$parts.amount' },
+            // Each gift once, on its first part.
+            count: { $sum: { $cond: [{ $eq: ['$part', 0] }, 1, 0] } },
             first: { $min: '$contributedAt' },
+          },
+        },
+        {
+          $project: {
+            _id: '$_id.category',
+            waiting: '$_id.waiting',
+            amount: 1,
+            count: 1,
+            first: 1,
           },
         },
       ])

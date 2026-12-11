@@ -1,4 +1,6 @@
 import type {
+  DonationGoalProgressResponse,
+  DonationGoalsOverviewResponse,
   DonationStatsResponse,
   UserDonationStatsResponse,
   CategoryProgress,
@@ -55,11 +57,108 @@ export class CategoryProgressDto implements CategoryProgress {
   targetCount!: number;
 }
 
+/** One goal's current round, as the fund shows it. */
+export class DonationGoalProgressDto implements DonationGoalProgressResponse {
+  @ApiProperty({ enum: DonationGoalCategory })
+  category!: DonationGoalCategory;
+
+  @ApiProperty({
+    type: 'integer',
+    minimum: 1,
+    description: "The goal's current round: each goal counts its own",
+  })
+  round!: number;
+
+  @ApiProperty({ type: Number, minimum: 0, description: 'TND in the current round' })
+  currentAmount!: number;
+
+  @ApiProperty({ type: Number, minimum: 0, description: 'TND the current round needs' })
+  targetAmount!: number;
+
+  @ApiProperty({ type: Number, minimum: 0, description: "The goal's item price, TND" })
+  itemPrice!: number;
+
+  @ApiProperty({ type: 'integer', minimum: 0, description: 'Items a round buys' })
+  targetCount!: number;
+
+  @ApiProperty({
+    type: 'integer',
+    minimum: 0,
+    description: "Whole items the current round's money buys at the goal's price",
+  })
+  itemsFunded!: number;
+
+  @ApiProperty({ type: Number, minimum: 0, maximum: 100, description: '0-100, two decimals' })
+  percent!: number;
+
+  @ApiProperty({
+    type: 'integer',
+    minimum: 0,
+    description: 'Customers who gave to the current round',
+  })
+  contributorCount!: number;
+
+  @ApiProperty({
+    type: 'integer',
+    minimum: 0,
+    description: "The goal's rounds that reached their target",
+  })
+  roundsCompleted!: number;
+}
+
 /**
- * Response DTO for donation statistics
- * Used by the frontend to display impact metrics
+ * The five goals, open at once (owner, 2026-12-11): what `GET
+ * /admin/donations/pool` answers, and the first half of `GET /donations/stats`.
  */
-export class DonationStatsResponseDto implements DonationStatsResponse {
+export class DonationGoalsOverviewDto implements DonationGoalsOverviewResponse {
+  @ApiProperty({
+    type: () => [DonationGoalProgressDto],
+    description:
+      'Every goal in sequence order. A goal with no open round shows the round its first gift would open, empty.',
+  })
+  goals!: DonationGoalProgressDto[];
+
+  @ApiProperty({
+    type: Number,
+    minimum: 0,
+    description: 'TND of the order gifts still waiting for their goal (not refunded)',
+  })
+  pendingAmount!: number;
+
+  @ApiProperty({
+    enum: DonationGoalCategory,
+    description:
+      'Where a gift with no goal chosen goes now: the first goal, in sequence order, of the lowest round',
+  })
+  autoGoalCategory!: DonationGoalCategory;
+
+  @ApiProperty({
+    type: Number,
+    minimum: 0,
+    description: 'TND given to goals, all time: every round of every goal, refunds taken out',
+  })
+  totalGivenToGoals!: number;
+
+  @ApiProperty({
+    type: 'integer',
+    minimum: 0,
+    description: 'Customers who gave to a goal, all time, each counted once',
+  })
+  totalContributors!: number;
+
+  @ApiProperty({ example: 'TND' })
+  currency!: string;
+}
+
+/**
+ * `GET /donations/stats`: the five goals, then the single-pool fields, read
+ * from the ACTIVE pool of the goal an unchosen gift would go to now, for the
+ * app versions already installed.
+ */
+export class DonationStatsResponseDto
+  extends DonationGoalsOverviewDto
+  implements DonationStatsResponse
+{
   @ApiProperty({
     description: 'Total donations collected in the current pool',
     example: 847.3,
@@ -128,13 +227,6 @@ export class DonationStatsResponseDto implements DonationStatsResponse {
   })
   @IsEnum(DonationGoalCategory)
   activeGoalCategory!: DonationGoalCategory;
-
-  @ApiProperty({
-    description: 'Currency code',
-    example: 'TND',
-  })
-  @IsString()
-  currency!: string;
 
   @ApiPropertyOptional({
     type: String,

@@ -16,8 +16,9 @@ import { getModelToken } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 
 import { AppModule } from '../src/app.module';
+import { GOAL_SEQUENCE } from '../src/donations/constants/goal-sequence.constant';
 import { DonationPool, DonationPoolStatus } from '../src/donations/schemas/donation-pool.schema';
-import { UserDonation } from '../src/donations/schemas/user-donation.schema';
+import { DonationAllocation, UserDonation } from '../src/donations/schemas/user-donation.schema';
 import { Establishment } from '../src/establishments/schemas/establishment.schema';
 import { LoyaltyAccount } from '../src/loyalty/schemas/loyalty-account.schema';
 import { ORDER_COMPLETION_ROW_MATCH } from '../src/loyalty/utils/order-points-row.util';
@@ -216,17 +217,27 @@ async function bootstrap(): Promise<void> {
     // ---------------------------------------------------------------------
     // 5. Donation pool rotation. (BUG-3)
     // ---------------------------------------------------------------------
-    // The invariant the double-rotation broke: exactly one pool may be ACTIVE.
-    // Nothing opens one at boot: seed:loadtest opens it through the app (and
-    // fails when it cannot), so 0 here means the seed did not run.
-    const activePools = await poolModel
-      .countDocuments({ status: DonationPoolStatus.ACTIVE, isArchived: false })
-      .exec();
+    // Five goals are open at once (owner, 2026-12-11): exactly one ACTIVE pool
+    // per goal. Two would split a goal's progress and make every credit to it
+    // arbitrary (the double-rotation bug, per goal). Nothing opens one at
+    // boot: seed:loadtest opens them through the app (and fails when it
+    // cannot), so a goal with 0 here means the seed did not run.
+    const activeByGoal = await poolModel.aggregate<{ _id: string; count: number }>([
+      { $match: { status: DonationPoolStatus.ACTIVE, isArchived: false } },
+      { $group: { _id: '$activeGoalCategory', count: { $sum: 1 } } },
+    ]);
+    const activeCount = new Map(activeByGoal.map(row => [row._id, row.count]));
+    const wrongGoals = GOAL_SEQUENCE.filter(goal => activeCount.get(goal) !== 1);
+    const strayGoals = activeByGoal.filter(row => !GOAL_SEQUENCE.includes(row._id as never));
 
     assert(
-      'exactly one donation pool is ACTIVE',
-      activePools === 1,
-      `${activePools} active pools (expected 1)`,
+      'exactly one ACTIVE donation pool per goal',
+      wrongGoals.length === 0 && strayGoals.length === 0,
+      wrongGoals.length === 0 && strayGoals.length === 0
+        ? `${GOAL_SEQUENCE.length} goals, one ACTIVE pool each`
+        : [...wrongGoals, ...strayGoals.map(row => row._id)]
+            .map(goal => `${goal}: ${activeCount.get(goal as never) ?? 0}`)
+            .join(', '),
     );
 
     // A funded pool is capped at its target — never above it.
@@ -246,36 +257,8 @@ async function bootstrap(): Promise<void> {
         : `${overfundedPools.length} over cap`,
     );
 
-    // No category may be completed twice within one season.
-    //
-    // `completedGoals` is a *cumulative* list: each rotation seeds the new pool
-    // with `[...previous.completedGoals, previous.activeGoalCategory]`, so
-    // TSHIRTS legitimately appears in both the funded TSHIRTS pool and the
-    // active PANTS pool that succeeded it. Counting occurrences across pools
-    // therefore flags every successful rotation as a violation — which it did,
-    // on a run where the data was provably correct.
-    //
-    // The real invariant has two halves: no single pool repeats a goal in its
-    // own list, and within a season no two pools work the same goal.
-    const poolsWithRepeatedGoal = await poolModel.aggregate<{ _id: unknown }>([
-      {
-        $project: {
-          season: 1,
-          total: { $size: { $ifNull: ['$completedGoals', []] } },
-          distinct: { $size: { $setUnion: [{ $ifNull: ['$completedGoals', []] }, []] } },
-        },
-      },
-      { $match: { $expr: { $ne: ['$total', '$distinct'] } } },
-    ]);
-
-    assert(
-      'no pool lists the same completed goal twice',
-      poolsWithRepeatedGoal.length === 0,
-      poolsWithRepeatedGoal.length === 0
-        ? 'completedGoals internally unique in every pool'
-        : `${poolsWithRepeatedGoal.length} pools repeat a goal`,
-    );
-
+    // A goal's rounds are its own: no two pools of one goal share a round. A
+    // double rotation would open the same next round twice.
     const duplicateGoalPools = await poolModel.aggregate<{ _id: unknown; count: number }>([
       { $match: { isArchived: false } },
       {
@@ -288,10 +271,10 @@ async function bootstrap(): Promise<void> {
     ]);
 
     assert(
-      'each goal has at most one pool per season',
+      'each goal has at most one pool per round',
       duplicateGoalPools.length === 0,
       duplicateGoalPools.length === 0
-        ? 'one pool per goal per season'
+        ? 'one pool per goal per round'
         : `${duplicateGoalPools.length} goals have multiple pools — a double rotation`,
     );
 
@@ -310,11 +293,36 @@ async function bootstrap(): Promise<void> {
         : `${duplicateDonations.length} orders with multiple donations`,
     );
 
+    // An allocated gift names every pool it credited, and the parts add up to
+    // the gift: a part counted twice (or lost) by a racing credit shows here.
+    // A gift allocated before the choice of goal has no parts (`allocations`
+    // absent) and is not checked.
+    const splitDrift = await donationModel.aggregate<{ _id: unknown }>([
+      { $match: { allocation: { $in: [DonationAllocation.CHOSEN, DonationAllocation.AUTO] } } },
+      {
+        $project: {
+          amount: 1,
+          parts: { $round: [{ $sum: { $ifNull: ['$allocations.amount', []] } }, 3] },
+        },
+      },
+      { $match: { $expr: { $ne: [{ $round: ['$amount', 3] }, '$parts'] } } },
+    ]);
+
+    assert(
+      "every allocated gift's parts add up to the gift",
+      splitDrift.length === 0,
+      splitDrift.length === 0
+        ? 'allocations consistent'
+        : `${splitDrift.length} gifts whose parts do not add up`,
+    );
+
     // The rotation bug did not lose money, it *invented* it: each racing caller
     // seeded the successor pool with its own view of the overflow. So the
-    // ledger must reconcile — what the pools hold cannot exceed what was
-    // actually donated, allowing for pools funded before this run.
+    // ledger must reconcile: what the pools hold cannot exceed what was
+    // actually allocated, allowing for pools funded before this run. A gift
+    // still waiting for its goal (PENDING) is in no pool yet.
     const [donatedTotal] = await donationModel.aggregate<{ total: number }>([
+      { $match: { allocation: { $ne: DonationAllocation.PENDING } } },
       { $group: { _id: null, total: { $sum: '$amount' } } },
     ]);
 
@@ -329,41 +337,20 @@ async function bootstrap(): Promise<void> {
 
     // This is reported, not asserted, and the distinction is deliberate.
     //
-    // The seed parks the active pool near its target, which puts money in a
-    // pool with no UserDonation rows behind it — so `held > donated` is the
+    // The seed parks the AUTO goal's pool near its target, which puts money in
+    // a pool with no UserDonation rows behind it, so `held > donated` is the
     // normal state here and any threshold would be a number picked to match
     // whatever the fixtures happen to do. An assertion that cannot fail is
     // worse than no assertion: it reports PASS forever and reads as coverage.
     //
     // The invariants that actually catch a double rotation are the ones above
-    // (exactly one ACTIVE pool, no goal completed twice, goalIndex not ahead of
-    // completedGoals). This figure is here for a human reading the output: a
-    // jump in it across a run is the signature of overflow being counted twice.
+    // (one ACTIVE pool per goal, one pool per goal per round, parts adding up).
+    // This figure is here for a human reading the output: a jump in it across
+    // a run is the signature of overflow being counted twice.
     reportOnly(
       'donation ledger reconciliation',
-      `donated=${donated.toFixed(3)} TND, pools hold=${held.toFixed(3)} TND, ` +
+      `allocated=${donated.toFixed(3)} TND, pools hold=${held.toFixed(3)} TND, ` +
         `unbacked=${unbacked.toFixed(3)} TND (expected > 0 with seeded fixtures)`,
-    );
-
-    // The invariant that actually regressed. A season may complete at most one
-    // goal per rotation, so goalIndex must never outrun completedGoals.
-    const indexDrift = await poolModel.aggregate<{ _id: unknown }>([
-      { $match: { isArchived: false } },
-      {
-        $project: {
-          goalIndex: { $ifNull: ['$goalIndex', 0] },
-          completed: { $size: { $ifNull: ['$completedGoals', []] } },
-        },
-      },
-      { $match: { $expr: { $gt: ['$goalIndex', '$completed'] } } },
-    ]);
-
-    assert(
-      'goalIndex never exceeds the number of completed goals',
-      indexDrift.length === 0,
-      indexDrift.length === 0
-        ? 'goal index consistent'
-        : `${indexDrift.length} pools advanced further than their completed list`,
     );
 
     // ---------------------------------------------------------------------

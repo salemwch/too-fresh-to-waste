@@ -126,7 +126,7 @@ export const CommissionLedgerSchema = SchemaFactory.createForClass(CommissionLed
  * Idempotency guard. PM2 runs one worker per core and the pickup-confirmation
  * path can be retried, so the same order may be processed twice concurrently.
  * A duplicate key here is the losing worker's normal path, not an error - see
- * the `uniq_single_active_pool` precedent in CLAUDE.md.
+ * the `uniq_active_pool_per_goal` precedent (`.claude/rules/backend-architecture.md`).
  *
  * Keyed on `(orderId, type)` rather than `orderId`: one order legitimately
  * produces both an ACCRUAL and a SETTLEMENT row.

@@ -285,6 +285,23 @@ describe('GET /public/merchants[/:slug] (real MongoDB, HTTP)', () => {
       donation(shop, DonationGoalCategory.CHILDREN_STUDIES, 24.99), // 0 kits: never rounded up
       donation(shop, DonationGoalCategory.MEDICINE, 11), // 2 medicine packs (5 TND each)
       donation(shop, DonationGoalCategory.SHOES, 40, { reversedAt: new Date() }), // refunded
+      // Allocated by the sequence rule across two goals: 5 TND of t-shirts
+      // (with the 25 above, 3 t-shirts) and 20 TND of trousers (1 pair at 15),
+      // not 25 TND of t-shirts.
+      donation(shop, DonationGoalCategory.TSHIRTS, 25, {
+        allocation: 'AUTO',
+        allocations: [
+          { poolId: new Types.ObjectId(), category: DonationGoalCategory.TSHIRTS, amount: 5 },
+          { poolId: new Types.ObjectId(), category: DonationGoalCategory.PANTS, amount: 20 },
+        ],
+      }),
+      // Still waiting for its customer's choice: under no goal yet.
+      donation(shop, DonationGoalCategory.TSHIRTS, 100, {
+        allocation: 'PENDING',
+        choiceDeadline: moment,
+        donationPoolId: undefined,
+        goalCategoryAtContribution: undefined,
+      }),
       donation(sister, DonationGoalCategory.PANTS, 45), // the other shop's
     ] as never[]);
 
@@ -421,13 +438,16 @@ describe('GET /public/merchants[/:slug] (real MongoDB, HTTP)', () => {
     });
 
     it('people helped = customers + items funded', () => {
-      expect(page['peopleHelped']).toBe(54);
+      expect(page['peopleHelped']).toBe(56);
     });
 
     it('shows the fund as items by who they help, never as money', () => {
       expect(page['fund']).toEqual({
-        totalItems: 4,
-        children: [{ category: DonationGoalCategory.TSHIRTS, count: 2 }],
+        totalItems: 6,
+        children: [
+          { category: DonationGoalCategory.TSHIRTS, count: 3 },
+          { category: DonationGoalCategory.PANTS, count: 1 },
+        ],
         elderly: [{ category: DonationGoalCategory.MEDICINE, count: 2 }],
       });
       expect(raw).not.toMatch(/amountTnd|totalTnd|"amount"/);

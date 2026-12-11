@@ -3965,8 +3965,8 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * Get current donation pool statistics
-     * @description The pool the fund shows: the active one, or a round stored as SEASON_COMPLETE before the pool started looping (the next donation continues it). data is null when neither exists (no donation yet, or only funded or archived pools). Read only: it never creates a pool. Public, no authentication.
+     * The donation fund: five goals and the single-pool fields
+     * @description goals: every goal in sequence order with its current round; pendingAmount: the order gifts still waiting for their goal; autoGoalCategory: where an unchosen gift goes now; the all-time totals. The single-pool fields (totalDonations, season, activeGoalCategory, ...) describe the ACTIVE pool of autoGoalCategory, for the app versions already installed, or a round stored as SEASON_COMPLETE before the pool started looping. data is null while neither exists. Read only: it never creates a pool. Public, no authentication.
      */
     get: operations['DonationsController_getCurrentDonationStats_api/v1'];
     put?: never;
@@ -4025,8 +4025,8 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * Get the shown donation pool (admin)
-     * @description The active pool, or a round stored as SEASON_COMPLETE before the pool started looping (the next donation continues it). data is null when neither exists (no donation yet, or only funded or archived pools). Never creates a pool.
+     * The five donation goals (admin)
+     * @description Every goal in sequence order with its current round, the money waiting for its goal, where an unchosen gift goes now, and the all-time totals. Read only: a goal with no open round is shown empty at the round its first gift would open, and is not opened.
      */
     get: operations['DonationsAdminController_getActivePool_api/v1'];
     put?: never;
@@ -4034,28 +4034,11 @@ export interface paths {
     delete?: never;
     options?: never;
     head?: never;
-    /** Update active donation pool (admin) */
-    patch: operations['DonationsAdminController_updatePool_api/v1'];
-    trace?: never;
-  };
-  '/api/v1/admin/donations/pool/reset': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
     /**
-     * Restart the pool at the first goal, as a new round (admin)
-     * @description Archives every pool not yet archived (the money stays pledged) and resets the goal prices to their defaults. Only the round named in the body is restarted: when the pool shown now is another round (another admin restarted it, or a donation finished the round), nothing changes and the answer is 409 CONFLICT.
+     * Set goals' item price and count (admin)
+     * @description Each goal named takes its new price and count, in one transaction. Its current round takes the new target at once; a round whose balance already reaches it is funded and the next round opens with the rest. Answers the five goals as they stand after the write.
      */
-    post: operations['DonationsAdminController_resetPool_api/v1'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
+    patch: operations['DonationsAdminController_updatePool_api/v1'];
     trace?: never;
   };
   '/api/v1/admin/donations/history': {
@@ -4065,7 +4048,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Get donation pool history grouped by round (admin) */
+    /**
+     * Past donation rounds by goal (admin)
+     * @description Every goal with a past round, in sequence order, its rounds newest first. The open rounds are not history: they are in GET /admin/donations/pool.
+     */
     get: operations['DonationsAdminController_getDonationHistory_api/v1'];
     put?: never;
     post?: never;
@@ -11168,6 +11154,28 @@ export interface components {
       message: string;
       data: components['schemas']['HeroWallDto'];
     };
+    DonationGoalProgressDto: {
+      /** @enum {string} */
+      category: 'TSHIRTS' | 'PANTS' | 'SHOES' | 'CHILDREN_STUDIES' | 'MEDICINE';
+      /** @description The goal's current round: each goal counts its own */
+      round: number;
+      /** @description TND in the current round */
+      currentAmount: number;
+      /** @description TND the current round needs */
+      targetAmount: number;
+      /** @description The goal's item price, TND */
+      itemPrice: number;
+      /** @description Items a round buys */
+      targetCount: number;
+      /** @description Whole items the current round's money buys at the goal's price */
+      itemsFunded: number;
+      /** @description 0-100, two decimals */
+      percent: number;
+      /** @description Customers who gave to the current round */
+      contributorCount: number;
+      /** @description The goal's rounds that reached their target */
+      roundsCompleted: number;
+    };
     CategoryProgressDto: {
       /** @enum {string} */
       category: 'TSHIRTS' | 'PANTS' | 'SHOES' | 'CHILDREN_STUDIES' | 'MEDICINE';
@@ -11181,6 +11189,21 @@ export interface components {
       targetCount: number;
     };
     DonationStatsResponseDto: {
+      /** @description Every goal in sequence order. A goal with no open round shows the round its first gift would open, empty. */
+      goals: components['schemas']['DonationGoalProgressDto'][];
+      /** @description TND of the order gifts still waiting for their goal (not refunded) */
+      pendingAmount: number;
+      /**
+       * @description Where a gift with no goal chosen goes now: the first goal, in sequence order, of the lowest round
+       * @enum {string}
+       */
+      autoGoalCategory: 'TSHIRTS' | 'PANTS' | 'SHOES' | 'CHILDREN_STUDIES' | 'MEDICINE';
+      /** @description TND given to goals, all time: every round of every goal, refunds taken out */
+      totalGivenToGoals: number;
+      /** @description Customers who gave to a goal, all time, each counted once */
+      totalContributors: number;
+      /** @example TND */
+      currency: string;
       /**
        * @description Total donations collected in the current pool
        * @example 847.3
@@ -11223,11 +11246,6 @@ export interface components {
        * @enum {string}
        */
       activeGoalCategory: 'TSHIRTS' | 'PANTS' | 'SHOES' | 'CHILDREN_STUDIES' | 'MEDICINE';
-      /**
-       * @description Currency code
-       * @example TND
-       */
-      currency: string;
       /**
        * @description Target date for reaching the goal
        * @example 2025-12-31T23:59:59.000Z
@@ -11293,40 +11311,35 @@ export interface components {
       category: 'TSHIRTS' | 'PANTS' | 'SHOES' | 'CHILDREN_STUDIES' | 'MEDICINE';
       /** @description Price per item in TND */
       itemPrice: number;
-      /** @description Target number of items */
+      /** @description Items a round buys */
       targetCount: number;
     };
-    UpdateDonationPoolDto: {
+    UpdateDonationGoalsDto: {
+      /** @description The goals to set, each at most once. A goal's current round takes the new target at once; a round whose balance already reaches it is funded in the same write and the next round opens with the rest. */
+      categoryPricing: components['schemas']['CategoryPricingDto'][];
+    };
+    DonationRoundHistoryDto: {
+      /** @description The round's pool id */
+      poolId: string;
+      round: number;
       /**
-       * @description New target amount for the donation pool
-       * @example 5000
-       */
-      targetAmount?: number;
-      /**
-       * @description Cause / campaign description
-       * @example Winter Food Relief 2026
-       */
-      cause?: string;
-      /**
-       * @description Active donation goal category — admin selects from fixed list
-       * @example TSHIRTS
+       * @description funded (reached its target), archived (funded and archived, or stopped by the old restart), season_complete (legacy)
        * @enum {string}
        */
-      activeGoalCategory?: 'TSHIRTS' | 'PANTS' | 'SHOES' | 'CHILDREN_STUDIES' | 'MEDICINE';
-      /**
-       * @description Target date / deadline for the pool (ISO 8601)
-       * @example 2026-12-31T23:59:59.000Z
-       */
-      targetDate?: string | null;
-      /** @description Per-category item pricing — admin sets price and count per goal category */
-      categoryPricing?: components['schemas']['CategoryPricingDto'][];
+      status: 'active' | 'funded' | 'distributed' | 'archived' | 'season_complete';
+      /** @description TND the round holds */
+      currentAmount: number;
+      targetAmount: number;
+      contributorCount: number;
+      /** Format: date-time */
+      startDate: string;
+      /** Format: date-time */
+      archivedAt: string | null;
     };
-    ResetDonationPoolDto: {
-      /**
-       * @description The round (`season`) of the pool the admin saw. Omitted when no pool was shown. The restart answers 409 CONFLICT when the pool shown now is another round.
-       * @example 3
-       */
-      season?: number;
+    DonationGoalHistoryDto: {
+      /** @enum {string} */
+      category: 'TSHIRTS' | 'PANTS' | 'SHOES' | 'CHILDREN_STUDIES' | 'MEDICINE';
+      rounds: components['schemas']['DonationRoundHistoryDto'][];
     };
     LocalisedTextResponseDto: {
       fr?: string;
@@ -14448,16 +14461,19 @@ export interface components {
         totalItems: number;
         /** @description Only categories with an item. */
         items: components['schemas']['WinsFundItemDto'][];
-        /** @description 0-99: how far the shop sales are toward their next item in the active category. */
+        /** @description 0-99: how far the shop sales are toward their next item in the category an unchosen gift goes to now. */
         nextItemProgress: number;
         /** @description True when the shop sales have fed the fund at least once. */
         contributed: boolean;
       } | null;
-      /** @description Null when no pool is active or the fund cannot be read. */
+      /** @description Null when no goal has an active pool or the fund cannot be read. */
       season: {
-        /** @enum {string} */
+        /**
+         * @description The goal a gift with no goal chosen goes to now: five goals are open at once.
+         * @enum {string}
+         */
         activeCategory: 'TSHIRTS' | 'PANTS' | 'SHOES' | 'CHILDREN_STUDIES' | 'MEDICINE';
-        /** @description Items funded this season by every shop, only categories with an item. */
+        /** @description Items each goal's current round has bought, every shop together; only goals with an item. */
         items: components['schemas']['WinsFundItemDto'][];
         /** @description Merchant accounts whose sales have fed the fund, all time. */
         businesses: number;
@@ -15182,6 +15198,23 @@ export interface components {
       currency: string;
       /** @enum {string} */
       category: 'TSHIRTS' | 'PANTS' | 'SHOES' | 'CHILDREN_STUDIES' | 'MEDICINE';
+    };
+    DonationGoalsOverviewDto: {
+      /** @description Every goal in sequence order. A goal with no open round shows the round its first gift would open, empty. */
+      goals: components['schemas']['DonationGoalProgressDto'][];
+      /** @description TND of the order gifts still waiting for their goal (not refunded) */
+      pendingAmount: number;
+      /**
+       * @description Where a gift with no goal chosen goes now: the first goal, in sequence order, of the lowest round
+       * @enum {string}
+       */
+      autoGoalCategory: 'TSHIRTS' | 'PANTS' | 'SHOES' | 'CHILDREN_STUDIES' | 'MEDICINE';
+      /** @description TND given to goals, all time: every round of every goal, refunds taken out */
+      totalGivenToGoals: number;
+      /** @description Customers who gave to a goal, all time, each counted once */
+      totalContributors: number;
+      /** @example TND */
+      currency: string;
     };
   };
   responses: never;
@@ -22100,7 +22133,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description The shown pool, or null when there is none */
+      /** @description The fund, or null when no pool is shown */
       200: {
         headers: {
           [name: string]: unknown;
@@ -22179,13 +22212,12 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description The shown pool, or null when there is none */
       200: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['DonationStatsResponseDto'] | (never | null);
+          'application/json': components['schemas']['DonationGoalsOverviewDto'];
         };
       };
     };
@@ -22199,45 +22231,20 @@ export interface operations {
     };
     requestBody: {
       content: {
-        'application/json': components['schemas']['UpdateDonationPoolDto'];
+        'application/json': components['schemas']['UpdateDonationGoalsDto'];
       };
     };
     responses: {
-      /** @description Donation pool updated */
       200: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['DonationStatsResponseDto'];
+          'application/json': components['schemas']['DonationGoalsOverviewDto'];
         };
       };
-    };
-  };
-  'DonationsAdminController_resetPool_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: {
-      content: {
-        'application/json': components['schemas']['ResetDonationPoolDto'];
-      };
-    };
-    responses: {
-      /** @description The first goal of the new round */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['DonationStatsResponseDto'];
-        };
-      };
-      /** @description The pool shown now is not the round named (code CONFLICT) */
-      409: {
+      /** @description A goal named twice, an invalid price or count, or a field that is not a goal setting */
+      400: {
         headers: {
           [name: string]: unknown;
         };
@@ -22254,12 +22261,13 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Donation history retrieved */
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['DonationGoalHistoryDto'][];
+        };
       };
     };
   };

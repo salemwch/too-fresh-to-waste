@@ -19,13 +19,15 @@
  *   ledger row;
  * - each goal's category snapshot follows its current round.
  *
+ * The admin's per-goal settings are `donation-goal-settings.integration.spec.ts`.
+ *
  * Money is conserved throughout: the pools hold exactly what was allocated.
  *
  *   pnpm --filter @foodwaste/backend test:db:local src/donations/__tests__/donation-pool-rounds
  */
 
 import { DonationGoalCategory } from '@foodwaste/shared';
-import { ConflictException, Logger } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
@@ -188,8 +190,6 @@ describe('Donation goals and rounds - against a real MongoDB', () => {
     poolModel.findOne({ status: DonationPoolStatus.ACTIVE, activeGoalCategory: category }).lean();
   const poolsOf = (category: DonationGoalCategory) =>
     poolModel.find({ activeGoalCategory: category }).sort({ season: 1 }).lean();
-  const activePools = () =>
-    poolModel.find({ status: DonationPoolStatus.ACTIVE, isArchived: false }).lean();
   const snapshotTotal = async (category: DonationGoalCategory) =>
     (await snapshotModel.findOne({ category }).lean())?.totalAmount;
 
@@ -688,54 +688,6 @@ describe('Donation goals and rounds - against a real MongoDB', () => {
       expect(await snapshotTotal(SHOES)).toBe(0.57);
       const rows = await platformTxModel.find({ type: 'DONATION' }).lean();
       expect(rows.map(r => r.amount)).toEqual([0.57]);
-    });
-  });
-
-  describe('the admin (legacy single-pool routes, read from the AUTO goal’s pool)', () => {
-    it.each([800, 1000])(
-      'a target set to %d, at or below what the goal holds, funds it at once',
-      async target => {
-        await storeAllActive(2, { [TSHIRTS]: { currentAmount: 1000 } });
-
-        await service.updateActivePool({ targetAmount: target });
-
-        const [round2, round3] = await poolsOf(TSHIRTS);
-        expect(round2).toMatchObject({
-          status: DonationPoolStatus.FUNDED,
-          currentAmount: target,
-          targetAmount: target,
-        });
-        expect(round3).toMatchObject({ season: 3, currentAmount: 1000 - target });
-        expect(await activePools()).toHaveLength(GOAL_SEQUENCE.length);
-        expect(await poolsTotal()).toBe(1000);
-      },
-    );
-
-    it('moving the shown pool to a goal that has its own ACTIVE pool: 409, nothing moves', async () => {
-      await storeAllActive(1);
-      const before = await activePools();
-
-      const error: unknown = await service
-        .updateActivePool({ activeGoalCategory: SHOES })
-        .catch((e: unknown) => e);
-
-      expect(error).toBeInstanceOf(ConflictException);
-      expect(await activePools()).toEqual(before);
-    });
-
-    it('a restart archives every pool and opens every goal at the next round, default prices', async () => {
-      await storeSnapshots({ PANTS: { itemPrice: 1, targetCount: 1 } });
-      await storeAllActive(3, { [PANTS]: { currentAmount: 0.5 } });
-      await storePool(TSHIRTS, 2, DonationPoolStatus.FUNDED);
-
-      await service.resetPool(3);
-
-      const active = await activePools();
-      expect(active.map(p => [p.activeGoalCategory, p.season]).sort()).toEqual(
-        GOAL_SEQUENCE.map(c => [c, 4]).sort(),
-      );
-      expect(await poolModel.countDocuments({ isArchived: true })).toBe(GOAL_SEQUENCE.length + 1);
-      expect(await activeOf(PANTS)).toMatchObject({ targetAmount: defaultTarget(PANTS) });
     });
   });
 });

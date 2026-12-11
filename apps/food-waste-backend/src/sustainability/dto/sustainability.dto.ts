@@ -89,7 +89,10 @@ export interface FundedItem {
 }
 
 export interface FundLedgerResponse {
+  /** Every gift the sales generated, waiting ones included. */
   totalTnd: number;
+  /** Of which still waiting for their customer's choice of goal: under no goal yet. */
+  waitingTnd: number;
   currency: 'TND';
   contributionCount: number;
   items: FundedItem[];

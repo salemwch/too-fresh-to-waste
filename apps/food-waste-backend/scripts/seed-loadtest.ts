@@ -24,7 +24,9 @@ import { UserRole, UserStatus, OfferStatus } from '@foodwaste/shared';
 import type { Model, Types } from 'mongoose';
 
 import { AppModule } from '../src/app.module';
+import { GOAL_SEQUENCE } from '../src/donations/constants/goal-sequence.constant';
 import { DonationsService } from '../src/donations/donations.service';
+import { DEFAULT_CATEGORY_PRICES } from '../src/donations/interfaces/donation.interface';
 import { DonationPool, DonationPoolStatus } from '../src/donations/schemas/donation-pool.schema';
 import { DriverProfile } from '../src/drivers/schemas/driver-profile.schema';
 import { Establishment } from '../src/establishments/schemas/establishment.schema';
@@ -627,18 +629,29 @@ async function seedConcurrencyFixtures(ctx: SeedContext): Promise<{
     });
   }
 
-  // Park the active pool just short of its target so a single completion tips
-  // it over. Without this the rotation branch is never reached and scenario 5
-  // silently tests nothing. Nothing opens a pool at boot, so on a fresh
-  // database the app's own opener does: the admin's pool save opens the next
-  // pool when none is ACTIVE (`updateActivePool({})` changes nothing else).
+  // Park the pool of the goal an unchosen gift goes to (the AUTO goal) just
+  // short of its target, so a single allocated gift tips it over. Every goal
+  // has its own ACTIVE pool; nothing opens one at boot, so on a fresh
+  // database the app's own opener does: the admin's per-goal settings open
+  // each goal with none (at its default price).
   const activePool = { status: DonationPoolStatus.ACTIVE, isArchived: false };
-  if (!(await ctx.poolModel.exists(activePool))) {
-    await ctx.donationsService.updateActivePool({});
+  const open = new Set(
+    (await ctx.poolModel.find(activePool).select('activeGoalCategory').lean()).map(
+      p => p.activeGoalCategory,
+    ),
+  );
+  const missing = GOAL_SEQUENCE.filter(category => !open.has(category));
+  if (missing.length > 0) {
+    await ctx.donationsService.updateGoalSettings(
+      missing.map(category => ({ category, ...DEFAULT_CATEGORY_PRICES[category] })),
+    );
   }
-  const pool = await ctx.poolModel.findOne(activePool);
+  const { autoGoalCategory } = await ctx.donationsService.getGoalsOverview();
+  const pool = await ctx.poolModel.findOne({ ...activePool, activeGoalCategory: autoGoalCategory });
   if (!pool) {
-    throw new Error('No ACTIVE donation pool after opening one: scenario 5 would test nothing.');
+    throw new Error(
+      'No ACTIVE pool for the AUTO goal after opening the goals: scenario 5 would test nothing.',
+    );
   }
   await ctx.poolModel.updateOne(
     { _id: pool._id },

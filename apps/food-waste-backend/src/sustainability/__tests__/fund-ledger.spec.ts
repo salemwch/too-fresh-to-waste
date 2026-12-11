@@ -95,6 +95,7 @@ describe('accumulateFundLedgerRows', () => {
 
     expect(result).toEqual({
       totalTnd: 0,
+      waitingTnd: 0,
       currency: 'TND',
       contributionCount: 0,
       items: [],
@@ -219,5 +220,24 @@ describe('accumulateFundLedgerRows', () => {
     // even though the raw contribution count (rows' `count`) sums to 12.
     expect(result.totalItems).toBe(5);
     expect(result.contributionCount).toBe(12);
+  });
+
+  it('a waiting row counts in the total and as waiting, never under a goal, even one named', () => {
+    const rows: FundLedgerAggregationRow[] = [
+      row({ _id: null, amount: 0.4, count: 2, waiting: true }),
+      // Unreachable from the pipeline (a waiting gift names no goal), held
+      // here so a waiting row can never buy an item.
+      row({ _id: DonationGoalCategory.TSHIRTS, amount: 30, count: 1, waiting: true }),
+      row({ _id: DonationGoalCategory.TSHIRTS, amount: 10, count: 1, waiting: false }),
+    ];
+
+    const result = accumulateFundLedgerRows(rows);
+
+    expect(result.totalTnd).toBe(40.4);
+    expect(result.waitingTnd).toBe(30.4);
+    expect(result.contributionCount).toBe(4);
+    expect(result.items).toEqual([
+      { category: DonationGoalCategory.TSHIRTS, count: 1, amountTnd: 10 },
+    ]);
   });
 });

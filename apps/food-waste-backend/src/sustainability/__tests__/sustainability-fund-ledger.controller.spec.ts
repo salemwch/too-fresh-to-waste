@@ -32,6 +32,7 @@ const ASSIGNED_ESTABLISHMENT_ID = '507f1f77bcf86cd799439014';
 
 const LEDGER: FundLedgerResponse = {
   totalTnd: 47.35,
+  waitingTnd: 0,
   currency: 'TND',
   contributionCount: 12,
   items: [],
@@ -103,6 +104,7 @@ describe('SustainabilityController.getFundLedger', () => {
         'items',
         'totalItems',
         'totalTnd',
+        'waitingTnd',
       ]);
     });
   });

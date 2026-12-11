@@ -91,20 +91,46 @@ Two fields: `avatar` (legacy) + `profileImage` (newer). Resolution:
   tracks orders
 - `addPoints()` only increments counters when `orderId` is present
 
-## Donation Goal Auto-Rotation
+## Donation goals: the customer chooses (owner, 2026-12-11)
 
-Goals: `TSHIRTS → PANTS → SHOES → CHILDREN_STUDIES → MEDICINE`, then the next
-round starts again at TSHIRTS: the pool never ends and has no calendar (owner,
-2026-11-18). A pool round (stored as `season`) is not a big prize season; the
-two systems are independent. Formula: `subtotal * 0.19 * 0.05`. Overflow
-cascades to the next goal. No pool is created at boot or by a read: the write
-that finds no ACTIVE pool opens the next one, continuing from the newest.
-`DonationPoolStatus`:
-`ACTIVE | FUNDED | SEASON_COMPLETE | ARCHIVED | DISTRIBUTED` (nothing writes
-`SEASON_COMPLETE` or `DISTRIBUTED` today; a stored SEASON_COMPLETE is continued
-by the next donation only when no ACTIVE pool exists). One rotation funds every
-goal the overflow fills in one transaction, at most 20
-(`MAX_GOALS_FUNDED_PER_ROTATION`); the next credit continues past the cap.
+Five goals, all open at once: `TSHIRTS`, `PANTS`, `SHOES`, `CHILDREN_STUDIES`,
+`MEDICINE` (`GOAL_SEQUENCE` order). Each has its own ACTIVE pool (one per goal,
+`uniq_active_pool_per_goal`), its own price and count (category snapshot), and
+its own rounds (`season`); a round is not a big prize season. A gift is 5% of
+the 19% commission: `subtotal * 0.19 * 0.05`, never 5% of the order price.
+
+- **A gift waits for its goal.** Order completion records it `PENDING` with a
+  `choiceDeadline` (completion + 24 h) and books TFTW's pledge; no pool moves.
+  The customer chooses in the post-pickup sheet, or from the Profile badge and
+  card (`POST /donations/me/choice`): one choice covers every gift waiting, and
+  it is final (compare-and-set on `PENDING`).
+- **No choice within 24 h: AUTO.** The 5-minute sweep gives it to the first
+  goal, in sequence order, of the lowest round (`autoGoalOf`): a goal that
+  finished its round waits until the others finish theirs. A points gift with no
+  goal named (an old app) is AUTO too; a closed account's waiting gifts are
+  allocated AUTO before they are hidden.
+- **Overflow.** A round that reaches its target is `FUNDED` at exactly its
+  target and the same transaction opens that goal's next round with the rest: a
+  CHOSEN gift goes on in its goal, an AUTO one by the rule again. At most 20
+  rounds per credit (`MAX_GOALS_FUNDED_PER_ROTATION`); the next credit continues
+  past the cap. Contributors are counted in that transaction.
+- **Refund.** A waiting gift touches no pool; an allocated one comes back out of
+  each pool it reached (`allocations`) while that pool is ACTIVE and holds it,
+  otherwise TFTW absorbs it (`ABSORBED_BY_PLATFORM`).
+- **Admin.** Per goal: item price and count (`PATCH /admin/donations/pool`). The
+  current round takes the new target at once; a balance already at it funds the
+  round in the same transaction. There is no "active goal" to move and no round
+  restart.
+- **Readers.** `GET /donations/stats` answers `goals[]`, `pendingAmount`,
+  `autoGoalCategory` and the all-time totals, plus the single-pool fields of the
+  AUTO goal's pool for app versions already installed. The merchant fund ledger
+  counts waiting gifts as waiting (`waitingTnd`), under no goal, and an
+  allocated gift under every goal it reached.
+- No pool is created at boot or by a read: the write that needs a goal with no
+  ACTIVE pool opens it, at the round after its newest. `DonationPoolStatus`:
+  `ACTIVE | FUNDED | SEASON_COMPLETE | ARCHIVED | DISTRIBUTED` (nothing writes
+  `SEASON_COMPLETE` or `DISTRIBUTED` today). Spec:
+  `.claude/work/donation-goal-choice.md`.
 
 ## Merchant daily availability (behind `FEATURE_DAILY_AVAILABILITY`)
 

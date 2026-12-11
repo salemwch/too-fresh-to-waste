@@ -14,10 +14,44 @@ export interface CategoryProgress {
   targetCount: number;
 }
 
+/** One goal's current round, as the fund shows it (`DonationGoalsOverview.goals`). */
+export interface DonationGoalProgress {
+  category: DonationGoalCategory;
+  /** The goal's current round (each goal counts its own). */
+  round: number;
+  currentAmount: number;
+  targetAmount: number;
+  itemPrice: number;
+  targetCount: number;
+  /** Whole items the current round's money buys at the goal's price. */
+  itemsFunded: number;
+  /** 0-100, two decimals. */
+  percent: number;
+  contributorCount: number;
+  /** The goal's rounds that reached their target. */
+  roundsCompleted: number;
+}
+
 /**
- * Donation statistics response from backend
+ * The five goals, open at once (owner, 2026-12-11), in sequence order; the
+ * money still waiting for its goal; where an unchosen gift would go now; and
+ * the all-time totals. `GET /admin/donations/pool` answers exactly this.
  */
-export interface DonationStats {
+export interface DonationGoalsOverview {
+  goals: DonationGoalProgress[];
+  pendingAmount: number;
+  autoGoalCategory: DonationGoalCategory;
+  totalGivenToGoals: number;
+  totalContributors: number;
+  currency: string;
+}
+
+/**
+ * `GET /donations/stats`: the overview, plus the single-pool fields, read from
+ * the ACTIVE pool of the goal an unchosen gift would go to now, for the app
+ * versions already installed.
+ */
+export interface DonationStats extends DonationGoalsOverview {
   totalDonations: number;
   targetAmount: number;
   mealCount: number;
@@ -26,7 +60,6 @@ export interface DonationStats {
   status: DonationPoolStatus;
   cause: string;
   activeGoalCategory: DonationGoalCategory;
-  currency: string;
   targetDate?: string;
   categoryProgress: CategoryProgress[];
   season: number;

@@ -6,28 +6,25 @@ import {
   HttpStatus,
   Logger,
   Patch,
-  Post,
   UseGuards,
 } from '@nestjs/common';
-import {
-  ApiBearerAuth,
-  ApiBody,
-  ApiExtraModels,
-  ApiOperation,
-  ApiResponse,
-  ApiTags,
-} from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 
 import { AdminOnlyGuard } from '../admin/guards/admin-only.guard';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
-import { nullableRef } from '../common/dto/nullable-object';
 
 import { DonationsService } from './donations.service';
-import { DonationStatsResponseDto } from './dto/donation-stats.dto';
-import { ResetDonationPoolDto } from './dto/reset-donation-pool.dto';
-import { UpdateDonationPoolDto } from './dto/update-donation-pool.dto';
+import { DonationGoalHistoryDto } from './dto/donation-history.dto';
+import { DonationGoalsOverviewDto } from './dto/donation-stats.dto';
+import { UpdateDonationGoalsDto } from './dto/update-donation-goals.dto';
 
+/**
+ * The admin's view of the donation fund: five goals open at once (owner,
+ * 2026-12-11), each with its own price and count. Moving "the active goal"
+ * and restarting a round meant something only while one goal was funded at a
+ * time; both are gone.
+ */
 @ApiTags('Admin - Donations')
 @Controller('admin/donations')
 @UseGuards(JwtAuthGuard, AdminOnlyGuard)
@@ -39,122 +36,61 @@ export class DonationsAdminController {
 
   /**
    * GET /admin/donations/pool
-   * The pool the fund shows (admin view), read only. A round stored while the
-   * old season stop waited for an admin is shown as SEASON_COMPLETE until the
-   * next donation continues it.
+   * The five goals, read only.
    */
   @Get('pool')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'Get the shown donation pool (admin)',
+    summary: 'The five donation goals (admin)',
     description:
-      'The active pool, or a round stored as SEASON_COMPLETE before the pool started looping (the next donation continues it). data is null when neither exists (no donation yet, or only funded or archived pools). Never creates a pool.',
+      'Every goal in sequence order with its current round, the money waiting for its goal, where an unchosen gift goes now, and the all-time totals. Read only: a goal with no open round is shown empty at the round its first gift would open, and is not opened.',
   })
-  @ApiExtraModels(DonationStatsResponseDto)
-  @ApiResponse({
-    status: HttpStatus.OK,
-    description: 'The shown pool, or null when there is none',
-    schema: nullableRef(DonationStatsResponseDto),
-  })
-  async getActivePool(): Promise<{
-    message: string;
-    data: DonationStatsResponseDto | null;
-  }> {
-    const stats = await this.donationsService.findCurrentStats();
-    return {
-      message: 'Active donation pool retrieved',
-      data: stats,
-    };
+  @ApiResponse({ status: HttpStatus.OK, type: DonationGoalsOverviewDto })
+  async getActivePool(): Promise<{ message: string; data: DonationGoalsOverviewDto }> {
+    const goals = await this.donationsService.getGoalsOverview();
+    return { message: 'Donation goals retrieved', data: goals };
   }
 
   /**
    * PATCH /admin/donations/pool
-   * Update the active donation pool (targetAmount, cause)
+   * Each goal's item price and count.
    */
   @Patch('pool')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Update active donation pool (admin)' })
+  @ApiOperation({
+    summary: "Set goals' item price and count (admin)",
+    description:
+      'Each goal named takes its new price and count, in one transaction. Its current round takes the new target at once; a round whose balance already reaches it is funded and the next round opens with the rest. Answers the five goals as they stand after the write.',
+  })
+  @ApiResponse({ status: HttpStatus.OK, type: DonationGoalsOverviewDto })
   @ApiResponse({
-    status: HttpStatus.OK,
-    description: 'Donation pool updated',
-    type: DonationStatsResponseDto,
+    status: HttpStatus.BAD_REQUEST,
+    description:
+      'A goal named twice, an invalid price or count, or a field that is not a goal setting',
   })
   async updatePool(
-    @Body() dto: UpdateDonationPoolDto,
+    @Body() dto: UpdateDonationGoalsDto,
     @CurrentUser('userId') adminId: string,
-  ): Promise<{ message: string; data: DonationStatsResponseDto }> {
-    this.logger.log(`Admin ${adminId} updating donation pool: ${JSON.stringify(dto)}`);
-    const stats = await this.donationsService.updateActivePool(dto);
-    return {
-      message: 'Donation pool updated successfully',
-      data: stats,
-    };
+  ): Promise<{ message: string; data: DonationGoalsOverviewDto }> {
+    this.logger.log(`Admin ${adminId} updating donation goals: ${JSON.stringify(dto)}`);
+    const goals = await this.donationsService.updateGoalSettings(dto.categoryPricing);
+    return { message: 'Donation goals updated', data: goals };
   }
 
   /**
-   * POST /admin/donations/pool/reset
-   * The admin's restart: archive every pool and start a new round at the
-   * first goal. Nothing else ends a round: the pool loops on its own. The
-   * body names the round the admin saw; another round shown now is a 409.
+   * GET /admin/donations/history
+   * The past rounds of each goal.
    */
-  @Post('pool/reset')
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({
-    summary: 'Restart the pool at the first goal, as a new round (admin)',
-    description:
-      'Archives every pool not yet archived (the money stays pledged) and resets the goal prices to their defaults. Only the round named in the body is restarted: when the pool shown now is another round (another admin restarted it, or a donation finished the round), nothing changes and the answer is 409 CONFLICT.',
-  })
-  // Optional: a restart with no pool shown names no round.
-  @ApiBody({ type: ResetDonationPoolDto, required: false })
-  @ApiResponse({
-    status: HttpStatus.OK,
-    description: 'The first goal of the new round',
-    type: DonationStatsResponseDto,
-  })
-  @ApiResponse({
-    status: HttpStatus.CONFLICT,
-    description: 'The pool shown now is not the round named (code CONFLICT)',
-  })
-  async resetPool(
-    @Body() dto: ResetDonationPoolDto,
-    @CurrentUser('userId') adminId: string,
-  ): Promise<{ message: string; data: DonationStatsResponseDto }> {
-    this.logger.log(`Admin ${adminId} resetting donation pool (round ${dto.season ?? 'none'})`);
-    const stats = await this.donationsService.resetPool(dto.season);
-    return {
-      message: 'Donation pool reset successfully',
-      data: stats,
-    };
-  }
-
   @Get('history')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Get donation pool history grouped by round (admin)' })
-  @ApiResponse({ status: HttpStatus.OK, description: 'Donation history retrieved' })
-  async getDonationHistory(): Promise<{
-    message: string;
-    data: Array<{
-      season: number;
-      pools: Array<{
-        _id: string;
-        activeGoalCategory: string;
-        targetAmount: number;
-        currentAmount: number;
-        status: string;
-        cause: string;
-        startDate: string;
-        archivedAt?: string;
-        contributorCount: number;
-        mealCount: number;
-        goalIndex: number;
-        completedGoals: string[];
-      }>;
-    }>;
-  }> {
+  @ApiOperation({
+    summary: 'Past donation rounds by goal (admin)',
+    description:
+      'Every goal with a past round, in sequence order, its rounds newest first. The open rounds are not history: they are in GET /admin/donations/pool.',
+  })
+  @ApiResponse({ status: HttpStatus.OK, type: [DonationGoalHistoryDto] })
+  async getDonationHistory(): Promise<{ message: string; data: DonationGoalHistoryDto[] }> {
     const history = await this.donationsService.getDonationHistory();
-    return {
-      message: 'Donation history retrieved successfully',
-      data: history,
-    };
+    return { message: 'Donation history retrieved successfully', data: history };
   }
 }

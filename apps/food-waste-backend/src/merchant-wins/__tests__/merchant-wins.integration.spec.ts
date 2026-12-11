@@ -28,6 +28,7 @@ import {
   DonationPoolStatus,
 } from '../../donations/schemas/donation-pool.schema';
 import { DonationPoolSnapshotSchema } from '../../donations/schemas/donation-pool-snapshot.schema';
+import { PoolContributorSchema } from '../../donations/schemas/pool-contributor.schema';
 import { UserDonationSchema } from '../../donations/schemas/user-donation.schema';
 import { EstablishmentSchema } from '../../establishments/schemas/establishment.schema';
 import { MerchantSalesService } from '../../merchant-sales/merchant-sales.service';
@@ -140,6 +141,8 @@ describe('GET /merchant-wins (real MongoDB, HTTP)', () => {
     Object.assign(donations, {
       donationPoolModel,
       snapshotModel,
+      userDonationModel,
+      poolContributorModel: connection.model('PoolContributor', PoolContributorSchema),
       logger: { warn: jest.fn(), log: jest.fn(), error: jest.fn(), debug: jest.fn() },
     });
     fundLedger = new FundLedgerService(userDonationModel as never, establishmentModel as never);
@@ -299,24 +302,44 @@ describe('GET /merchant-wins (real MongoDB, HTTP)', () => {
       donation(otherMerchant, shopB, 10),
       // A reversed donation: its merchant is not one of the fund's businesses.
       donation(new Types.ObjectId(), new Types.ObjectId(), 2, { isDeleted: true }),
+      // Still waiting for its customer's choice: under no goal, no item, no
+      // progress toward one.
+      donation(owner, shopA, 100, {
+        allocation: 'PENDING',
+        choiceDeadline: thisMonth,
+        donationPoolId: undefined,
+        goalCategoryAtContribution: undefined,
+      }),
     ] as never[]);
 
-    await donationPoolModel.collection.insertOne({
-      currentAmount: 400,
+    // Five goals open at once. PANTS and SHOES are in round 1, the others a
+    // round ahead: an unchosen gift goes to PANTS, the first of the lowest
+    // round.
+    const openGoal = (category: DonationGoalCategory, season: number, currentAmount: number) => ({
+      currentAmount,
       targetAmount: 3000,
       mealCount: 0,
       contributorCount: 3,
       totalDistributed: 0,
       status: DonationPoolStatus.ACTIVE,
       cause: 'Community Food Relief',
-      activeGoalCategory: DonationGoalCategory.PANTS,
+      activeGoalCategory: category,
       startDate: lastMonth,
       distributionHistory: [],
       isArchived: false,
-      season: 1,
-      goalIndex: 1,
-      completedGoals: [DonationGoalCategory.TSHIRTS],
-    } as never);
+      season,
+      goalIndex: 0,
+      completedGoals: [],
+    });
+    await donationPoolModel.collection.insertMany([
+      // 200 TND: 20 t-shirts. Its snapshot below still says 380 (a stale
+      // total): the card reads the goal's pool.
+      openGoal(DonationGoalCategory.TSHIRTS, 2, 200),
+      openGoal(DonationGoalCategory.PANTS, 1, 30),
+      openGoal(DonationGoalCategory.SHOES, 1, 0),
+      openGoal(DonationGoalCategory.CHILDREN_STUDIES, 2, 0),
+      openGoal(DonationGoalCategory.MEDICINE, 2, 0),
+    ] as never[]);
     await snapshotModel.collection.insertMany([
       {
         category: DonationGoalCategory.TSHIRTS,
@@ -472,13 +495,13 @@ describe('GET /merchant-wins (real MongoDB, HTTP)', () => {
     ]);
   });
 
-  it('the fund: what every shop funded this season in goal order, and how many businesses feed it', async () => {
+  it("the fund: what each goal's current round has bought in goal order, the goal an unchosen gift goes to, and how many businesses feed it", async () => {
     const { data } = await wins('', OWNER);
 
     expect((data['fund'] as Json)['season']).toEqual({
       activeCategory: DonationGoalCategory.PANTS,
       items: [
-        { category: DonationGoalCategory.TSHIRTS, count: 38 },
+        { category: DonationGoalCategory.TSHIRTS, count: 20 },
         { category: DonationGoalCategory.PANTS, count: 2 },
       ],
       businesses: 2,
@@ -509,8 +532,11 @@ describe('GET /merchant-wins (real MongoDB, HTTP)', () => {
     expect(((data['fund'] as Json)['mine'] as Json)['totalItems']).toBe(1);
   });
 
-  it('no active pool (a season waiting for approval): season null, and no pool is created', async () => {
-    await donationPoolModel.updateOne({}, { $set: { status: DonationPoolStatus.SEASON_COMPLETE } });
+  it('no goal with an active pool (a season waiting for approval): season null, and no pool is created', async () => {
+    await donationPoolModel.updateMany(
+      {},
+      { $set: { status: DonationPoolStatus.SEASON_COMPLETE } },
+    );
     try {
       const { status, data } = await wins('', OWNER);
 
@@ -518,9 +544,9 @@ describe('GET /merchant-wins (real MongoDB, HTTP)', () => {
       expect((data['fund'] as Json)['season']).toBeNull();
       // Nothing to buy toward, so no bar; the items already funded still show.
       expect((data['fund'] as Json)['mine']).toMatchObject({ totalItems: 1, nextItemProgress: 0 });
-      expect(await donationPoolModel.countDocuments({})).toBe(1);
+      expect(await donationPoolModel.countDocuments({})).toBe(5);
     } finally {
-      await donationPoolModel.updateOne({}, { $set: { status: DonationPoolStatus.ACTIVE } });
+      await donationPoolModel.updateMany({}, { $set: { status: DonationPoolStatus.ACTIVE } });
     }
   });
 
