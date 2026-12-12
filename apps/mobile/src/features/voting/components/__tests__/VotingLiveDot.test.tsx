@@ -62,14 +62,14 @@ describe('VotingLiveDot', () => {
     expect(toJSON()).toBeNull();
   });
 
-  // 4. ACTIVE status → renders dot with correct accessibility label
+  // 4. ACTIVE status → renders dot
   it('renders dot when cycle is ACTIVE', () => {
     mockUseActiveVotingCycle.mockReturnValue({
       cycle: { _id: 'c1', status: 'ACTIVE' },
       isLoading: false,
     });
-    const { getByLabelText } = render(<VotingLiveDot />);
-    expect(getByLabelText('Voting is active')).toBeTruthy();
+    const { getByTestId } = render(<VotingLiveDot />);
+    expect(getByTestId('voting-live-dot', { includeHiddenElements: true })).toBeTruthy();
   });
 
   // 5. BALLOT_OPEN status → renders dot
@@ -78,8 +78,8 @@ describe('VotingLiveDot', () => {
       cycle: { _id: 'c1', status: 'BALLOT_OPEN' },
       isLoading: false,
     });
-    const { getByLabelText } = render(<VotingLiveDot />);
-    expect(getByLabelText('Voting is active')).toBeTruthy();
+    const { getByTestId } = render(<VotingLiveDot />);
+    expect(getByTestId('voting-live-dot', { includeHiddenElements: true })).toBeTruthy();
   });
 
   // 6. Non-live statuses → renders null
@@ -90,5 +90,21 @@ describe('VotingLiveDot', () => {
     });
     const { toJSON } = render(<VotingLiveDot />);
     expect(toJSON()).toBeNull();
+  });
+
+  /*
+   * Inside the Profile tab's Pressable only the tab's own label is read, so a
+   * label here was never heard: FloatingTabBar says it in the tab's name.
+   */
+  it('is hidden from screen readers: its meaning is in the tab name', () => {
+    mockUseActiveVotingCycle.mockReturnValue({
+      cycle: { _id: 'c1', status: 'ACTIVE' },
+      isLoading: false,
+    });
+    const { getByTestId, queryByTestId } = render(<VotingLiveDot />);
+    expect(queryByTestId('voting-live-dot')).toBeNull();
+    expect(
+      getByTestId('voting-live-dot', { includeHiddenElements: true }).props,
+    ).not.toHaveProperty('accessibilityLabel');
   });
 });

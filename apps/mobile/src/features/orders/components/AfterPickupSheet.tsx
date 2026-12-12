@@ -41,8 +41,8 @@ const OVERLAY = withAlpha(colorTokens.base.neutral[1000], 0.45);
 export interface AfterPickupDonation {
   amount: number;
   currency: string;
-  /** Everyone's donations so far, when the stats have loaded. */
-  together?: { total: number; meals: number };
+  /** Everyone's gifts to the five goals so far, when the stats have loaded. */
+  together?: { total: number };
 }
 
 interface AfterPickupSheetProps {
@@ -149,7 +149,6 @@ export const AfterPickupSheet: React.FC<AfterPickupSheetProps> = ({
                   >
                     {t('afterPickup.donationTogether', {
                       total: formatOfferPrice(donation.together.total, donation.currency),
-                      count: donation.together.meals,
                     })}
                   </Text>
                 ) : null}

@@ -37,6 +37,7 @@ import {
 import { useSelector } from 'react-redux';
 
 import { useTheme } from '@/design-system/providers';
+import { DONATION_STATS_QUERY_KEY } from '@/features/donations/hooks/useDonations';
 import { FilterBottomSheet } from '@/features/search/components';
 import { useAppDispatch } from '@/hooks/redux';
 import { useLocation } from '@/hooks/useLocation';
@@ -304,7 +305,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
       // already the screen on show; a press arriving from another tab is not.
       if (!navigation.isFocused()) return;
       refetch.all().catch(() => undefined);
-      queryClient.invalidateQueries({ queryKey: ['donations', 'stats'] }).catch(() => undefined);
+      queryClient.invalidateQueries({ queryKey: DONATION_STATS_QUERY_KEY }).catch(() => undefined);
       queryClient
         .invalidateQueries({ queryKey: MONTHLY_BAG_GOAL_QUERY_KEY })
         .catch(() => undefined);
@@ -391,7 +392,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
     () =>
       Promise.all([
         refetch.all(),
-        queryClient.invalidateQueries({ queryKey: ['donations', 'stats'] }),
+        queryClient.invalidateQueries({ queryKey: DONATION_STATS_QUERY_KEY }),
         queryClient.invalidateQueries({ queryKey: MONTHLY_BAG_GOAL_QUERY_KEY }),
       ]),
     [refetch, queryClient],

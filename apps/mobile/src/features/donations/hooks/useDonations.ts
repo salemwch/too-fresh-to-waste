@@ -22,9 +22,15 @@ import type { DonationStats } from '../../../types/donations';
 import type { ServiceError } from '@/utils/serviceError';
 import type { UseQueryResult } from '@tanstack/react-query';
 
+/**
+ * `GET /donations/stats` in the cache: read by `useDonationStats`, invalidated
+ * by the goal choice and by Home's refresh, so all of them name one key.
+ */
+export const DONATION_STATS_QUERY_KEY = ['donations', 'stats'] as const;
+
 /** Every donation query lives under `['donations', ...]`. */
 const DONATION_KEYS = {
-  stats: ['donations', 'stats'] as const,
+  stats: DONATION_STATS_QUERY_KEY,
   pending: ['donations', 'me', 'pending'] as const,
 } as const;
 

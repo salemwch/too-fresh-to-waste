@@ -36,7 +36,6 @@ import { ShareBagCard } from '../components/ShareBagCard';
 import { Text, Button, Card, Icon } from '@/design-system/components/atoms';
 import { useTheme } from '@/design-system/providers';
 import { useDonationStats } from '@/features/donations';
-import { isPoolRunning } from '@/features/donations/utils/poolStatus';
 import { WriteReviewSheet } from '@/features/loyalty/components/WriteReviewSheet';
 import { SOCIAL_POST_BOX_KEY } from '@/features/loyalty/hooks/useSocialPostBox';
 import { useQueryWithFocus } from '@/lib/react-query';
@@ -314,16 +313,11 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({ navigati
         ? {
             amount: donationAmount,
             currency,
-            // Only the running pool holds this order's gift: a round shown as
-            // season_complete (stored before the endless rounds) does not.
-            ...(donationStats && isPoolRunning(donationStats)
-              ? {
-                  together: {
-                    total: donationStats.totalDonations,
-                    meals: donationStats.mealCount,
-                  },
-                }
-              : {}),
+            // Everyone's gifts to the five goals, all time (owner, 2026-12-11:
+            // five goals open at once), not the pool of the goal an unchosen
+            // gift would go to. This order's own gift is still waiting for
+            // its goal, so it is not in that total yet.
+            ...(donationStats ? { together: { total: donationStats.totalGivenToGoals } } : {}),
           }
         : null,
     [donationAmount, currency, donationStats],

@@ -77,7 +77,7 @@ const BOX = {
 const DONATION: AfterPickupDonation = {
   amount: 0.12,
   currency: 'TND',
-  together: { total: 1240.5, meals: 413 },
+  together: { total: 1240.5 },
 };
 
 let queryClient: QueryClient;
@@ -132,11 +132,7 @@ describe('AfterPickupSheet blocks', () => {
 
     expect(screen.getByText(ap.thanksPickedUp)).toBeTruthy();
     expect(screen.getByText(ap.donationGave.replace('{{amount}}', '0.12 TND'))).toBeTruthy();
-    expect(
-      screen.getByText(
-        i18next.t('afterPickup.donationTogether', { total: '1240.50 TND', count: 413 }),
-      ),
-    ).toBeTruthy();
+    expect(screen.getByText(ap.donationTogether.replace('{{total}}', '1240.50 TND'))).toBeTruthy();
   });
 
   it('a delivered bag says delivered', () => {

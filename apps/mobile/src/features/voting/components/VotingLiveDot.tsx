@@ -2,26 +2,24 @@
  * VotingLiveDot
  * Pulsing 8px dot badge for the Profile tab icon.
  * Visible when any active voting cycle exists (ACTIVE or BALLOT_OPEN).
+ *
+ * Decorative to a screen reader: inside the tab's Pressable only the tab's
+ * own label is read, so FloatingTabBar says "voting is active" there.
  */
 
 import React, { useEffect, useRef } from 'react';
-import { useTranslation } from 'react-i18next';
 import { Animated, Easing, StyleSheet } from 'react-native';
 
 import { colorTokens } from '@/design-system/tokens/colors';
 
-import { useActiveVotingCycle } from '../hooks/useVoting';
+import { useIsVotingLive } from '../hooks/useIsVotingLive';
 
 const PRIMARY_500 = colorTokens.base.primary[500];
 
 export const VotingLiveDot: React.FC = () => {
-  const { t } = useTranslation();
-  const { cycle, isLoading } = useActiveVotingCycle();
+  const isLive = useIsVotingLive();
   const scaleAnim = useRef(new Animated.Value(1)).current;
   const opacityAnim = useRef(new Animated.Value(1)).current;
-
-  const isLive =
-    !isLoading && cycle !== null && (cycle.status === 'ACTIVE' || cycle.status === 'BALLOT_OPEN');
 
   useEffect(() => {
     if (!isLive) return;
@@ -73,8 +71,9 @@ export const VotingLiveDot: React.FC = () => {
           opacity: opacityAnim,
         },
       ]}
-      accessibilityLabel={t('voting.a11yVotingActive')}
-      accessibilityHint={t('common.a11yOpensDetailsHint')}
+      testID='voting-live-dot'
+      accessibilityElementsHidden
+      importantForAccessibility='no-hide-descendants'
     />
   );
 };

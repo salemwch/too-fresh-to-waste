@@ -32,6 +32,7 @@ import React from 'react';
 import { RefreshControl, ScrollView } from 'react-native';
 
 import { ThemeProvider } from '@/design-system/providers';
+import { DONATION_STATS_QUERY_KEY } from '@/features/donations/hooks/useDonations';
 
 import { HomeScreen } from '../HomeScreen';
 
@@ -356,6 +357,27 @@ describe('HomeScreen scroll view', () => {
 
     await waitFor(() => expect(scrollToOf()).toHaveBeenCalledWith({ y: 0, animated: true }));
     expect(mockRefetchAll).toHaveBeenCalledTimes(1);
+  });
+
+  /*
+   * The key `useDonationStats` reads, imported, not retyped: a literal in
+   * HomeScreen that drifted from it would refresh nothing the banner shows.
+   */
+  it('the Home tab re-tap and the pull to refresh both mark the impact banner stats stale', async () => {
+    queryClient.setQueryData(DONATION_STATS_QUERY_KEY, { goals: [] });
+    render(ui());
+
+    await pressHomeTab();
+    expect(queryClient.getQueryState(DONATION_STATS_QUERY_KEY)?.isInvalidated).toBe(true);
+
+    queryClient.setQueryData(DONATION_STATS_QUERY_KEY, { goals: [] });
+    expect(queryClient.getQueryState(DONATION_STATS_QUERY_KEY)?.isInvalidated).toBe(false);
+    await act(async () => {
+      (screen.UNSAFE_getByType(RefreshControl).props['onRefresh'] as () => void)();
+      await Promise.resolve();
+    });
+    expect(queryClient.getQueryState(DONATION_STATS_QUERY_KEY)?.isInvalidated).toBe(true);
+    queryClient.removeQueries({ queryKey: DONATION_STATS_QUERY_KEY });
   });
 
   it('coming back to Home from another tab keeps the scroll position and the cache', async () => {

@@ -68,7 +68,7 @@ const DonationImpactCardComponent: React.FC<DonationImpactCardProps> = ({ onPres
           </Text>
           <Text variant='body.small' style={styles.sub}>
             {stats
-              ? t('donations.heartsJoined', { count: stats.contributorCount })
+              ? t('donations.heartsJoined', { count: stats.totalContributors })
               : t('donations.seeHowWeHelp')}
           </Text>
           {notice !== null ? (

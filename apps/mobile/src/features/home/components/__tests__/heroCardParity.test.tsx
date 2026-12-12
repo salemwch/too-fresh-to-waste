@@ -23,6 +23,7 @@ import React from 'react';
 import { StyleSheet } from 'react-native';
 
 import { ThemeProvider } from '@/design-system/providers';
+import { donationStats } from '@/test-utils/donationStatsFixture';
 
 import { HERO_CARD_HEIGHT } from '../../utils/heroCard';
 
@@ -54,11 +55,7 @@ const GOAL_STATS = {
   seasonName: 'Save Bags Together',
 };
 
-const DONATION_STATS = {
-  totalDonations: 20.67,
-  contributorCount: 0,
-  currency: 'TND',
-};
+const DONATION_STATS = donationStats({ totalGivenToGoals: 20.67, totalContributors: 0 });
 
 /** Both cards read theme tokens, so neither can mount bare. */
 const withTheme = (node: React.ReactElement): React.ReactElement => (
@@ -89,7 +86,7 @@ describe('hero card parity', () => {
     // The regression case: a four-digit amount is the widest the amount line
     // gets, and it used to wrap and grow the card.
     mockUseDonationStats.mockReturnValue({
-      data: { totalDonations: 12345.67, contributorCount: 9999, currency: 'TND' },
+      data: donationStats({ totalGivenToGoals: 12345.67, totalContributors: 9999 }),
       isLoading: false,
       isError: false,
     });

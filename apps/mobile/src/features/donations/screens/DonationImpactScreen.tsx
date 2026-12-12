@@ -8,84 +8,101 @@ import { Button, Text, Icon } from '@/design-system/components/atoms';
 import { SkeletonRows } from '@/design-system/components/molecules/SkeletonRows';
 import { useTheme } from '@/design-system/providers';
 
-import { textAlignEnd } from '@/utils/rtl';
-
 import { GoalChoice } from '../components/GoalChoice';
 import { GOAL_CATEGORIES, GOAL_CATEGORY_CONFIG } from '../constants/goalCategories';
 import { useDonationStats } from '../hooks/useDonations';
-import { isPoolRunning } from '../utils/poolStatus';
+import { goalBarWidth, goalProgressOf } from '../utils/goalProgress';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 
-import { colorTokens } from '@/design-system/tokens/colors';
+import type { DonationGoal } from '../services/donationsApi';
+import { formatOfferPrice } from '@foodwaste/shared';
+import type { DonationGoalProgress } from '@foodwaste/shared';
 
 const { base: sp } = spacingTokens;
 
 const WHITE = '#FFFFFF';
 const WHITE_90 = 'rgba(255,255,255,0.9)';
-const WHITE_60 = 'rgba(255,255,255,0.6)';
 const WHITE_20 = 'rgba(255,255,255,0.20)';
-/** The category rows' icon tile (`categoryIcon`), so the skeleton holds their shape. */
+/** The goal cards' icon tile (`goalIcon`), so the skeleton holds their shape. */
 const LOADING_ROW_LEADING = { size: 36, borderRadius: 10 } as const;
 
-function CategoryRow({
-  icon,
-  label,
-  color,
-  percent,
-  totalItems,
-  targetCount,
-  itemPrice,
-  isActive,
+/**
+ * One goal as an equal card: its name, round, "X of Y" in money, "N of M"
+ * items funded and its own bar. A goal the answer left out shows its name and
+ * says it has no figures: no bar, no zeros that would read as real.
+ */
+function GoalCard({
+  category,
+  goal,
+  currency,
 }: {
-  icon: string;
-  label: string;
-  color: string;
-  percent: number;
-  totalItems: number;
-  targetCount: number;
-  itemPrice: number;
-  isActive: boolean;
+  category: DonationGoal;
+  goal: DonationGoalProgress | undefined;
+  currency: string;
 }) {
   const { t } = useTranslation();
+  const theme = useTheme();
+  const config = GOAL_CATEGORY_CONFIG[category];
+  const name = t(config.labelKey);
+  const width = goal === undefined ? 0 : goalBarWidth(goal);
+
   return (
-    <View style={[styles.categoryRow, isActive && styles.categoryRowActive]}>
-      <View style={[styles.categoryIcon, { backgroundColor: color }]}>
-        <Icon name={icon} family='Ionicons' size={18} color={WHITE} />
+    <View
+      style={[styles.goalCard, { backgroundColor: theme.colors.surfaceVariant }]}
+      testID={`goal-card-${category}`}
+    >
+      <View style={[styles.goalIcon, { backgroundColor: config.color }]}>
+        <Icon name={config.icon} family='Ionicons' size={18} color={WHITE} />
       </View>
-      <View style={styles.categoryInfo}>
-        <View style={styles.categoryLabelRow}>
-          <View style={styles.categoryNameRow}>
-            <Text variant='body.small' weight='semibold' style={styles.categoryLabel}>
-              {label}
-            </Text>
-            {isActive && (
-              <View style={styles.activePill}>
-                <Text variant='badge' style={styles.activePillText}>
-                  {t('donations.active')}
-                </Text>
-              </View>
-            )}
-          </View>
-          <Text variant='body.small' style={styles.categoryCount}>
-            {t('donations.categoryCount', {
-              total: totalItems,
-              target: targetCount,
-              price: itemPrice,
-              currency: t('common.currency'),
-            })}
+      <View style={styles.goalInfo}>
+        <View style={styles.goalHeaderRow}>
+          <Text
+            variant='body.small'
+            weight='semibold'
+            style={[styles.goalName, { color: theme.colors.onSurface }]}
+          >
+            {name}
           </Text>
+          {goal !== undefined ? (
+            <Text variant='body.small' style={{ color: theme.colors.onSurfaceVariant }}>
+              {t('donations.goalRound', { round: goal.round })}
+            </Text>
+          ) : null}
         </View>
-        <View style={styles.progressTrack}>
-          <View
-            style={[
-              styles.progressFill,
-              { width: `${Math.min(percent, 100)}%`, backgroundColor: color },
-            ]}
-          />
-        </View>
-        <Text variant='body.small' style={styles.percentText}>
-          {percent.toFixed(1)}%
-        </Text>
+        {goal === undefined ? (
+          <Text variant='body.small' style={{ color: theme.colors.onSurfaceVariant }}>
+            {t('donations.goalNoFigures')}
+          </Text>
+        ) : (
+          <>
+            <Text variant='body.small' style={{ color: theme.colors.onSurface }}>
+              {t('donations.goalAmount', {
+                current: formatOfferPrice(goal.currentAmount, currency),
+                target: formatOfferPrice(goal.targetAmount, currency),
+              })}
+            </Text>
+            <View
+              style={[styles.progressTrack, { backgroundColor: theme.colors.outlineVariant }]}
+              accessibilityRole='progressbar'
+              accessibilityValue={{ min: 0, max: 100, now: Math.round(width) }}
+            >
+              <View
+                testID={`goal-bar-${category}`}
+                style={[styles.progressFill, { width: `${width}%`, backgroundColor: config.color }]}
+              />
+            </View>
+            <View style={styles.goalFooterRow}>
+              <Text variant='body.small' style={{ color: theme.colors.onSurfaceVariant }}>
+                {t('donations.goalItems', { funded: goal.itemsFunded, target: goal.targetCount })}
+              </Text>
+              {goal.roundsCompleted > 0 ? (
+                <Text variant='body.small' style={{ color: theme.colors.onSurfaceVariant }}>
+                  {t('donations.goalRoundsCompleted', { count: goal.roundsCompleted })}
+                </Text>
+              ) : null}
+            </View>
+          </>
+        )}
       </View>
     </View>
   );
@@ -166,10 +183,8 @@ export const DonationImpactScreen: React.FC = () => {
     );
   }
 
-  const progress = stats.categoryProgress ?? [];
-  // A round the old season stop left complete is not running today: no goal
-  // is active, and its cause is a goal reached, not the current campaign.
-  const running = isPoolRunning(stats);
+  // Money as every other consumer screen prints it (formatOfferPrice, the API's currency).
+  const { currency } = stats;
 
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
@@ -177,7 +192,7 @@ export const DonationImpactScreen: React.FC = () => {
         {/* Gifts waiting for their goal: the choice comes first (nothing when none waits). */}
         <GoalChoice style={styles.choice} />
 
-        {/* Hero banner */}
+        {/* Hero banner: everyone's gifts, every goal and every round. */}
         <LinearGradient
           colors={['#E8756A', '#D4547A', '#B8488E']}
           start={readingGradient(0, 1).start}
@@ -188,118 +203,62 @@ export const DonationImpactScreen: React.FC = () => {
           <Text variant='screenTitle' style={styles.heroTitle}>
             {t('donations.togetherWeGive')}
           </Text>
-          <Text variant='body.medium' style={styles.heroSubtitle}>
-            {t('donations.everyOrderContributes')}
+          <Text variant='body.medium' align='center' style={styles.heroSubtitle}>
+            {t('donations.goalsIntro')}
           </Text>
 
           <View style={styles.statsRow}>
             <View style={styles.statItem}>
               <Text variant='stat' style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit>
-                {stats.totalDonations.toFixed(2)}
+                {stats.totalGivenToGoals.toFixed(2)}
               </Text>
               <Text variant='body.small' style={styles.statLabel}>
-                {t('donations.tndRaised', { currency: t('common.currency') })}
+                {t('donations.givenToGoals', { currency })}
               </Text>
             </View>
             <View style={styles.statDivider} />
             <View style={styles.statItem}>
               <Text variant='stat' style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit>
-                {stats.mealCount}
-              </Text>
-              <Text variant='body.small' style={styles.statLabel}>
-                {t('donations.mealsFunded')}
-              </Text>
-            </View>
-            <View style={styles.statDivider} />
-            <View style={styles.statItem}>
-              <Text variant='stat' style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit>
-                {stats.contributorCount}
+                {stats.totalContributors}
               </Text>
               <Text variant='body.small' style={styles.statLabel}>
                 {t('donations.contributors')}
               </Text>
             </View>
           </View>
-
-          {/* Overall progress */}
-          <View style={styles.overallProgress}>
-            <View style={styles.overallProgressHeader}>
-              <Text variant='label.medium' weight='semibold' style={styles.overallProgressLabel}>
-                {t('donations.overallProgress')}
-              </Text>
-              <Text variant='number' weight='bold' style={styles.overallProgressPercent}>
-                {stats.progressPercentage.toFixed(1)}%
-              </Text>
-            </View>
-            <View style={styles.overallProgressTrack}>
-              <View
-                style={[
-                  styles.overallProgressFill,
-                  { width: `${Math.min(stats.progressPercentage, 100)}%` },
-                ]}
-              />
-            </View>
-            <Text variant='body.small' style={styles.overallProgressSub}>
-              {t('donations.goalProgress', {
-                current: stats.totalDonations.toFixed(2),
-                target: stats.targetAmount,
-                currency: t('common.currency'),
+          {stats.pendingAmount > 0 ? (
+            <Text variant='body.small' style={styles.waitingLine} testID='donation-impact-waiting'>
+              {t('donations.waitingForGoal', {
+                amount: formatOfferPrice(stats.pendingAmount, currency),
               })}
             </Text>
-          </View>
+          ) : null}
         </LinearGradient>
 
-        {/* Categories section */}
-        <View style={styles.categoriesSection}>
+        {/* The five goals, equal, in sequence order: none is "the" goal. */}
+        <View style={styles.goalsSection}>
           <Text
             variant='sectionTitle'
             style={[styles.headerTitleSpacing, { color: theme.colors.onBackground }]}
           >
-            {t('donations.donationCategories')}
+            {t('donations.goalsTitle')}
           </Text>
           <Text
             variant='body.small'
             style={[styles.headerSubtitleSpacing, { color: theme.colors.onSurfaceVariant }]}
           >
-            {t('donations.fundsAllocated')}
+            {t('donations.goalsBody')}
           </Text>
 
-          <View style={styles.categoriesList}>
-            {GOAL_CATEGORIES.map(key => {
-              const config = GOAL_CATEGORY_CONFIG[key];
-              const snap = progress.find(p => p.category === key);
-              return (
-                <CategoryRow
-                  key={key}
-                  icon={config.icon}
-                  label={t(config.labelKey)}
-                  color={config.color}
-                  percent={snap?.percent ?? 0}
-                  totalItems={snap?.totalItems ?? 0}
-                  targetCount={snap?.targetCount ?? 0}
-                  itemPrice={snap?.itemPrice ?? 0}
-                  isActive={running && stats.activeGoalCategory === key}
-                />
-              );
-            })}
-          </View>
-        </View>
-
-        {/* Cause card */}
-        <View style={[styles.causeCard, { backgroundColor: theme.colors.surfaceVariant }]}>
-          <Icon
-            name='ribbon-outline'
-            family='Ionicons'
-            size={20}
-            color={theme.colors.onSurfaceVariant}
-          />
-          <View style={styles.causeTextContainer}>
-            <Text variant='body.small' color='secondary'>
-              {t(running ? 'donations.currentCampaign' : 'donations.goalReached')}
-            </Text>
-            <Text variant='body.small' weight='semibold'>
-              {stats.cause}
-            </Text>
+          <View style={styles.goalsList}>
+            {GOAL_CATEGORIES.map(category => (
+              <GoalCard
+                key={category}
+                category={category}
+                goal={goalProgressOf(stats, category)}
+                currency={currency}
+              />
+            ))}
           </View>
         </View>
       </ScrollView>
@@ -335,7 +294,7 @@ const styles = StyleSheet.create({
     marginTop: sp[3],
   },
   heroSubtitle: {
-    color: WHITE_60,
+    color: WHITE_90,
     marginTop: 4,
     marginBottom: sp[5],
   },
@@ -344,7 +303,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     width: '100%',
     justifyContent: 'space-around',
-    marginBottom: sp[5],
   },
   statItem: {
     alignItems: 'center',
@@ -353,7 +311,7 @@ const styles = StyleSheet.create({
     color: WHITE,
   },
   statLabel: {
-    color: WHITE_60,
+    color: WHITE_90,
     marginTop: 2,
   },
   statDivider: {
@@ -361,118 +319,55 @@ const styles = StyleSheet.create({
     height: 28,
     backgroundColor: WHITE_20,
   },
-  overallProgress: {
-    width: '100%',
-    backgroundColor: WHITE_20,
-    borderRadius: 12,
-    padding: 14,
-  },
-  overallProgressHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 8,
-  },
-  overallProgressLabel: {
+  waitingLine: {
     color: WHITE_90,
+    marginTop: sp[3],
   },
-  overallProgressPercent: {
-    color: WHITE,
-  },
-  overallProgressTrack: {
-    height: 8,
-    backgroundColor: 'rgba(255,255,255,0.15)',
-    borderRadius: 4,
-    overflow: 'hidden',
-  },
-  overallProgressFill: {
-    height: '100%',
-    backgroundColor: WHITE,
-    borderRadius: 4,
-  },
-  overallProgressSub: {
-    color: WHITE_60,
-    marginTop: 6,
-    textAlign: textAlignEnd(),
-  },
-  categoriesSection: {
+  goalsSection: {
     padding: 16,
   },
-  categoriesList: {
+  goalsList: {
     gap: sp[3],
   },
-  categoryRow: {
+  goalCard: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     gap: sp[3],
     padding: sp[3],
     borderRadius: 12,
-    backgroundColor: 'rgba(0,0,0,0.03)',
   },
-  categoryRowActive: {
-    backgroundColor: 'rgba(232,117,106,0.08)',
-    borderWidth: 1,
-    borderColor: 'rgba(232,117,106,0.2)',
-  },
-  categoryIcon: {
+  goalIcon: {
     width: 36,
     height: 36,
     borderRadius: 10,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  categoryInfo: {
+  goalInfo: {
     flex: 1,
+    gap: sp.xs,
   },
-  categoryLabelRow: {
+  goalHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 6,
+    gap: sp.sm,
   },
-  categoryNameRow: {
+  goalName: {
+    flexShrink: 1,
+  },
+  goalFooterRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  categoryLabel: {
-    color: colorTokens.base.neutral[900],
-  },
-  activePill: {
-    backgroundColor: '#E8756A',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-  },
-  activePillText: {
-    color: WHITE,
-  },
-  categoryCount: {
-    color: colorTokens.base.neutral[700],
+    justifyContent: 'space-between',
+    gap: sp.sm,
   },
   progressTrack: {
     height: 6,
-    backgroundColor: colorTokens.base.neutral[200],
     borderRadius: 3,
     overflow: 'hidden',
   },
   progressFill: {
     height: '100%',
     borderRadius: 3,
-  },
-  percentText: {
-    color: colorTokens.base.neutral[700],
-    marginTop: 3,
-    textAlign: textAlignEnd(),
-  },
-  causeCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: sp[3],
-    marginHorizontal: 16,
-    padding: 14,
-    borderRadius: 12,
-  },
-  causeTextContainer: {
-    flex: 1,
   },
 });

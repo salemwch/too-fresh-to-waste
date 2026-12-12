@@ -8,15 +8,25 @@
  * Gifts waiting for their goal: the choice comes first, above the stats, and
  * in the error state too (it needs only the waiting gifts). The stats are
  * stubbed; the choice runs on the real hooks over the faked HTTP routes.
+ *
+ * Five goals are open at once (owner, 2026-12-11): the screen draws them as
+ * equal cards from `goals[]`, never one "Active" goal from the legacy
+ * single-pool fields.
  */
 
+import { DonationGoalCategory } from '@foodwaste/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import React from 'react';
+import { StyleSheet } from 'react-native';
 
+import i18n from '@/i18n';
+import ar from '@/i18n/locales/ar.json';
+import { donationStats, FIVE_GOALS } from '@/test-utils/donationStatsFixture';
 import { fakeDonationsServer, resetDonationsServer } from '@/test-utils/fakeDonationsApi';
 
 import en from '../../../../i18n/locales/en.json';
+import { GOAL_CATEGORIES } from '../../constants/goalCategories';
 import { ThemeProvider } from '../../../../design-system/providers';
 import { DonationImpactScreen } from '../DonationImpactScreen';
 
@@ -43,22 +53,18 @@ jest.mock('../../hooks/useDonations', () => ({
   useDonationStats: () => mockState,
 }));
 
-/** A pool as `GET /donations/stats` answers it, in `status`. */
-const pool = (status: 'active' | 'season_complete') => ({
-  totalDonations: 480,
-  targetAmount: 480,
-  mealCount: 120,
-  contributorCount: 9,
-  progressPercentage: 100,
-  status,
-  cause: 'Medicine for elderly people',
-  activeGoalCategory: 'MEDICINE',
-  currency: 'TND',
-  categoryProgress: [],
-  season: 2,
-  goalIndex: 4,
-  completedGoals: [],
-});
+const pool = () => donationStats();
+
+/** The rendered width of a goal's bar, as the style the screen sets. */
+const barWidthOf = (category: DonationGoalCategory): unknown =>
+  (
+    StyleSheet.flatten(screen.getByTestId(`goal-bar-${category}`).props['style']) as {
+      width?: unknown;
+    }
+  ).width;
+
+const cardOrder = () =>
+  screen.getAllByTestId(/^goal-card-/u).map(card => card.props['testID'] as string);
 
 let queryClient: QueryClient;
 
@@ -89,8 +95,9 @@ describe('DonationImpactScreen states', () => {
     queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     queryClient.clear();
+    await i18n.changeLanguage('en');
   });
 
   it('holds the skeleton while the first request is in flight', () => {
@@ -130,30 +137,114 @@ describe('DonationImpactScreen states', () => {
     expect(screen.queryByText(en.donations.loadFailed)).toBeNull();
   });
 
-  it('a running pool: its goal carries the "Active" pill and the cause is the current campaign', () => {
-    mockState.data = pool('active');
+  it('draws the five goals as equal cards, in sequence order, each with its own figures', () => {
+    mockState.data = pool();
 
     renderScreen();
 
-    expect(screen.getAllByText(en.donations.active)).toHaveLength(1);
-    expect(screen.getByText(en.donations.currentCampaign)).toBeTruthy();
-    expect(screen.queryByText(en.donations.goalReached)).toBeNull();
+    expect(cardOrder()).toEqual(GOAL_CATEGORIES.map(category => `goal-card-${category}`));
+    // Each card reads its own entry of goals[]: money, items and round.
+    const tshirts = within(screen.getByTestId('goal-card-TSHIRTS'));
+    expect(tshirts.getByText(en.donations.categories.TSHIRTS)).toBeTruthy();
+    expect(tshirts.getByText('120.00 TND of 400.00 TND')).toBeTruthy();
+    expect(tshirts.getByText('12 of 40 funded')).toBeTruthy();
+    expect(tshirts.getByText('Round 2')).toBeTruthy();
+    expect(tshirts.getByText(en.donations.goalRoundsCompleted_one)).toBeTruthy();
+    const medicine = within(screen.getByTestId('goal-card-MEDICINE'));
+    expect(medicine.getByText('250.00 TND of 500.00 TND')).toBeTruthy();
+    expect(medicine.getByText('10 of 20 funded')).toBeTruthy();
+    expect(medicine.getByText('Round 1')).toBeTruthy();
+    expect(medicine.queryByText(/^Reached/u)).toBeNull();
+    expect(barWidthOf(DonationGoalCategory.TSHIRTS)).toBe('30%');
+    expect(barWidthOf(DonationGoalCategory.MEDICINE)).toBe('50%');
   });
 
-  /*
-   * The pool never ends (owner, 2026-11-18): only a pool stored before the
-   * endless rounds can still be season_complete, and the next donation
-   * continues it. Until then it is not shown as running today.
-   */
-  it('a completed round (legacy season_complete): no "Active" pill, its goal reads as reached', () => {
-    mockState.data = pool('season_complete');
+  it('marks no goal as "the" goal and shows nothing of the legacy single pool', () => {
+    mockState.data = pool();
 
     renderScreen();
 
-    expect(screen.queryByText(en.donations.active)).toBeNull();
-    expect(screen.queryByText(en.donations.currentCampaign)).toBeNull();
-    expect(screen.getByText(en.donations.goalReached)).toBeTruthy();
-    expect(screen.getByText('Medicine for elderly people')).toBeTruthy();
+    // The hero: the all-time totals, not the AUTO goal's pool.
+    expect(screen.getByText('815.30')).toBeTruthy();
+    expect(screen.getByText('42')).toBeTruthy();
+    expect(screen.queryByText('987.65')).toBeNull();
+    expect(screen.queryByText('99')).toBeNull();
+    expect(screen.queryByText('Legacy single-pool cause')).toBeNull();
+    expect(screen.queryByText('Active')).toBeNull();
+    // Every card has the same style: none is set apart.
+    const looks = screen
+      .getAllByTestId(/^goal-card-/u)
+      .map(card => JSON.stringify(StyleSheet.flatten(card.props['style'])));
+    expect(new Set(looks).size).toBe(1);
+  });
+
+  it('a goal left out of the answer shows its name and no figures, never zeros', () => {
+    mockState.data = donationStats({
+      goals: FIVE_GOALS.filter(goal => goal.category !== DonationGoalCategory.PANTS),
+    });
+
+    renderScreen();
+
+    const pants = within(screen.getByTestId('goal-card-PANTS'));
+    expect(pants.getByText(en.donations.categories.PANTS)).toBeTruthy();
+    expect(pants.getByText(en.donations.goalNoFigures)).toBeTruthy();
+    expect(pants.queryByText(/TND/u)).toBeNull();
+    expect(pants.queryByText(/funded/u)).toBeNull();
+    expect(pants.queryByText(/Round/u)).toBeNull();
+    expect(screen.queryByTestId('goal-bar-PANTS')).toBeNull();
+    // The others keep their figures.
+    expect(screen.getAllByText(/funded$/u)).toHaveLength(4);
+  });
+
+  it('a malformed goals answer shows the five names without figures', () => {
+    mockState.data = donationStats({ goals: undefined as never });
+
+    renderScreen();
+
+    expect(screen.getAllByText(en.donations.goalNoFigures)).toHaveLength(5);
+    expect(screen.queryAllByTestId(/^goal-bar-/u)).toHaveLength(0);
+  });
+
+  it('a goal with a few millimes draws a visible sliver; a goal with none draws nothing', () => {
+    mockState.data = pool();
+
+    renderScreen();
+
+    // SHOES: 0.30 TND of 800 (0.04%) - a bar under one pixel would read as empty.
+    expect(barWidthOf(DonationGoalCategory.SHOES)).toBe('1.5%');
+    expect(barWidthOf(DonationGoalCategory.CHILDREN_STUDIES)).toBe('0%');
+  });
+
+  it('says the money still waiting for its goal, and nothing when none waits', () => {
+    mockState.data = donationStats({ pendingAmount: 3.5 });
+    renderScreen();
+    expect(screen.getByTestId('donation-impact-waiting')).toHaveTextContent(
+      '3.50 TND waiting for its goal',
+    );
+    screen.unmount();
+
+    mockState.data = pool();
+    renderScreen();
+    expect(screen.queryByTestId('donation-impact-waiting')).toBeNull();
+  });
+
+  it('reads in Arabic: the goals in sequence order, every figure in Arabic copy', async () => {
+    await i18n.changeLanguage('ar');
+    mockState.data = pool();
+
+    renderScreen();
+
+    expect(screen.getByText(ar.donations.goalsTitle)).toBeTruthy();
+    expect(cardOrder()).toEqual(GOAL_CATEGORIES.map(category => `goal-card-${category}`));
+    const tshirts = within(screen.getByTestId('goal-card-TSHIRTS'));
+    expect(tshirts.getByText(ar.donations.categories.TSHIRTS)).toBeTruthy();
+    // Money as every consumer price and push prints it: the API's currency, in every locale.
+    expect(tshirts.getByText('120.00 TND من 400.00 TND')).toBeTruthy();
+    expect(tshirts.getByText('تم تمويل 12 من 40')).toBeTruthy();
+    expect(tshirts.getByText('الجولة 2')).toBeTruthy();
+    expect(tshirts.getByText(ar.donations.goalRoundsCompleted_one)).toBeTruthy();
+    // No English copy left on the screen.
+    expect(screen.queryByText(/funded|Round| of /u)).toBeNull();
   });
 
   it('retries the request from the error state', () => {
@@ -167,7 +258,7 @@ describe('DonationImpactScreen states', () => {
 
   it('puts the goal choice first, above the stats, when gifts wait', async () => {
     resetDonationsServer(WAITING);
-    mockState.data = pool('active');
+    mockState.data = pool();
 
     renderScreen();
 
@@ -191,7 +282,7 @@ describe('DonationImpactScreen states', () => {
   });
 
   it('shows no choice when nothing waits', async () => {
-    mockState.data = pool('active');
+    mockState.data = pool();
 
     renderScreen();
 

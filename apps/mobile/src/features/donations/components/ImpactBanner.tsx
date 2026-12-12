@@ -1,9 +1,11 @@
+import { formatOfferPrice } from '@foodwaste/shared';
 import React, { memo, useCallback } from 'react';
 import { readingGradient } from '@/utils/rtl';
 import { useTranslation } from 'react-i18next';
 import { View, StyleSheet, Pressable, Image } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 
+import { GOAL_CATEGORIES } from '../constants/goalCategories';
 import { useDonationStats } from '../hooks/useDonations';
 import { Icon, Text } from '@/design-system/components/atoms';
 import { colorTokens } from '@/design-system/tokens/colors';
@@ -52,9 +54,9 @@ const ImpactBannerComponent: React.FC<ImpactBannerProps> = ({ onExpand }) => {
     return <SkeletonImpactBanner />;
   }
 
-  const totalDonations = stats.totalDonations ?? 0;
-  const contributorCount = stats.contributorCount ?? 0;
-  const currency = stats.currency ?? 'TND';
+  // Everyone's gifts to the five goals, every round, and everyone who gave:
+  // the all-time totals, not one goal's pool (five goals are open at once).
+  const given = formatOfferPrice(stats.totalGivenToGoals, stats.currency);
 
   return (
     <View style={styles.container}>
@@ -94,15 +96,15 @@ const ImpactBannerComponent: React.FC<ImpactBannerProps> = ({ onExpand }) => {
             </Text>
             <Text variant='body.small' style={styles.amountLine} numberOfLines={1}>
               <Text variant='body.small' weight='bold' style={styles.amount}>
-                {totalDonations.toFixed(2)} {currency}
+                {given}
               </Text>
               <Text variant='body.small' style={styles.amountSuffix}>
                 {' '}
-                {t('home.raisedSoFar')}
+                {t('home.forGoals', { count: GOAL_CATEGORIES.length })}
               </Text>
             </Text>
             <Text variant='body.small' style={styles.contributorLine} numberOfLines={1}>
-              {t('home.contributorCount', { count: contributorCount })}
+              {t('home.contributorCount', { count: stats.totalContributors })}
             </Text>
           </View>
 

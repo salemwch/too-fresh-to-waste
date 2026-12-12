@@ -46,6 +46,12 @@ jest.mock('@/features/voting/components/VotingLiveDot', () => ({
   },
 }));
 
+/** Whether a vote is open: the dot above is a stub, the tab name reads this. */
+let mockVotingLive = false;
+jest.mock('@/features/voting/hooks/useIsVotingLive', () => ({
+  useIsVotingLive: () => mockVotingLive,
+}));
+
 // The waiting-gifts number runs on the real hooks over the faked HTTP routes.
 jest.mock('@/services/apiClient', () => ({
   ...jest.requireActual<Record<string, unknown>>('@/services/apiClient'),
@@ -109,6 +115,7 @@ const withDirection = (isRTL: boolean, run: () => void): void => {
 };
 
 beforeEach(() => {
+  mockVotingLive = false;
   mockReducedMotion.mockReturnValue(false);
   resetDonationsServer();
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -645,5 +652,31 @@ describe('FloatingTabBar - the waiting gifts on the Profile tab (owner, 2026-12-
     expect(queryByTestId('pending-gifts-badge')).toBeNull();
     expect(within(getByTestId('tab-Profile')).getByTestId('voting-live-dot')).toBeTruthy();
     expect(getByTestId('tab-Profile').props['accessibilityLabel']).toBe('Profile label');
+  });
+
+  // The dot's own label is never read inside the tab's Pressable: the tab says it.
+  it('says the live vote in the Profile tab name when nothing waits', async () => {
+    mockVotingLive = true;
+    const { getByTestId } = renderBar(0);
+
+    await waitFor(() =>
+      expect(queryClient.getQueryState(['donations', 'me', 'pending'])?.status).toBe('success'),
+    );
+    expect(getByTestId('tab-Profile').props['accessibilityLabel']).toBe(
+      `Profile label, ${en.voting.a11yVotingActive}`,
+    );
+    expect(getByTestId('tab-Home').props['accessibilityLabel']).toBe('Home label');
+  });
+
+  it('says only the waiting gifts when a vote is live too: one mark, one phrase', async () => {
+    mockVotingLive = true;
+    resetDonationsServer(waiting(2));
+    const { getByTestId } = renderBar(0);
+
+    await waitFor(() =>
+      expect(getByTestId('tab-Profile').props['accessibilityLabel']).toBe(
+        `Profile label, ${en.donations.choice.badgeA11y_other.replace('{{count}}', '2')}`,
+      ),
+    );
   });
 });

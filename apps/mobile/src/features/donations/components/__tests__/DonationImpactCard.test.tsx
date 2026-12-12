@@ -13,6 +13,8 @@ import React from 'react';
 import { ThemeProvider } from '@/design-system/providers';
 import i18n from '@/i18n';
 import ar from '@/i18n/locales/ar.json';
+import en from '@/i18n/locales/en.json';
+import { donationStats } from '@/test-utils/donationStatsFixture';
 import { fakeDonationsServer, resetDonationsServer } from '@/test-utils/fakeDonationsApi';
 
 import { DonationImpactCard } from '../DonationImpactCard';
@@ -114,5 +116,22 @@ describe('DonationImpactCard notice', () => {
         .replace('{{amount}}', '0.14 TND')
         .replace('{{count}}', '24'),
     );
+  });
+});
+
+describe('DonationImpactCard hearts', () => {
+  // Five goals open at once: everyone who gave to any goal, all time, not the
+  // contributors of the one pool the legacy fields describe.
+  it('counts everyone who ever gave, from the all-time total', async () => {
+    fakeDonationsServer.otherGet = url =>
+      url.endsWith('/donations/stats')
+        ? Promise.resolve({ data: { status: 200, message: 'ok', data: donationStats() } })
+        : new Promise(() => undefined);
+    renderCard();
+
+    expect(
+      await screen.findByText(en.donations.heartsJoined_other.replace('{{count}}', '42')),
+    ).toBeTruthy();
+    expect(screen.queryByText(/99/u)).toBeNull();
   });
 });

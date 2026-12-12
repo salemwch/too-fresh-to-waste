@@ -20,6 +20,7 @@ import React from 'react';
 import { ThemeProvider } from '@/design-system/providers';
 import { SOCIAL_POST_BOX_KEY } from '@/features/loyalty/hooks/useSocialPostBox';
 import en from '@/i18n/locales/en.json';
+import { donationStats } from '@/test-utils/donationStatsFixture';
 
 import { OrderDetailsScreen } from '../OrderDetailsScreen';
 
@@ -54,12 +55,10 @@ jest.mock('../../services/ordersService', () => ({
 
 jest.mock('@/utils/toast', () => ({ showSuccessToast: jest.fn() }));
 
-/** The shown pool's status: `active`, or a round left `season_complete` before the endless rounds. */
-let mockPoolStatus = 'active';
+/** `GET /donations/stats`; undefined while it has not answered. */
+let mockDonationStats: unknown;
 jest.mock('@/features/donations', () => ({
-  useDonationStats: () => ({
-    data: { totalDonations: 1240.5, mealCount: 413, status: mockPoolStatus },
-  }),
+  useDonationStats: () => ({ data: mockDonationStats }),
 }));
 
 // The link box, through the real service: only the HTTP client is faked.
@@ -291,7 +290,7 @@ beforeEach(() => {
   mockForgetListeners.clear();
   mockMarked.length = 0;
   mockBox = null;
-  mockPoolStatus = 'active';
+  mockDonationStats = donationStats();
 });
 
 afterEach(() => {
@@ -342,18 +341,17 @@ describe.each(Object.values(OrderStatus).filter(status => CAN_REVIEW[status]))(
           `donation=${JSON.stringify({
             amount: 0.12,
             currency: 'TND',
-            together: { total: 1240.5, meals: 413 },
+            together: { total: 815.3 },
           })}`,
         ),
       ).toBeTruthy();
     });
 
-    // The pool never ends (owner, 2026-11-18): a round still shown as
-    // season_complete is not running, so this order's gift is not in its
-    // total. The thank-you stays; the "together" line does not.
-    it('already reviewed with a donation, the fund showing a completed round: thanks, without a "together" total', async () => {
+    // Five goals open at once (owner, 2026-12-11): the together line is the
+    // all-time total given to them, never the legacy pool of the AUTO goal.
+    it('already reviewed with a donation, the stats not answered yet: thanks, without a "together" total', async () => {
       mockFlags.add('reviewed_orders:order-1');
-      mockPoolStatus = 'season_complete';
+      mockDonationStats = undefined;
       await renderWith(status, 0.12);
 
       await pastAutoPrompt();

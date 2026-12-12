@@ -51,6 +51,7 @@ import { spacingTokens } from '@/design-system/tokens/spacing';
 import { PendingGiftsBadge } from '@/features/donations/components/PendingGiftsBadge';
 import { usePendingDonations } from '@/features/donations/hooks/useDonations';
 import { VotingLiveDot } from '@/features/voting/components/VotingLiveDot';
+import { useIsVotingLive } from '@/features/voting/hooks/useIsVotingLive';
 import { useIsKeyboardShown } from '@/hooks/useIsKeyboardShown';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 
@@ -247,9 +248,11 @@ const FloatingTabBarComponent = ({
 
   const { barBottom, containerHeight } = getFloatingTabBarLayout({ bottomInset: insets.bottom });
 
-  // The Profile tab's red number is drawn by PendingGiftsBadge; the tab says it
-  // too, because a tab's own label is all a screen reader reads of it.
+  // The Profile tab's red number (PendingGiftsBadge) and, when no gift waits,
+  // its live-vote dot: the tab says whichever is drawn, because a tab's own
+  // label is all a screen reader reads of it.
   const pendingGifts = usePendingDonations().data?.count ?? 0;
+  const votingLive = useIsVotingLive();
 
   const handlePress = useCallback(
     (routeKey: string, routeName: string, isFocused: boolean) => {
@@ -325,10 +328,13 @@ const FloatingTabBarComponent = ({
            * fallback widens the type to `{}` and loses `title` entirely.
            */
           const label = descriptors[route.key]?.options.title ?? route.name;
-          const a11yLabel =
-            route.name === 'Profile' && pendingGifts > 0
-              ? `${label}, ${t('donations.choice.badgeA11y', { count: pendingGifts })}`
-              : label;
+          // The same precedence as the icon: waiting gifts win over the live vote.
+          let a11yLabel = label;
+          if (route.name === 'Profile' && pendingGifts > 0) {
+            a11yLabel = `${label}, ${t('donations.choice.badgeA11y', { count: pendingGifts })}`;
+          } else if (route.name === 'Profile' && votingLive) {
+            a11yLabel = `${label}, ${t('voting.a11yVotingActive')}`;
+          }
           const ink = isFocused ? theme.colors.primary : theme.colors.onSurfaceVariant;
 
           return (
