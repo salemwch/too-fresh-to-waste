@@ -164,57 +164,69 @@ UserDonations stay as they are (allocated).
 
 ## Tasks & Acceptance
 
+Paused 2026-12-12 at the owner's request (token use). Branch
+`feat/donation-goal-choice`, 24 commits ahead of master, working tree clean, not
+pushed, no PR. Nothing below is half-written: the two stopped agents had changed
+no file.
+
+### Done
+
 - [x] B1 (de3b08a2, 2a8c4743) backend: model, credit loop, completion, choice,
-      sweep, refund, deletion, points, stats, admin, other readers, migration;
-      real-MongoDB specs red first; `check:all`
+      sweep, refund, deletion, points, stats, admin, other readers, migration
+      `20261211-01`; real-MongoDB specs red first
 - [x] S shared types and `openapi.json` regenerated
-- [x] M1 (29a39856) mobile badge, card notice, GoalChoice on DonationImpact and
-      in the post-pickup sheet. No mobile points-donation screen exists: the
-      only `POST /loyalty/donate` caller is the web merchant loyalty page, so
-      the goal picker there is W.
-- [ ] M2 mobile: DonationImpact five equal goals and ImpactBanner from
-      `goals[]`; HomeScreen invalidates a shared key, not the literal;
-      VotingLiveDot's label is read inside the tab label; knip on
-      `fakeDonationsApi` `NONE_PENDING`; `DONATION_NOTHING_PENDING` in the
-      packages/shared client list (registration chain)
-- [ ] M mobile (umbrella): badge, card notice, choice component in three places,
-      DonationImpact five goals; en/fr/ar; `test`, `type-check`
-- [ ] B2 backend follow-ups: admin prices in toFundedItems, contributors
-      decremented on refund, stats index-backed and cached, one season map, k6
-      scenario 5, DONATION_NOTHING_PENDING in the shared client list
-- [ ] W1 web humanity page (live goals, letter, thank-you card, partners)
-- [ ] W2 web admin donations per goal (no reset, no active-goal move), merchant
-      community / wins / store fund per goal, the merchant loyalty points
-      donation picks a goal, web tier colours to the owner's set as tokens
-- [ ] W web (umbrella): humanity page, admin, merchant pages; en/fr/ar; gates
-- [x] A (12155946) web audit (2026-12-11; gates were green, 7681 tests): fix the
-      fr/ar 404 blog link on how-to-collect, the French title on en/ar
-      parcless-bag, the missing titles on login and merchant-signup, the 404
-      page without h1 or title, the missing (marketing) error.tsx, the raw hex
-      on ParclessBagClient (humanity page hex goes with its rewrite). Done
-      2026-12-11 (uncommitted), plus the fr parcless description cut to 145
-      characters.
-- [x] H (12155946: 88 -> 19 allowlisted values in code, ratchet
-      `raw-hex.ratchet.test.ts`) raw hex in web: 88 left in 22 files
-      (DESIGN.md's "221" is stale). Allowed: `globals.css` token definitions and
-      the documented `BRAND_PRIMARY_HEX` places (global-error, not-found,
-      silent-refresh, chunk-error-boundary, brand-colors). Move the rest to
-      tokens (Footer, parcless-bag.css, merchant-signup.css, loyalty.ts,
-      sections, dashboard pages, driver-fleet-map via `tokenColor`), add a
-      ratchet test so none come back, update DESIGN.md §19-E11 and the audit
-      count.
-- [ ] T (owner 2026-12-11: the app's set for both - bronze #B87333->#CD7F32,
-      silver #C0C0C0->#E8E8E8, gold #FFD700->#DAA520, platinum #1A1A2E->#16213E
-      with white text) loyalty tier colours: web `types/loyalty.ts` and mobile
-      `loyalty/constants/tiers.ts` disagree (platinum light grey on web, dark
-      navy on mobile) and neither is a token: owner picks one palette, then a
-      DESIGN.md §20 addition shared by both apps
-- [x] G (done 2026-12-11: gold fill, primary outline, labelled) admin offers
-      featured star (`text-gold` on white) is under 3:1 for a non-text mark
-      (WCAG 1.4.11)
-- [ ] Remove the humanity-mission `#ff7973` allowlist entry with the page
-      rewrite
-- [ ] Review lenses once; full gates; PR
+- [x] B2 (6477c3ff) stats cached 60 s with invalidation, index-backed totals,
+      contributors removed on refund, migration `20261212-01` (contributor rows
+      from gifts), admin prices in fund ledger / store fund / merchant wins, one
+      season map, k6 concurrent choices, `GOAL_SEQUENCE` and
+      `DONATION_CHOICE_ERROR_CODES` in packages/shared
+- [x] M1 (29a39856) mobile Profile badge, impact card notice, GoalChoice on
+      DonationImpact and in the post-pickup sheet
+- [x] M2 (abd49774) mobile five equal goals, Home banner / card / after-pickup
+      on all-time totals, shared stats key, vote-live tab label, donation money
+      via `formatOfferPrice`
+- [x] W1 (ccbd07b2) web Humanity Mission page: founder letter ar/fr/en signed
+      Founder, five live goals (ISR 5 min) with ink drawings (DESIGN.md §13.16,
+      §19-E57), thank-you card, partners copy, hero image / pledge / pillars /
+      `#ff7973` removed, DonateAction schema copy corrected
+- [x] A, H (12155946) web audit fixes and raw hex to tokens
+- [x] G (89c29f04) admin offers featured star contrast and label
+
+### Not done yet (resume here, in this order)
+
+- [ ] W2 web (apps/web only):
+  - admin donations page per goal: edit item price and count for the five goals
+    (`PATCH /admin/donations/pool` `categoryPricing`), history by goal; remove
+    every call to the removed `POST /admin/donations/pool/reset` and the removed
+    PATCH fields (grep `pool/reset`, `activeGoalCategory`, `targetAmount`,
+    `restart`). **The web build calls removed routes until this is done: do not
+    merge before it.**
+  - merchant community / wins / store fund per goal, waiting gifts shown as
+    waiting (`waitingTnd`)
+  - merchant loyalty page (`loyalty-page.tsx`, the only `POST /loyalty/donate`
+    caller): the giver picks the goal
+  - web uses `GOAL_SEQUENCE` (goals-model.ts, admin list) and the shared enum in
+    `types/dashboard.ts`; `DONATION_CHOICE_ERROR_CODES` mapped
+  - T tier colours: DESIGN.md §20 tier tokens, web `types/loyalty.ts` to the
+    owner's set (above), parity test against mobile `tiers.ts`
+- [ ] B3 backend + mobile leftovers:
+  - merchant-wins `season` 5-min cache invalidated on fund changes
+  - refund contributor removal also sees points gifts in that pool
+  - committed k6 fixtures carry `donationGoal` (rerun the seed)
+  - `verify:indexes:strict` on the local DB incl. `contributors_by_user`
+  - mobile `choiceError.ts` uses `DONATION_CHOICE_ERROR_CODES`;
+    `goalCategories.ts` built from `GOAL_SEQUENCE`
+- [ ] Review lenses once over the whole branch (adversarial-review.md)
+- [ ] Gates: backend `check:all`, `test:db:local` (DB code changed),
+      `pnpm     type-check`, web `check:design` + `check:bundle`, mobile
+      `test` + `check:release-bundle`, `check:lockfile`
+- [ ] One PR; at deploy the release step runs migrations `20261211-01`,
+      `20261212-01` and builds 5 indexes (production DB change: owner's go)
+
+### Known after deploy
+
+- Recheck the live 404 h1 (not reproduced in code).
+- Deploy window: the old version may credit any of the five ACTIVE pools.
 
 ## Decisions
 
