@@ -77,6 +77,7 @@ import { CommissionService } from '../../src/payments/services/commission.servic
 import { COMMISSION_MOMENT_EXPR } from '../../src/merchant-sales/merchant-sales.expressions';
 import { createMemoryStatsCache } from '../helpers/memory-stats-cache';
 import { requireMongoTestUri } from '../helpers/mongo-test-uri';
+import { passThroughCache } from '../helpers/pass-through-cache';
 import { OrdersService } from '../../src/orders/order.service';
 import {
   OrderSchema,
@@ -328,6 +329,7 @@ describe('Pickup and admin refund - events, commission and charity against a rea
       poolContributorModel: contributorModel,
       donationsQueue: { add: jest.fn().mockResolvedValue(undefined) },
       cronLock: { runExclusive: jest.fn() },
+      cache: passThroughCache(),
       logger: noopLogger(),
     });
 

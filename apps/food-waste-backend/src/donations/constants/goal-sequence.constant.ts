@@ -1,12 +1,8 @@
-import { DonationGoalCategory } from '@foodwaste/shared';
+import { DonationGoalCategory, GOAL_SEQUENCE } from '@foodwaste/shared';
 
-export const GOAL_SEQUENCE: readonly DonationGoalCategory[] = [
-  DonationGoalCategory.TSHIRTS,
-  DonationGoalCategory.PANTS,
-  DonationGoalCategory.SHOES,
-  DonationGoalCategory.CHILDREN_STUDIES,
-  DonationGoalCategory.MEDICINE,
-] as const;
+// The order itself is `GOAL_SEQUENCE` in @foodwaste/shared, next to the enum:
+// one list for the backend, web and mobile. What the backend derives from it
+// stays here.
 
 export function getGoalIndex(category: DonationGoalCategory): number {
   return GOAL_SEQUENCE.indexOf(category);

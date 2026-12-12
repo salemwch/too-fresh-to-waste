@@ -18,6 +18,7 @@ import mongoose, { Connection, Types } from 'mongoose';
 
 import { assertFetchContract } from '../../../test/helpers/api-contract';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
+import { passThroughCache } from '../../../test/helpers/pass-through-cache';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { createAppValidationPipe } from '../../common/errors/validation-pipe';
 import { AllExceptionsFilter } from '../../common/filters/all-exceptions.filter';
@@ -59,6 +60,7 @@ describe('GET /merchant-wins (real MongoDB, HTTP)', () => {
   let donations: DonationsService;
   let fundLedger: FundLedgerService;
   let donationPoolModel: mongoose.Model<unknown>;
+  let snapshotModel: mongoose.Model<unknown>;
 
   const signedIn: CanActivate = {
     canActivate: (ctx: ExecutionContext) => {
@@ -122,7 +124,7 @@ describe('GET /merchant-wins (real MongoDB, HTTP)', () => {
     const establishmentModel = connection.model('Establishment', EstablishmentSchema);
     const userDonationModel = connection.model('UserDonation', UserDonationSchema);
     donationPoolModel = connection.model('DonationPool', DonationPoolSchema) as never;
-    const snapshotModel = connection.model('DonationPoolSnapshot', DonationPoolSnapshotSchema);
+    snapshotModel = connection.model('DonationPoolSnapshot', DonationPoolSnapshotSchema) as never;
 
     const sales = Object.create(MerchantSalesService.prototype) as MerchantSalesService;
     Object.assign(sales, {
@@ -143,9 +145,14 @@ describe('GET /merchant-wins (real MongoDB, HTTP)', () => {
       snapshotModel,
       userDonationModel,
       poolContributorModel: connection.model('PoolContributor', PoolContributorSchema),
+      cache: passThroughCache(),
       logger: { warn: jest.fn(), log: jest.fn(), error: jest.fn(), debug: jest.fn() },
     });
-    fundLedger = new FundLedgerService(userDonationModel as never, establishmentModel as never);
+    fundLedger = new FundLedgerService(
+      userDonationModel as never,
+      establishmentModel as never,
+      snapshotModel as never,
+    );
     const service = new MerchantWinsService(
       sales,
       sustainability,
@@ -519,6 +526,55 @@ describe('GET /merchant-wins (real MongoDB, HTTP)', () => {
       nextItemProgress: 40,
       contributed: true,
     });
+  });
+
+  it("the shop's part at the price the admin set: items and progress move with it", async () => {
+    // Trousers made 10 TND (default 15), t-shirts 7.5 (default 10).
+    await snapshotModel.updateOne(
+      { category: DonationGoalCategory.PANTS },
+      { $set: { itemPrice: 10 } },
+    );
+    await snapshotModel.updateOne(
+      { category: DonationGoalCategory.TSHIRTS },
+      { $set: { itemPrice: 7.5 } },
+    );
+    try {
+      const { data } = await wins('', OWNER);
+
+      // 15 TND of t-shirts at 7.5: two. 6 of the 10 TND a pair costs: 60%.
+      expect((data['fund'] as Json)['mine']).toEqual({
+        totalItems: 2,
+        items: [{ category: DonationGoalCategory.TSHIRTS, count: 2 }],
+        nextItemProgress: 60,
+        contributed: true,
+      });
+    } finally {
+      await snapshotModel.updateOne(
+        { category: DonationGoalCategory.PANTS },
+        { $set: { itemPrice: 15 } },
+      );
+      await snapshotModel.updateOne(
+        { category: DonationGoalCategory.TSHIRTS },
+        { $set: { itemPrice: 10 } },
+      );
+    }
+  });
+
+  it('the goal prices unreadable: no shop part, the rest of the page stands', async () => {
+    // Both the ledger and the progress bar read the prices.
+    const prices = jest
+      .spyOn(fundLedger, 'itemPrices')
+      .mockRejectedValue(new Error('snapshots lost'));
+    try {
+      const { status, data } = await wins('', OWNER);
+
+      expect(status).toBe(200);
+      expect(data['earned']).toBe(24);
+      expect((data['fund'] as Json)['mine']).toBeNull();
+      expect((data['fund'] as Json)['season']).not.toBeNull();
+    } finally {
+      prices.mockRestore();
+    }
   });
 
   it('the fund unreadable: the season is null and the rest of the page stands', async () => {

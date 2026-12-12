@@ -4,6 +4,7 @@ import {
   UserStatus,
   isPublicSlug,
   type DonationGoalCategory,
+  GOAL_SEQUENCE,
 } from '@foodwaste/shared';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
@@ -15,7 +16,6 @@ import { publicNameOf } from '../common/utils/public-name.util';
 import { TimezoneUtil } from '../common/utils/timezone.util';
 import {
   GOAL_BENEFICIARY,
-  GOAL_SEQUENCE,
   type GoalBeneficiary,
 } from '../donations/constants/goal-sequence.constant';
 import {

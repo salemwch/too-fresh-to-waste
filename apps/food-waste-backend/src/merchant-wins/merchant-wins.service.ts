@@ -1,20 +1,22 @@
-import { DonationGoalCategory } from '@foodwaste/shared';
+import { DonationGoalCategory, GOAL_SEQUENCE } from '@foodwaste/shared';
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 
 import { CacheService } from '../common/services/cache.service';
-import { GOAL_SEQUENCE } from '../donations/constants/goal-sequence.constant';
 import { DonationsService } from '../donations/donations.service';
-import { DEFAULT_CATEGORY_PRICES } from '../donations/interfaces/donation.interface';
 import { DonationPoolStatus } from '../donations/schemas/donation-pool.schema';
 import { UserDonation, type UserDonationDocument } from '../donations/schemas/user-donation.schema';
+import { nextItemPercent } from '../donations/utils/goal-pools.util';
 import { Establishment } from '../establishments/schemas/establishment.schema';
 import { MerchantSalesService } from '../merchant-sales/merchant-sales.service';
 import type { SalesPeriod } from '../merchant-sales/merchant-sales.period';
 import type { SalesScope } from '../merchant-sales/merchant-sales.scope';
 import type { FundLedgerResponse } from '../sustainability/dto/sustainability.dto';
-import { FundLedgerService } from '../sustainability/services/fund-ledger.service';
+import {
+  FundLedgerService,
+  type GoalItemPrices,
+} from '../sustainability/services/fund-ledger.service';
 import { SustainabilityService } from '../sustainability/services/sustainability.service';
 import type {
   MerchantWinsResponseDto,
@@ -69,13 +71,14 @@ export class MerchantWinsService {
 
   async wins(scope: SalesScope, period: SalesPeriod): Promise<MerchantWinsResponseDto> {
     const now = new Date();
-    const [summary, customers, tier, shops, ledger, season] = await Promise.all([
+    const [summary, customers, tier, shops, ledger, season, prices] = await Promise.all([
       this.sales.summary(scope, period, now),
       this.sales.customersAndBags(scope, period, now),
       this.sustainability.getEsgTier(scope),
       this.shopsInScope(scope),
       this.ledgerFor(scope),
       this.season(),
+      this.itemPrices(),
     ]);
 
     const result: MerchantWinsResponseDto = {
@@ -106,7 +109,7 @@ export class MerchantWinsService {
         })),
       } satisfies WinsMilestonesDto,
       fund: {
-        mine: ledger ? mineOf(ledger, season) : null,
+        mine: ledger ? mineOf(ledger, season, prices) : null,
         season,
       },
     };
@@ -136,6 +139,20 @@ export class MerchantWinsService {
       .lean<ScopedShop[]>()
       .exec();
     return shops;
+  }
+
+  /**
+   * Each goal's item price as the admin set it, the one the ledger counts
+   * items at. Null when it cannot be read: the bar then shows no progress.
+   */
+  private async itemPrices(): Promise<GoalItemPrices | null> {
+    try {
+      const prices = await this.fundLedger.itemPrices();
+      return prices;
+    } catch (error) {
+      this.logger.warn(`Goal prices unavailable for My wins: ${(error as Error).message}`);
+      return null;
+    }
   }
 
   /**
@@ -223,16 +240,19 @@ function ratingOf(shops: ScopedShop[]): WinsRatingDto | null {
 /**
  * The shop's own part: items funded, and how far its sales are toward the
  * next item in the category the fund is buying now (0-99), at the price the
- * ledger counts whole items with (`DEFAULT_CATEGORY_PRICES`), so the count
- * and the bar never disagree.
+ * ledger counts whole items with (the admin's, `prices`), so the count and
+ * the bar never disagree.
  */
-function mineOf(ledger: FundLedgerResponse, season: WinsFundSeasonDto | null): WinsFundMineDto {
+function mineOf(
+  ledger: FundLedgerResponse,
+  season: WinsFundSeasonDto | null,
+  prices: GoalItemPrices | null,
+): WinsFundMineDto {
   const amount = season
     ? (ledger.items.find(i => i.category === season.activeCategory)?.amountTnd ?? 0)
     : 0;
-  const price = season ? (DEFAULT_CATEGORY_PRICES[season.activeCategory]?.itemPrice ?? 0) : 0;
-  const nextItemProgress =
-    price > 0 ? Math.min(99, Math.floor(((amount % price) / price) * 100)) : 0;
+  const price = season ? (prices?.[season.activeCategory] ?? 0) : 0;
+  const nextItemProgress = nextItemPercent(amount, price);
   return {
     totalItems: ledger.totalItems,
     items: fundedInGoalOrder(ledger.items),

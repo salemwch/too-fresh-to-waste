@@ -17,7 +17,7 @@
  *
  *   pnpm --filter @foodwaste/backend test:db:local src/donations/__tests__/donation-choice
  */
-import { DonationGoalCategory, UserRole } from '@foodwaste/shared';
+import { DonationGoalCategory, UserRole, GOAL_SEQUENCE } from '@foodwaste/shared';
 import {
   type CanActivate,
   type ExecutionContext,
@@ -28,6 +28,7 @@ import { Test } from '@nestjs/testing';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
+import { passThroughCache } from '../../../test/helpers/pass-through-cache';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { AdminUserDeletedEvent } from '../../common/events/admin-user.events';
 import { createAppValidationPipe } from '../../common/errors/validation-pipe';
@@ -38,7 +39,6 @@ import {
   PlatformTransactionSchema,
   type PlatformTransactionDocument,
 } from '../../payments/schemas/platform-transaction.schema';
-import { GOAL_SEQUENCE } from '../constants/goal-sequence.constant';
 import { DonationsController } from '../donations.controller';
 import { CHOICE_SWEEP_BATCH, DonationsService } from '../donations.service';
 import { AdminUserEventsListener } from '../listeners/admin-user-events.listener';
@@ -137,6 +137,7 @@ describe('The choice of a gift’s goal (real MongoDB, HTTP)', () => {
       { add: jest.fn().mockResolvedValue(undefined) } as never,
       { runExclusive: jest.fn() } as unknown as CronLockService,
       contributorModel,
+      passThroughCache(),
     );
 
     const moduleRef = await Test.createTestingModule({
@@ -408,6 +409,192 @@ describe('The choice of a gift’s goal (real MongoDB, HTTP)', () => {
       expect(await gift(fine)).toMatchObject({ allocation: DonationAllocation.AUTO });
       expect(await service.runChoiceSweep()).toBe(1);
       expect(await gift(failing)).toMatchObject({ allocation: DonationAllocation.AUTO });
+    });
+  });
+
+  describe('a refund and the contributors', () => {
+    const orderOf = async (id: Types.ObjectId): Promise<Types.ObjectId> => {
+      const stored = await gift(id);
+      return stored?.orderId as Types.ObjectId;
+    };
+    const rowsOf = (poolId: unknown) => contributorModel.countDocuments({ poolId });
+
+    it('the last gift of a customer in a pool refunded: no longer one of its contributors', async () => {
+      const id = await record(0.4);
+      await record(0.3, OTHER);
+      // The other customer first: their row is the pool's first, and stays.
+      caller = { userId: OTHER.toString(), role: UserRole.CONSUMER };
+      await choose({ category: PANTS });
+      caller = { userId: CUSTOMER.toString(), role: UserRole.CONSUMER };
+      await choose({ category: PANTS });
+      const pool = await activeOf(PANTS);
+      expect(pool).toMatchObject({ contributorCount: 2 });
+
+      expect(await service.reverseForOrder(await orderOf(id), 'refunded')).toBe('POOL_REDUCED');
+
+      expect(await activeOf(PANTS)).toMatchObject({ currentAmount: 0.3, contributorCount: 1 });
+      expect(await contributorModel.exists({ poolId: pool?._id, userId: CUSTOMER })).toBeNull();
+      expect(await rowsOf(pool?._id)).toBe(1);
+    });
+
+    it('a customer with another gift in that pool stays counted', async () => {
+      const id = await record(0.4);
+      await record(0.2);
+      await choose({ category: PANTS });
+      const pool = await activeOf(PANTS);
+
+      await service.reverseForOrder(await orderOf(id), 'refunded');
+
+      expect(await activeOf(PANTS)).toMatchObject({ currentAmount: 0.2, contributorCount: 1 });
+      expect(await contributorModel.exists({ poolId: pool?._id, userId: CUSTOMER })).not.toBeNull();
+    });
+
+    it('a gift of the customer in another goal does not keep them counted in this one', async () => {
+      const pantsGift = await record(0.4);
+      await choose({ category: PANTS });
+      await record(0.2);
+      await choose({ category: SHOES });
+
+      await service.reverseForOrder(await orderOf(pantsGift), 'refunded');
+
+      expect(await activeOf(PANTS)).toMatchObject({ contributorCount: 0 });
+      expect(await activeOf(SHOES)).toMatchObject({ contributorCount: 1 });
+    });
+
+    it('a gift that reached the pool only as its overflow counts as another gift there', async () => {
+      await snapshotModel.create({
+        category: PANTS,
+        itemPrice: 1,
+        targetCount: 1,
+        targetAmount: 1,
+        totalAmount: 0,
+        totalItems: 0,
+        percent: 0,
+      });
+      // 1.5: round 1 funded, 0.5 on round 2 (named in its parts, not its pool).
+      await record(1.5);
+      await choose({ category: PANTS });
+      const later = await record(0.2);
+      await choose({ category: PANTS });
+      expect(await activeOf(PANTS)).toMatchObject({ season: 2, contributorCount: 1 });
+
+      await service.reverseForOrder(await orderOf(later), 'refunded');
+
+      expect(await activeOf(PANTS)).toMatchObject({ currentAmount: 0.5, contributorCount: 1 });
+    });
+
+    it('a closed account’s other gift in that pool keeps them counted', async () => {
+      const id = await record(0.4);
+      const other = await record(0.2);
+      await choose({ category: PANTS });
+      await donationModel.collection.updateOne({ _id: other }, { $set: { isDeleted: true } });
+
+      await service.reverseForOrder(await orderOf(id), 'refunded');
+
+      expect(await activeOf(PANTS)).toMatchObject({ contributorCount: 1 });
+    });
+
+    it('a customer with no row there (counted before rows were kept) leaves the count as it is', async () => {
+      await record(0.3, OTHER);
+      caller = { userId: OTHER.toString(), role: UserRole.CONSUMER };
+      await choose({ category: PANTS });
+      const pool = await activeOf(PANTS);
+      const orderId = new Types.ObjectId();
+      await donationModel.collection.insertOne({
+        userId: CUSTOMER,
+        orderId,
+        merchantId: new Types.ObjectId(),
+        donationPoolId: pool?._id,
+        goalCategoryAtContribution: PANTS,
+        amount: 0.1,
+        currency: 'TND',
+        contributedAt: new Date(),
+        reversedAt: null,
+        isDeleted: false,
+      });
+
+      await service.reverseForOrder(orderId, 'refunded');
+
+      expect(await activeOf(PANTS)).toMatchObject({ contributorCount: 1 });
+      expect(await rowsOf(pool?._id)).toBe(1);
+    });
+
+    it('a gift allocated before the choice existed (its pool named once) counts as another gift there', async () => {
+      const id = await record(0.4);
+      await choose({ category: PANTS });
+      const pool = await activeOf(PANTS);
+      await donationModel.collection.insertOne({
+        userId: CUSTOMER,
+        orderId: new Types.ObjectId(),
+        merchantId: new Types.ObjectId(),
+        donationPoolId: pool?._id,
+        goalCategoryAtContribution: PANTS,
+        amount: 0.1,
+        currency: 'TND',
+        contributedAt: new Date(),
+        reversedAt: null,
+        isDeleted: false,
+      });
+
+      await service.reverseForOrder(await orderOf(id), 'refunded');
+
+      expect(await activeOf(PANTS)).toMatchObject({ contributorCount: 1 });
+    });
+
+    it('a gift in a funded round refunded: the charity keeps the money, the customer is no longer counted there', async () => {
+      await snapshotModel.create({
+        category: PANTS,
+        itemPrice: 1,
+        targetCount: 1,
+        targetAmount: 1,
+        totalAmount: 0,
+        totalItems: 0,
+        percent: 0,
+      });
+      const id = await record(1.5);
+      await choose({ category: PANTS });
+      const funded = await poolModel.findOne({ activeGoalCategory: PANTS, season: 1 }).lean();
+      const next = await activeOf(PANTS);
+      expect(funded).toMatchObject({ status: DonationPoolStatus.FUNDED, contributorCount: 1 });
+      expect(next).toMatchObject({ season: 2, currentAmount: 0.5, contributorCount: 1 });
+
+      expect(await service.reverseForOrder(await orderOf(id), 'refunded')).toBe(
+        'ABSORBED_BY_PLATFORM',
+      );
+
+      expect(await poolModel.findById(funded?._id).lean()).toMatchObject({
+        currentAmount: 1,
+        contributorCount: 0,
+      });
+      expect(await activeOf(PANTS)).toMatchObject({ currentAmount: 0, contributorCount: 0 });
+      expect(await contributorModel.countDocuments()).toBe(0);
+    });
+
+    it('a gift still waiting touches no contributor', async () => {
+      const chosen = await record(0.4);
+      await choose({ category: PANTS });
+      const waiting = await record(0.2);
+
+      expect(await service.reverseForOrder(await orderOf(waiting), 'refunded')).toBe(
+        'NOT_ALLOCATED',
+      );
+
+      expect(await activeOf(PANTS)).toMatchObject({ contributorCount: 1 });
+      expect(await gift(chosen)).toMatchObject({ reversedAt: null });
+    });
+
+    it('a refund replayed decrements once', async () => {
+      const id = await record(0.4);
+      await record(0.3, OTHER);
+      await choose({ category: PANTS });
+      caller = { userId: OTHER.toString(), role: UserRole.CONSUMER };
+      await choose({ category: PANTS });
+      const orderId = await orderOf(id);
+
+      await service.reverseForOrder(orderId, 'refunded');
+      expect(await service.reverseForOrder(orderId, 'refunded')).toBe('NONE');
+
+      expect(await activeOf(PANTS)).toMatchObject({ contributorCount: 1 });
     });
   });
 

@@ -7,7 +7,9 @@
  * - an allocated gift counts under every goal it reached, each part at its
  *   own amount (`allocations`), not all under the first goal;
  * - a gift allocated before the choice existed counts under its one goal;
- * - a refunded or deleted gift counts nowhere.
+ * - a refunded or deleted gift counts nowhere;
+ * - items are counted at the price the admin set for each goal (its category
+ *   snapshot), the default only for a goal with none.
  *
  *   pnpm --filter @foodwaste/backend test:db:local src/sustainability/__tests__/fund-ledger-goals
  */
@@ -21,6 +23,10 @@ import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../auth/guards/roles.guard';
 import { createAppValidationPipe } from '../../common/errors/validation-pipe';
 import { ProSubscriptionGuard } from '../../common/guards/pro-subscription.guard';
+import {
+  DonationPoolSnapshotSchema,
+  type DonationPoolSnapshotDocument,
+} from '../../donations/schemas/donation-pool-snapshot.schema';
 import {
   DonationAllocation,
   UserDonationSchema,
@@ -46,6 +52,7 @@ type Json = Record<string, unknown>;
 describe('GET /sustainability/fund-ledger: gifts in several goals and gifts waiting (real MongoDB, HTTP)', () => {
   let connection: Connection;
   let donationModel: Model<UserDonationDocument>;
+  let snapshotModel: Model<DonationPoolSnapshotDocument>;
   let app: INestApplication;
   let base: string;
 
@@ -60,13 +67,21 @@ describe('GET /sustainability/fund-ledger: gifts in several goals and gifts wait
       UserDonationSchema,
     ) as unknown as Model<UserDonationDocument>;
     const establishmentModel = connection.model('Establishment', EstablishmentSchema);
+    snapshotModel = connection.model(
+      'DonationPoolSnapshot',
+      DonationPoolSnapshotSchema,
+    ) as unknown as Model<DonationPoolSnapshotDocument>;
 
     const moduleRef = await Test.createTestingModule({
       controllers: [SustainabilityController],
       providers: [
         {
           provide: FundLedgerService,
-          useValue: new FundLedgerService(donationModel as never, establishmentModel as never),
+          useValue: new FundLedgerService(
+            donationModel as never,
+            establishmentModel as never,
+            snapshotModel as never,
+          ),
         },
         { provide: SustainabilityService, useValue: {} },
         { provide: StreakService, useValue: {} },
@@ -99,7 +114,7 @@ describe('GET /sustainability/fund-ledger: gifts in several goals and gifts wait
   });
 
   beforeEach(async () => {
-    await donationModel.collection.deleteMany({});
+    await Promise.all([donationModel.collection.deleteMany({}), snapshotModel.deleteMany({})]);
   });
 
   /** A stored gift of this shop (written raw: the reader must not care how). */
@@ -224,5 +239,50 @@ describe('GET /sustainability/fund-ledger: gifts in several goals and gifts wait
       totalItems: 0,
       firstContributionAt: null,
     });
+  });
+
+  it('counts items at the price the admin set for each goal, the default only for a goal with none', async () => {
+    const snapshot = (category: DonationGoalCategory, itemPrice: number) => ({
+      category,
+      itemPrice,
+      targetCount: 10,
+      targetAmount: itemPrice * 10,
+      totalAmount: 0,
+      totalItems: 0,
+      percent: 0,
+    });
+    await snapshotModel.collection.insertMany([
+      // PANTS by default 15 TND: the admin made it 6.
+      snapshot(PANTS, 6),
+      // 0.3 TND at 0.1 is 3 items, not the 2 a float division gives.
+      snapshot(TSHIRTS, 0.1),
+    ]);
+    await donationModel.collection.insertMany([
+      gift(30, {
+        allocation: DonationAllocation.CHOSEN,
+        goalCategoryAtContribution: PANTS,
+        allocations: [part(PANTS, 30)],
+      }),
+      gift(0.3, {
+        allocation: DonationAllocation.AUTO,
+        goalCategoryAtContribution: TSHIRTS,
+        allocations: [part(TSHIRTS, 0.3)],
+      }),
+      // No snapshot for SHOES: its default price, 20 TND.
+      gift(40, {
+        allocation: DonationAllocation.CHOSEN,
+        goalCategoryAtContribution: SHOES,
+        allocations: [part(SHOES, 40)],
+      }),
+    ]);
+
+    const data = await ledger();
+
+    expect(data['items']).toEqual([
+      { category: TSHIRTS, count: 3, amountTnd: 0.3 },
+      { category: PANTS, count: 5, amountTnd: 30 },
+      { category: SHOES, count: 2, amountTnd: 40 },
+    ]);
+    expect(data['totalItems']).toBe(10);
   });
 });

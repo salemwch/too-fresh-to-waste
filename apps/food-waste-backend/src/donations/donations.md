@@ -65,6 +65,9 @@ order.completed
   -> creditGoals (one transaction): the goal's ACTIVE pool, its snapshot, the
      contributor; a round that reaches its target is FUNDED and the goal's next
      round opens with the rest (CHOSEN: same goal; AUTO: the rule again)
+  -> a refund: each part back out of its pool while ACTIVE (else TFTW absorbs
+     it); the customer's contributor row in a pool goes with their last live
+     gift there, and the pool's contributorCount with it
 ```
 
 ### Donation Pool Lifecycle
@@ -129,7 +132,11 @@ donations/
 **Public Endpoints:**
 
 - `GET /donations/stats` - The five goals, the money waiting, the all-time
-  totals, and the single-pool fields of the AUTO goal's pool (public, no auth)
+  totals, and the single-pool fields of the AUTO goal's pool (public, no auth).
+  Cached in Redis for at most 60 s; every write that moves the fund (a gift
+  recorded, a choice, the sweep, a points gift, a refund, an admin price)
+  invalidates it, and a Redis failure answers from the database. The money
+  waiting and the contributors of all time are index-backed.
 - `GET /donations/health` - Health check for monitoring
 
 **Protected Endpoints:**

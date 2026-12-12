@@ -10,12 +10,13 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { CronLockName, CronLockTtl } from '../common/constants/cron-lock.constant';
 import { CronSchedule } from '../common/constants/cron-schedule.constant';
+import { CacheService } from '../common/services/cache.service';
 import { CronLockService } from '../common/services/cron-lock.service';
 import { isDuplicateKeyError } from '../common/utils/mongo.utils';
 import { Queue } from 'bull';
 import { ClientSession, Model, Types } from 'mongoose';
 
-import { DEFAULT_CURRENCY, DonationGoalCategory } from '@foodwaste/shared';
+import { DEFAULT_CURRENCY, DonationGoalCategory, GOAL_SEQUENCE } from '@foodwaste/shared';
 
 import type { DonationGoalHistoryDto } from './dto/donation-history.dto';
 import type {
@@ -30,7 +31,7 @@ import type {
 } from './dto/donation-choice.dto';
 import type { PostDonationJobData } from './processors/donation.processor';
 
-import { GOAL_SEQUENCE, autoGoalOf, getGoalIndex } from './constants/goal-sequence.constant';
+import { autoGoalOf, getGoalIndex } from './constants/goal-sequence.constant';
 import {
   CreateDonationInput,
   DONATION_CHOICE_WINDOW_MS,
@@ -54,7 +55,18 @@ import {
   type DonationAllocationEntry,
   type DonationReversalOutcome,
 } from './schemas/user-donation.schema';
-import { goalTarget, openingRound, toMillimes } from './utils/goal-pools.util';
+import {
+  CONTRIBUTORS_ALL_TIME_PIPELINE,
+  PENDING_TOTAL_PIPELINE,
+} from './utils/fund-stats.pipelines';
+import {
+  activeRounds,
+  goalItemPrice,
+  goalTarget,
+  itemsAt,
+  openingRound,
+  toMillimes,
+} from './utils/goal-pools.util';
 import {
   PlatformTransaction,
   PlatformTransactionDocument,
@@ -86,6 +98,15 @@ const NEWEST_POOL = { season: -1, goalIndex: -1, _id: -1 } as const;
  * over its target, and the next credit to that goal funds it.
  */
 export const MAX_GOALS_FUNDED_PER_ROTATION = 20;
+
+/**
+ * `GET /donations/stats` is public and read on every home screen: its answer
+ * is cached here, and every write that moves the fund invalidates the
+ * namespace (`fundChanged`). The TTL only bounds a value stored by a read that
+ * raced a write; a Redis failure answers from the database.
+ */
+export const DONATION_STATS_CACHE_NAMESPACE = 'donations:stats:';
+export const DONATION_STATS_CACHE_TTL_SECONDS = 60;
 
 /** Gifts the choice sweep allocates per read, and reads per run. */
 export const CHOICE_SWEEP_BATCH = 100;
@@ -148,6 +169,7 @@ export class DonationsService {
     private readonly cronLock: CronLockService,
     @InjectModel(PoolContributor.name)
     private readonly poolContributorModel: Model<PoolContributorDocument>,
+    private readonly cache: CacheService,
   ) {}
 
   /*
@@ -270,9 +292,7 @@ export class DonationsService {
     active: ReadonlyArray<{ activeGoalCategory: DonationGoalCategory; season?: number | null }>,
     session?: ClientSession,
   ): Promise<Map<DonationGoalCategory, number>> {
-    const rounds = new Map<DonationGoalCategory, number>(
-      active.map(pool => [pool.activeGoalCategory, pool.season ?? 1]),
-    );
+    const rounds = activeRounds(active);
     for (const category of GOAL_SEQUENCE) {
       if (!rounds.has(category)) {
         rounds.set(category, openingRound(await this.newestPoolOf(category, session)));
@@ -430,6 +450,48 @@ export class DonationsService {
         { session },
       );
     }
+  }
+
+  /**
+   * The reverse of {@link countContributor}, inside `session`: `userId` is no
+   * longer among the pool's contributors when no other live gift of theirs
+   * reached it (its `allocations`, or the one pool of a gift allocated before
+   * the choice existed). Their row goes and the pool's `contributorCount`
+   * drops by one, never below zero.
+   */
+  private async uncountContributor(
+    poolId: Types.ObjectId,
+    userId: Types.ObjectId,
+    refunded: Types.ObjectId,
+    session: ClientSession,
+  ): Promise<void> {
+    // A closed account's gifts are its own too: `includeDeleted`, but never
+    // a refunded one.
+    const stillGives = await this.userDonationModel
+      .exists({
+        userId,
+        _id: { $ne: refunded },
+        reversedAt: null,
+        $or: [{ 'allocations.poolId': poolId }, { donationPoolId: poolId }],
+      })
+      .setOptions({ includeDeleted: true })
+      .session(session);
+    if (stillGives) {
+      return;
+    }
+    const removed = await this.poolContributorModel.deleteOne({ poolId, userId }, { session });
+    if (removed.deletedCount === 1) {
+      await this.donationPoolModel.updateOne(
+        { _id: poolId, contributorCount: { $gt: 0 } },
+        { $inc: { contributorCount: -1 } },
+        { session },
+      );
+    }
+  }
+
+  /** The cached `GET /donations/stats` answer is retired: the fund moved. Never throws. */
+  private async fundChanged(): Promise<void> {
+    await this.cache.invalidateNamespace(DONATION_STATS_CACHE_NAMESPACE);
   }
 
   /**
@@ -644,6 +706,8 @@ export class DonationsService {
       });
 
       await this.enqueueBadges(donation);
+      // The money waiting for its goal grew.
+      await this.fundChanged();
 
       this.logger.log(
         `Donation created: ${input.amount} TND by user ${input.userId} for order ${input.orderId}, goal to choose by ${choiceDeadline.toISOString()}`,
@@ -791,6 +855,7 @@ export class DonationsService {
     if (chosen.count === 0) {
       throw new ConflictException(appError('DONATION_NOTHING_PENDING'));
     }
+    await this.fundChanged();
     this.logger.log(
       `User ${userId.toString()} chose ${category} for ${chosen.count} gift(s), ${chosen.amount} TND`,
     );
@@ -818,6 +883,9 @@ export class DonationsService {
       }
       return count;
     });
+    if (allocated > 0) {
+      await this.fundChanged();
+    }
     return allocated;
   }
 
@@ -881,6 +949,7 @@ export class DonationsService {
       }
     }
     if (allocated > 0) {
+      await this.fundChanged();
       this.logger.log(`Choice sweep: ${allocated} gift(s) allocated by the sequence rule`);
     }
     return allocated;
@@ -928,6 +997,16 @@ export class DonationsService {
           kept += (await this.takeBack(entry, session)) ? 0 : entry.amount;
         }
         kept = toMillimes(kept);
+        // Funded or not, the gift no longer counts as the customer's there.
+        const pools = new Map(entries.map(entry => [entry.poolId.toHexString(), entry.poolId]));
+        for (const poolId of pools.values()) {
+          await this.uncountContributor(
+            poolId,
+            donation.userId,
+            donation._id as Types.ObjectId,
+            session,
+          );
+        }
         outcome = kept > 0 ? 'ABSORBED_BY_PLATFORM' : 'POOL_REDUCED';
       }
 
@@ -957,6 +1036,7 @@ export class DonationsService {
     });
 
     if (outcome !== 'NONE') {
+      await this.fundChanged();
       this.logger.log(`Donation for order ${orderId.toString()} reversed: ${outcome}`);
     }
     return outcome;
@@ -1067,6 +1147,9 @@ export class DonationsService {
       );
       return answer;
     });
+    if (debited !== null) {
+      await this.fundChanged();
+    }
     return debited;
   }
 
@@ -1087,13 +1170,27 @@ export class DonationsService {
    * as SEASON_COMPLETE): the contract those versions know.
    */
   async findCurrentStats(): Promise<DonationStatsResponseDto | null> {
+    // Wrapped: the cache reads a stored null as a miss, and "no pool shown"
+    // is an answer to cache like any other.
+    const entry = await this.cache.getOrSetInNamespace(
+      DONATION_STATS_CACHE_NAMESPACE,
+      'current',
+      async () => {
+        const stats = await this.readCurrentStats();
+        return { stats };
+      },
+      DONATION_STATS_CACHE_TTL_SECONDS,
+    );
+    return entry.stats;
+  }
+
+  /** {@link findCurrentStats} from the database. */
+  private async readCurrentStats(): Promise<DonationStatsResponseDto | null> {
     const { overview, active, snapshots } = await this.readGoals();
     // The rule over the goals that have an ACTIVE pool: the AUTO goal itself
     // whenever it has one (a goal with none only lowers the AUTO round to its
     // own, so it is then the AUTO goal), else the next open goal by the rule.
-    const shownGoal = autoGoalOf(
-      new Map(active.map(pool => [pool.activeGoalCategory, pool.season ?? 1])),
-    );
+    const shownGoal = autoGoalOf(activeRounds(active));
     const shown =
       active.find(pool => pool.activeGoalCategory === shownGoal) ?? (await this.findWaitingRound());
     return shown ? { ...overview, ...this.legacyStats(shown, snapshots) } : null;
@@ -1159,13 +1256,10 @@ export class DonationsService {
     snapshot: SnapshotRow | null,
     roundsCompleted: number,
   ): DonationGoalProgressDto {
-    const defaults = DEFAULT_CATEGORY_PRICES[category];
-    const itemPrice = snapshot?.itemPrice ?? defaults.itemPrice;
-    const targetCount = snapshot?.targetCount ?? defaults.targetCount;
+    const itemPrice = goalItemPrice(category, snapshot);
+    const targetCount = snapshot?.targetCount ?? DEFAULT_CATEGORY_PRICES[category].targetCount;
     const currentAmount = toMillimes(pool?.currentAmount ?? 0);
     const targetAmount = pool ? pool.targetAmount : (goalTarget(category, snapshot) ?? 0);
-    // In whole millimes: 0.3 / 0.1 is 2.9999999999999996 in floating point.
-    const priceMillimes = Math.round(itemPrice * 1000);
     return {
       category,
       round,
@@ -1173,8 +1267,7 @@ export class DonationsService {
       targetAmount,
       itemPrice,
       targetCount,
-      itemsFunded:
-        priceMillimes > 0 ? Math.floor(Math.round(currentAmount * 1000) / priceMillimes) : 0,
+      itemsFunded: itemsAt(currentAmount, itemPrice),
       percent:
         targetAmount > 0
           ? parseFloat(Math.min((currentAmount / targetAmount) * 100, 100).toFixed(2))
@@ -1223,37 +1316,23 @@ export class DonationsService {
     return new Map(rows.map(row => [row._id, { total: row.total, completed: row.completed }]));
   }
 
-  /** TND of the order gifts still waiting for their goal (the schema hides refunded ones). */
+  /** TND of the order gifts still waiting for their goal ({@link PENDING_TOTAL_PIPELINE}). */
   private async pendingTotal(): Promise<number> {
-    const [row] = await this.userDonationModel.aggregate<{ total: number }>([
-      { $match: { allocation: DonationAllocation.PENDING } },
-      { $group: { _id: null, total: { $sum: '$amount' } } },
-    ]);
+    const [row] = await this.userDonationModel.aggregate<{ total: number }>(PENDING_TOTAL_PIPELINE);
     return toMillimes(row?.total ?? 0);
   }
 
   /**
-   * Customers who gave to a goal, all time, each once: every contributor row
-   * (points gifts included), and the giver of every allocated, not refunded
-   * order gift, who may have no row (production shows the badge job, which
-   * counted contributors before the choice of goal, did not). A gift still
-   * waiting for its goal is given to none yet.
+   * Customers who gave to a goal, all time, each once: the contributor rows
+   * ({@link CONTRIBUTORS_ALL_TIME_PIPELINE}). Every allocation writes its row
+   * in its own transaction, a refund removes the row of the customer's last
+   * gift in that pool, and migration 20261212-01 wrote the rows of the gifts
+   * allocated before (when a failed badge job could leave none).
    */
   private async countContributorsAllTime(): Promise<number> {
-    const [row] = await this.poolContributorModel.aggregate<{ count: number }>([
-      { $project: { _id: 0, userId: 1 } },
-      {
-        $unionWith: {
-          coll: this.userDonationModel.collection.collectionName,
-          pipeline: [
-            { $match: { allocation: { $ne: DonationAllocation.PENDING }, reversedAt: null } },
-            { $project: { _id: 0, userId: 1 } },
-          ],
-        },
-      },
-      { $group: { _id: '$userId' } },
-      { $count: 'count' },
-    ]);
+    const [row] = await this.poolContributorModel.aggregate<{ count: number }>(
+      CONTRIBUTORS_ALL_TIME_PIPELINE,
+    );
     return row?.count ?? 0;
   }
 
@@ -1377,6 +1456,7 @@ export class DonationsService {
         await this.applyGoalSetting(setting, session);
       }
     });
+    await this.fundChanged();
     const overview = await this.getGoalsOverview();
     return overview;
   }

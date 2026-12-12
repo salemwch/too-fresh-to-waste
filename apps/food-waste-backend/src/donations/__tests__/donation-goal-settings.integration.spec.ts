@@ -14,13 +14,14 @@
  *
  *   pnpm --filter @foodwaste/backend test:db:local src/donations/__tests__/donation-goal-settings
  */
-import { DonationGoalCategory } from '@foodwaste/shared';
+import { DonationGoalCategory, GOAL_SEQUENCE } from '@foodwaste/shared';
 import { type INestApplication, Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
 import { assertFetchContract, type HttpMethod } from '../../../test/helpers/api-contract';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
+import { passThroughCache } from '../../../test/helpers/pass-through-cache';
 import { AdminOnlyGuard } from '../../admin/guards/admin-only.guard';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { createAppValidationPipe } from '../../common/errors/validation-pipe';
@@ -31,7 +32,6 @@ import {
   PlatformTransactionSchema,
   type PlatformTransactionDocument,
 } from '../../payments/schemas/platform-transaction.schema';
-import { GOAL_SEQUENCE } from '../constants/goal-sequence.constant';
 import { DonationsAdminController } from '../donations-admin.controller';
 import { DonationsService } from '../donations.service';
 import { DEFAULT_CATEGORY_PRICES } from '../interfaces/donation.interface';
@@ -114,6 +114,7 @@ describe('The admin’s per-goal donation settings (real MongoDB, HTTP)', () => 
       { add: jest.fn().mockResolvedValue(undefined) } as never,
       { runExclusive: jest.fn() } as unknown as CronLockService,
       contributorModel,
+      passThroughCache(),
     );
 
     const moduleRef = await Test.createTestingModule({

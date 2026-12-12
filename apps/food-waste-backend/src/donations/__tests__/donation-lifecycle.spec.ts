@@ -1,6 +1,6 @@
-import { DonationGoalCategory } from '@foodwaste/shared';
+import { DonationGoalCategory, GOAL_SEQUENCE } from '@foodwaste/shared';
 
-import { GOAL_SEQUENCE, getGoalIndex } from '../constants/goal-sequence.constant';
+import { getGoalIndex } from '../constants/goal-sequence.constant';
 import { DEFAULT_CATEGORY_PRICES, DONATION_CONSTANTS } from '../interfaces/donation.interface';
 import { DonationPoolStatus } from '../schemas/donation-pool.schema';
 import { DonationAllocation, UserDonationSchema } from '../schemas/user-donation.schema';

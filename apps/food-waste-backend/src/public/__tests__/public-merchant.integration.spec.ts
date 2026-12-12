@@ -23,6 +23,7 @@ import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { createAppValidationPipe } from '../../common/errors/validation-pipe';
 import { AllExceptionsFilter } from '../../common/filters/all-exceptions.filter';
 import { TransformInterceptor } from '../../common/interceptors/transFormInterceptor';
+import { DonationPoolSnapshotSchema } from '../../donations/schemas/donation-pool-snapshot.schema';
 import { UserDonationSchema } from '../../donations/schemas/user-donation.schema';
 import { EstablishmentSchema } from '../../establishments/schemas/establishment.schema';
 import { OfferSchema } from '../../offers/schemas/offer.schema';
@@ -46,6 +47,7 @@ describe('GET /public/merchants[/:slug] (real MongoDB, HTTP)', () => {
   let app: INestApplication;
   let base: string;
   const cache = new Map<string, string>();
+  let snapshotModel: mongoose.Model<unknown>;
 
   const owner = new Types.ObjectId();
   const shop = new Types.ObjectId();
@@ -82,6 +84,7 @@ describe('GET /public/merchants[/:slug] (real MongoDB, HTTP)', () => {
     const orderModel = connection.model('Order', OrderSchema);
     const establishmentModel = connection.model('Establishment', EstablishmentSchema);
     const userDonationModel = connection.model('UserDonation', UserDonationSchema);
+    snapshotModel = connection.model('DonationPoolSnapshot', DonationPoolSnapshotSchema) as never;
     const offerModel = connection.model('Offer', OfferSchema);
     const reviewModel = connection.model('Review', ReviewSchema);
 
@@ -92,7 +95,11 @@ describe('GET /public/merchants[/:slug] (real MongoDB, HTTP)', () => {
       offerModel as never,
       reviewModel as never,
       sustainability,
-      new FundLedgerService(userDonationModel as never, establishmentModel as never),
+      new FundLedgerService(
+        userDonationModel as never,
+        establishmentModel as never,
+        snapshotModel as never,
+      ),
       {
         // CacheService over Redis: shared, values round-trip through JSON,
         // whatever is set is stored (null too), and a stored null reads as a miss.
@@ -491,6 +498,30 @@ describe('GET /public/merchants[/:slug] (real MongoDB, HTTP)', () => {
     it('no held-back, low, deleted or other-shop review and no reviewer contact can reach it', () => {
       expect(raw).not.toMatch(/LEAK|Hidden|Bof|@test\.tn|someone@mail|Ben Salah/);
     });
+  });
+
+  it('counts the fund at the price the admin set for each goal', async () => {
+    // Medicine made 2.5 TND (default 5), trousers 10 (default 15).
+    await snapshotModel.collection.insertMany([
+      { category: DonationGoalCategory.MEDICINE, itemPrice: 2.5, targetCount: 100 },
+      { category: DonationGoalCategory.PANTS, itemPrice: 10, targetCount: 100 },
+    ]);
+    try {
+      const { status, data } = await get('chez-ali-tunis');
+
+      expect(status).toBe(200);
+      // 11 TND of medicine: 4 packs; 20 TND of trousers: 2 pairs; t-shirts 3 at their default.
+      expect(data['fund']).toEqual({
+        totalItems: 9,
+        children: [
+          { category: DonationGoalCategory.TSHIRTS, count: 3 },
+          { category: DonationGoalCategory.PANTS, count: 2 },
+        ],
+        elderly: [{ category: DonationGoalCategory.MEDICINE, count: 4 }],
+      });
+    } finally {
+      await snapshotModel.collection.deleteMany({});
+    }
   });
 
   it('a store under the floor publishes neither customers nor people helped', async () => {

@@ -1,7 +1,7 @@
-import { DonationGoalCategory } from '@foodwaste/shared';
+import { DonationGoalCategory, GOAL_SEQUENCE } from '@foodwaste/shared';
 import type { mongo } from 'mongoose';
 
-import { GOAL_SEQUENCE, getGoalIndex } from '../../donations/constants/goal-sequence.constant';
+import { getGoalIndex } from '../../donations/constants/goal-sequence.constant';
 import {
   DEFAULT_CATEGORY_PRICES,
   DONATION_CONSTANTS,

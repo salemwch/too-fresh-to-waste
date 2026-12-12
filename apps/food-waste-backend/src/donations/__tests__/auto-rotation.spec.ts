@@ -4,9 +4,9 @@
  * The credit loop applying it against a real replica set is
  * donation-pool-rounds.integration.spec.ts.
  */
-import { DonationGoalCategory } from '@foodwaste/shared';
+import { DonationGoalCategory, GOAL_SEQUENCE } from '@foodwaste/shared';
 
-import { GOAL_SEQUENCE, autoGoalOf } from '../constants/goal-sequence.constant';
+import { autoGoalOf } from '../constants/goal-sequence.constant';
 
 const { TSHIRTS, PANTS, SHOES, CHILDREN_STUDIES, MEDICINE } = DonationGoalCategory;
 

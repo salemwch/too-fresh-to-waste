@@ -6,11 +6,10 @@
  *
  *   pnpm --filter @foodwaste/backend test:db:local src/database/__tests__/donation-goals-open
  */
-import { DonationGoalCategory } from '@foodwaste/shared';
+import { DonationGoalCategory, GOAL_SEQUENCE } from '@foodwaste/shared';
 import mongoose, { Connection, Types } from 'mongoose';
 
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
-import { GOAL_SEQUENCE } from '../../donations/constants/goal-sequence.constant';
 import {
   ACTIVE_POOL_PER_GOAL_INDEX,
   DonationPoolSchema,

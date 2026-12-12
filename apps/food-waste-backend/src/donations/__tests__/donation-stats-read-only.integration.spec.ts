@@ -14,17 +14,17 @@
  */
 import { type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { DonationGoalCategory } from '@foodwaste/shared';
+import { DonationGoalCategory, GOAL_SEQUENCE } from '@foodwaste/shared';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
 import { assertFetchContract } from '../../../test/helpers/api-contract';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
+import { passThroughCache } from '../../../test/helpers/pass-through-cache';
 import { AdminOnlyGuard } from '../../admin/guards/admin-only.guard';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { AllExceptionsFilter } from '../../common/filters/all-exceptions.filter';
 import type { CronLockService } from '../../common/services/cron-lock.service';
 import { TransformInterceptor } from '../../common/interceptors/transFormInterceptor';
-import { GOAL_SEQUENCE } from '../constants/goal-sequence.constant';
 import { DonationsAdminController } from '../donations-admin.controller';
 import { DonationsController } from '../donations.controller';
 import { DonationsService } from '../donations.service';
@@ -105,6 +105,7 @@ describe('The donation fund GETs read only (real MongoDB, HTTP)', () => {
       {} as never,
       {} as unknown as CronLockService,
       contributorModel,
+      passThroughCache(),
     );
 
     const moduleRef = await Test.createTestingModule({
@@ -441,6 +442,8 @@ describe('The donation fund GETs read only (real MongoDB, HTTP)', () => {
         { poolId: tshirts, userId: U1 },
         { poolId: pants, userId: U1 },
         { poolId: pants, userId: U2 },
+        // U3's gift below predates the choice: migration 20261212-01 wrote its row.
+        { poolId: tshirts, userId: U3 },
       ]);
       await donationModel.collection.insertMany([
         // Waiting: 0.3 + 0.25 of U4.
@@ -454,7 +457,7 @@ describe('The donation fund GETs read only (real MongoDB, HTTP)', () => {
         }),
         // Allocated: given, not waiting. U1 counted once whatever the pools.
         giftRow(U1, 0.5, { allocation: DonationAllocation.CHOSEN }),
-        // Allocated before the choice existed, its giver in no contributor row.
+        // Allocated before the choice existed.
         giftRow(U3, 0.2, { donationPoolId: tshirts, goalCategoryAtContribution: TSHIRTS }),
       ]);
     });
@@ -475,7 +478,8 @@ describe('The donation fund GETs read only (real MongoDB, HTTP)', () => {
           autoGoalCategory: SHOES,
           // What every pool holds: 3000 + 50 + 10 + 10 + 4 + 30.5 + 0 + 7 + 12.
           totalGivenToGoals: 3123.5,
-          // U1, U2 and U3 (from its gift); U4 has only gifts still waiting.
+          // The contributor rows, each customer once: U1, U2 and U3; U4 has
+          // only gifts still waiting, so no row.
           totalContributors: 3,
           currency: 'TND',
         });

@@ -28,6 +28,7 @@ import {
   type PlatformTransactionDocument,
 } from '../../payments/schemas/platform-transaction.schema';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
+import { passThroughCache } from '../../../test/helpers/pass-through-cache';
 import { DonationsService } from '../donations.service';
 import {
   DonationPoolSchema,
@@ -132,6 +133,7 @@ describe('DonationsService charity ledger — against a real MongoDB', () => {
       poolContributorModel: contributorModel,
       donationsQueue: { add: queueAdd },
       cronLock: { runExclusive: jest.fn() },
+      cache: passThroughCache(),
       logger: { log: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
     });
   }, 60_000);

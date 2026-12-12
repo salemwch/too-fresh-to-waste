@@ -1,7 +1,15 @@
-import { DonationGoalCategory } from '@foodwaste/shared';
+import { DonationGoalCategory, GOAL_SEQUENCE } from '@foodwaste/shared';
 
-import { GOAL_SEQUENCE, getGoalIndex } from '../constants/goal-sequence.constant';
-import { goalTarget, openingRound, toMillimes } from '../utils/goal-pools.util';
+import { getGoalIndex } from '../constants/goal-sequence.constant';
+import {
+  activeRounds,
+  goalItemPrice,
+  goalTarget,
+  itemsAt,
+  nextItemPercent,
+  openingRound,
+  toMillimes,
+} from '../utils/goal-pools.util';
 
 describe('Goal sequence', () => {
   it('has exactly 5 categories in the expected order', () => {
@@ -81,5 +89,56 @@ describe('Goal sequence', () => {
   it('toMillimes keeps three decimals', () => {
     expect(toMillimes(0.1 + 0.2)).toBe(0.3);
     expect(toMillimes(1.23456)).toBe(1.235);
+  });
+
+  describe('goalItemPrice: the admin price, the default for a goal with none', () => {
+    it.each([
+      ['the stored price', { itemPrice: 6 }, 6],
+      ['no snapshot: the default', null, 15],
+      ['a snapshot with no price: the default', { itemPrice: null }, 15],
+    ])('%s', (_, stored, expected) => {
+      expect(goalItemPrice(DonationGoalCategory.PANTS, stored)).toBe(expected);
+    });
+  });
+
+  describe('itemsAt: whole items, in whole millimes', () => {
+    it.each([
+      [0.3, 0.1, 3],
+      [9.99, 10, 0],
+      [10, 10, 1],
+      [30, 6, 5],
+      [5, 0, 0],
+      [5, -1, 0],
+    ])('%s TND at %s: %s', (amount, price, expected) => {
+      expect(itemsAt(amount, price)).toBe(expected);
+    });
+  });
+
+  describe('nextItemPercent: toward the next item, 0-99', () => {
+    it.each([
+      [6, 15, 40],
+      [6, 10, 60],
+      [10, 10, 0],
+      [9.999, 10, 99],
+      [0.35, 0.1, 50],
+      [5, 0, 0],
+      [5, -2, 0],
+    ])('%s TND at %s: %s%%', (amount, price, expected) => {
+      expect(nextItemPercent(amount, price)).toBe(expected);
+    });
+  });
+
+  it('activeRounds: each goal at its ACTIVE pool round, round 1 when none is stored', () => {
+    const rounds = activeRounds([
+      { activeGoalCategory: DonationGoalCategory.TSHIRTS, season: 3 },
+      { activeGoalCategory: DonationGoalCategory.SHOES },
+      { activeGoalCategory: DonationGoalCategory.PANTS, season: null },
+    ]);
+
+    expect([...rounds.entries()]).toEqual([
+      [DonationGoalCategory.TSHIRTS, 3],
+      [DonationGoalCategory.SHOES, 1],
+      [DonationGoalCategory.PANTS, 1],
+    ]);
   });
 });

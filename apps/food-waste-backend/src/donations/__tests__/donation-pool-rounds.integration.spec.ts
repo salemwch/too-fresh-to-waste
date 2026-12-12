@@ -26,11 +26,12 @@
  *   pnpm --filter @foodwaste/backend test:db:local src/donations/__tests__/donation-pool-rounds
  */
 
-import { DonationGoalCategory } from '@foodwaste/shared';
+import { DonationGoalCategory, GOAL_SEQUENCE } from '@foodwaste/shared';
 import { Logger } from '@nestjs/common';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
+import { passThroughCache } from '../../../test/helpers/pass-through-cache';
 import type { CronLockService } from '../../common/services/cron-lock.service';
 import type { LeaderboardCacheService } from '../../leaderboard/leaderboard-cache.service';
 import { LoyaltyService } from '../../loyalty/loyalty.service';
@@ -44,7 +45,6 @@ import {
   PlatformTransactionSchema,
   type PlatformTransactionDocument,
 } from '../../payments/schemas/platform-transaction.schema';
-import { GOAL_SEQUENCE } from '../constants/goal-sequence.constant';
 import { DonationsService, MAX_GOALS_FUNDED_PER_ROTATION } from '../donations.service';
 import { DEFAULT_CATEGORY_PRICES } from '../interfaces/donation.interface';
 import {
@@ -99,6 +99,7 @@ describe('Donation goals and rounds - against a real MongoDB', () => {
       queue as never,
       { runExclusive: jest.fn() } as unknown as CronLockService,
       contributorModel,
+      passThroughCache(),
     );
 
   /** A stored pool of `category` at round `season`. */

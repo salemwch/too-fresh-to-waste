@@ -52,11 +52,18 @@ const PICKUP_VUS = 5;
 
 const COMPLETION_ORDERS = fixtures.completionOrders || [];
 
+// Scenario 5: the buyer's choice of goal, sent this many times at once.
+const CHOICE_VUS = 10;
+// The goal whose pool the seed parks just short of its target (the AUTO goal).
+const DONATION_GOAL = fixtures.donationGoal;
+
 export const orderAccepted = new Counter('order_accepted');
 export const orderRejectedCleanly = new Counter('order_rejected_cleanly');
 export const webhookAcknowledged = new Counter('webhook_acknowledged');
 export const pickupAccepted = new Counter('pickup_accepted');
 export const completionAccepted = new Counter('completion_accepted');
+export const choiceAccepted = new Counter('choice_accepted');
+export const choiceRefusedCleanly = new Counter('choice_refused_cleanly');
 
 export const options = {
   scenarios: {
@@ -94,16 +101,14 @@ export const options = {
       tags: { scenario: 'duplicate_pickup' },
     },
 
-    // 4+5. N *distinct* orders completed simultaneously, against a donation
-    // pool parked just short of its target.
+    // 4. N *distinct* orders completed simultaneously: concurrent referral
+    // bag-count updates for the same buyer, N point awards, and N gifts
+    // recorded PENDING (a completion credits no pool: the customer chooses
+    // the goal, or the 24 h sweep does).
     //
     // This has to be a separate scenario from the one above. Duplicate-
-    // confirming a single order cannot exercise rotation at all: once the
-    // idempotency guard holds, exactly one confirmation succeeds, one donation
-    // is written, and nothing races. The rotation bug needs concurrent
-    // contributions from different orders, which is what this produces — and
-    // it drives concurrent referral bag-count updates for the same buyer at
-    // the same time.
+    // confirming a single order writes one gift once the idempotency guard
+    // holds; this writes N, which scenario 5 then allocates.
     concurrent_completions: {
       executor: 'per-vu-iterations',
       vus: Math.max(COMPLETION_ORDERS.length, 1),
@@ -112,6 +117,23 @@ export const options = {
       startTime: '210s',
       maxDuration: '60s',
       tags: { scenario: 'concurrent_completions' },
+    },
+
+    // 5. The buyer's choice of goal, sent ten times at once, after the
+    // completions' gifts are recorded. One choice covers every gift waiting
+    // and is final: exactly one must allocate them, into the goal whose pool
+    // the seed parked just short of its target, so that choice funds the
+    // round and opens the next with the rest. Every other must be refused
+    // cleanly (409 DONATION_NOTHING_PENDING), never a second allocation and
+    // never a second rotation of the same round.
+    concurrent_choices: {
+      executor: 'per-vu-iterations',
+      vus: CHOICE_VUS,
+      iterations: 1,
+      exec: 'concurrentChoice',
+      startTime: '280s',
+      maxDuration: '60s',
+      tags: { scenario: 'concurrent_choices' },
     },
   },
   thresholds: CONCURRENCY,
@@ -240,26 +262,25 @@ export function duplicatePickup(state) {
 }
 
 /**
- * Scenarios 4 and 5 — concurrent completion of distinct orders.
+ * Scenario 4 — concurrent completion of distinct orders.
  *
  * Each VU confirms its own order, so every one of them *should* succeed. What
- * races is everything hanging off completion: the donation contribution (pool
- * parked one contribution short of target by the seed), the referral bag count
- * for a single shared buyer, and N separate point awards.
+ * races is everything hanging off completion: the gift recorded PENDING with
+ * TFTW's pledge (no pool moves until scenario 5), the referral bag count for a
+ * single shared buyer, and N separate point awards.
  *
  * HTTP invariant: no 5xx. Individual 4xx is tolerated — the pickup throttle is
  * per-route and these arrive together — but the DB invariants below must hold
  * for however many did land.
  *
  * DB invariants (verifier):
- *   - exactly one ACTIVE donation pool  (BUG-3: this is the one that regressed)
- *   - no funded pool above its target, no goal completed twice in a season
  *   - no friend duplicated in an account's referrals  (BUG-1)
  *   - friendReferralsCompleted matches the completed entries  (BUG-2)
  *   - one donation per order
  */
 export function concurrentCompletion(state) {
-  const order = state.fixtures.completionOrders[(__VU - 1) % state.fixtures.completionOrders.length];
+  const order =
+    state.fixtures.completionOrders[(__VU - 1) % state.fixtures.completionOrders.length];
   if (!order) {
     return;
   }
@@ -280,6 +301,46 @@ export function concurrentCompletion(state) {
   });
 }
 
+/**
+ * Scenario 5 — the buyer's choice of goal, sent CHOICE_VUS times at once.
+ *
+ * HTTP invariant: exactly one 200; every other request a clean 409 (the
+ * gifts already have their goal). No 5xx.
+ *
+ * DB invariants (verifier):
+ *   - exactly one ACTIVE donation pool per goal  (BUG-3, per goal)
+ *   - no funded pool above its target, one pool per goal per round
+ *   - every allocated gift's parts add up to the gift
+ *   - each pool's contributorCount equals its contributor rows
+ */
+export function concurrentChoice(state) {
+  if (!state.fixtures.donationGoal) {
+    // The handleSummary invariant fails on zero choices: a stale fixture file
+    // must not read as a green run that tested nothing.
+    return;
+  }
+
+  const res = post(
+    '/donations/me/choice',
+    { category: state.fixtures.donationGoal },
+    'donation_choice',
+    authParams(state.session),
+  );
+
+  if (res.status === 200) {
+    choiceAccepted.add(1);
+  } else if (res.status === 409) {
+    const body = parse(res);
+    if (body && body.code === 'DONATION_NOTHING_PENDING') {
+      choiceRefusedCleanly.add(1);
+    }
+  }
+
+  check(res, {
+    'concurrent choice: no server error': r => r.status < 500,
+  });
+}
+
 export function handleSummary(data) {
   const counter = name =>
     data.metrics[name] && data.metrics[name].values ? data.metrics[name].values.count : 0;
@@ -289,6 +350,8 @@ export function handleSummary(data) {
   const acknowledged = counter('webhook_acknowledged');
   const pickups = counter('pickup_accepted');
   const completions = counter('completion_accepted');
+  const choices = counter('choice_accepted');
+  const choicesRefused = counter('choice_refused_cleanly');
 
   const invariants = [
     {
@@ -321,6 +384,18 @@ export function handleSummary(data) {
       name: 'concurrent completions of distinct orders landed',
       passed: completions > 0,
       detail: `succeeded=${completions} of ${COMPLETION_ORDERS.length} (expected > 0)`,
+    },
+    {
+      // Zero means the gifts were not waiting (completions missing, or a
+      // fixture file from before `donationGoal`): scenario 5 tested nothing.
+      name: 'exactly one concurrent choice allocated the waiting gifts',
+      passed: choices === 1,
+      detail: `succeeded=${choices} (expected 1, goal ${DONATION_GOAL || 'missing from fixtures'})`,
+    },
+    {
+      name: 'every other choice refused cleanly (409 DONATION_NOTHING_PENDING)',
+      passed: choices + choicesRefused === CHOICE_VUS,
+      detail: `succeeded=${choices} + refused=${choicesRefused} = ${choices + choicesRefused} (expected ${CHOICE_VUS})`,
     },
   ];
 

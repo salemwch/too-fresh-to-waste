@@ -20,11 +20,10 @@ import { dirname, resolve } from 'node:path';
 
 import { NestFactory } from '@nestjs/core';
 import { getModelToken } from '@nestjs/mongoose';
-import { UserRole, UserStatus, OfferStatus } from '@foodwaste/shared';
+import { UserRole, UserStatus, OfferStatus, GOAL_SEQUENCE } from '@foodwaste/shared';
 import type { Model, Types } from 'mongoose';
 
 import { AppModule } from '../src/app.module';
-import { GOAL_SEQUENCE } from '../src/donations/constants/goal-sequence.constant';
 import { DonationsService } from '../src/donations/donations.service';
 import { DEFAULT_CATEGORY_PRICES } from '../src/donations/interfaces/donation.interface';
 import { DonationPool, DonationPoolStatus } from '../src/donations/schemas/donation-pool.schema';
@@ -579,17 +578,20 @@ async function settleOrFail(
  *   webhookOrder      - paid-pending; scenario 2 replays its callback
  *   pickupOrder       - settled and RESERVED; scenario 3 confirms it repeatedly
  *   completionOrders  - N settled orders, each confirmed once, concurrently
+ *   donationGoal      - the goal whose pool is parked short of its target;
+ *                       scenario 5 chooses it for the buyer's waiting gifts
  *
- * The last set exists because duplicate-confirming a *single* order cannot test
- * donation rotation: once the idempotency guard works, only one confirmation
- * succeeds, so only one donation is written and nothing races. Rotation needs
- * concurrent contributions from distinct orders, which is what these provide.
+ * Completion records each gift PENDING and credits no pool; the buyer's
+ * choice (scenario 5, sent at once from several VUs) allocates every gift
+ * waiting, and that one allocation funds the parked round and opens the next.
+ * Distinct orders are needed so there is more than one gift to allocate.
  */
 async function seedConcurrencyFixtures(ctx: SeedContext): Promise<{
   buyerEmail: string;
   paymentRef: string;
   pickupOrder: OrderFixture;
   completionOrders: OrderFixture[];
+  donationGoal: string;
 }> {
   const buyer = await ctx.userModel.findOne({ email: consumerEmail(0) }).lean();
   if (!buyer) {
@@ -630,7 +632,8 @@ async function seedConcurrencyFixtures(ctx: SeedContext): Promise<{
   }
 
   // Park the pool of the goal an unchosen gift goes to (the AUTO goal) just
-  // short of its target, so a single allocated gift tips it over. Every goal
+  // short of its target, so a single allocated gift tips it over. Scenario 5
+  // chooses this goal (`donationGoal`) for the completions' waiting gifts. Every goal
   // has its own ACTIVE pool; nothing opens one at boot, so on a fresh
   // database the app's own opener does: the admin's per-goal settings open
   // each goal with none (at its default price).
@@ -666,6 +669,7 @@ async function seedConcurrencyFixtures(ctx: SeedContext): Promise<{
       pickupCode: pickup.order.pickupDetails?.pickupCode ?? '',
     },
     completionOrders,
+    donationGoal: autoGoalCategory,
   };
 }
 

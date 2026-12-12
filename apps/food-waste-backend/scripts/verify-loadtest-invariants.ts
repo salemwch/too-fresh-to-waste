@@ -11,13 +11,14 @@
  * Exits non-zero on any violation. A violation is a correctness bug in the
  * application; it is never a reason to loosen the assertion.
  */
+import { GOAL_SEQUENCE } from '@foodwaste/shared';
 import { NestFactory } from '@nestjs/core';
 import { getModelToken } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 
 import { AppModule } from '../src/app.module';
-import { GOAL_SEQUENCE } from '../src/donations/constants/goal-sequence.constant';
 import { DonationPool, DonationPoolStatus } from '../src/donations/schemas/donation-pool.schema';
+import { PoolContributor } from '../src/donations/schemas/pool-contributor.schema';
 import { DonationAllocation, UserDonation } from '../src/donations/schemas/user-donation.schema';
 import { Establishment } from '../src/establishments/schemas/establishment.schema';
 import { LoyaltyAccount } from '../src/loyalty/schemas/loyalty-account.schema';
@@ -59,6 +60,7 @@ async function bootstrap(): Promise<void> {
   const loyaltyModel = app.get<Model<LoyaltyAccount>>(getModelToken(LoyaltyAccount.name));
   const poolModel = app.get<Model<DonationPool>>(getModelToken(DonationPool.name));
   const donationModel = app.get<Model<UserDonation>>(getModelToken(UserDonation.name));
+  const contributorModel = app.get<Model<PoolContributor>>(getModelToken(PoolContributor.name));
   const notificationModel = app.get<Model<Notification>>(getModelToken(Notification.name));
   const establishmentModel = app.get<Model<Establishment>>(getModelToken(Establishment.name));
 
@@ -314,6 +316,29 @@ async function bootstrap(): Promise<void> {
       splitDrift.length === 0
         ? 'allocations consistent'
         : `${splitDrift.length} gifts whose parts do not add up`,
+    );
+
+    // Contributors are counted in the transaction that credits (a row per
+    // pool and customer, the pool's count moved with it) and uncounted in the
+    // one that refunds. A racing choice, or a retried transaction, that
+    // counted a row twice or lost one shows as a count its rows disagree
+    // with. Migration 20261212-01 set every stored count to its rows, so this
+    // holds on a database older than this run too.
+    const rowsByPool = await contributorModel.aggregate<{ _id: unknown; rows: number }>([
+      { $group: { _id: '$poolId', rows: { $sum: 1 } } },
+    ]);
+    const rowCount = new Map(rowsByPool.map(row => [String(row._id), row.rows]));
+    const countedPools = await poolModel.find({}).select('_id contributorCount').lean();
+    const countDrift = countedPools.filter(
+      pool => (pool.contributorCount ?? 0) !== (rowCount.get(String(pool._id)) ?? 0),
+    );
+
+    assert(
+      "each pool's contributorCount equals its contributor rows",
+      countDrift.length === 0,
+      countDrift.length === 0
+        ? `${countedPools.length} pools consistent`
+        : `${countDrift.length} pools whose count drifted from their rows`,
     );
 
     // The rotation bug did not lose money, it *invented* it: each racing caller

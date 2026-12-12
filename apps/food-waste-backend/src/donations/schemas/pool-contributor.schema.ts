@@ -23,3 +23,10 @@ export const PoolContributorSchema = SchemaFactory.createForClass(PoolContributo
 
 // The unique constraint is the entire point of this collection.
 PoolContributorSchema.index({ poolId: 1, userId: 1 }, { unique: true });
+
+/**
+ * The contributors of all time (`GET /donations/stats` `totalContributors`):
+ * one entry per distinct customer is read through this index, never the
+ * collection (`CONTRIBUTORS_ALL_TIME_PIPELINE`).
+ */
+PoolContributorSchema.index({ userId: 1 }, { name: 'contributors_by_user' });

@@ -1,39 +1,51 @@
+import { type DonationGoalCategory, GOAL_SEQUENCE } from '@foodwaste/shared';
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 
-import { GOAL_SEQUENCE } from '../../donations/constants/goal-sequence.constant';
-import { DEFAULT_CATEGORY_PRICES } from '../../donations/interfaces/donation.interface';
+import {
+  DonationPoolSnapshot,
+  type DonationPoolSnapshotDocument,
+} from '../../donations/schemas/donation-pool-snapshot.schema';
 import {
   DonationAllocation,
   UserDonation,
   UserDonationDocument,
 } from '../../donations/schemas/user-donation.schema';
+import { goalItemPrice, itemsAt } from '../../donations/utils/goal-pools.util';
 import { Establishment } from '../../establishments/schemas/establishment.schema';
 import type { FundLedgerResponse, FundedItem } from '../dto/sustainability.dto';
 
+/** Each goal's item price, as `FundLedgerService.itemPrices` reads it. */
+export type GoalItemPrices = Readonly<Partial<Record<DonationGoalCategory, number>>>;
+
 /**
- * TND to funded items, per category, at that category's price.
+ * TND to funded items, per category, at the price the admin set for that goal
+ * (`prices`), so a shop's "items funded" matches the goal's own count.
  *
- * Always floors. A merchant whose sales funded 9.99 TND toward a 10 TND t-shirt
- * funded zero t-shirts, and rounding that to one is the inflation the spec
- * forbids. Categories are emitted in GOAL_SEQUENCE order so the UI is stable.
+ * Always floors, in whole millimes (`itemsAt`). A merchant whose sales funded
+ * 9.99 TND toward a 10 TND t-shirt funded zero t-shirts, and rounding that to
+ * one is the inflation the spec forbids. A goal with no positive price is
+ * left out. Categories are emitted in GOAL_SEQUENCE order so the UI is stable.
  */
-export function toFundedItems(amountByCategory: Record<string, number>): FundedItem[] {
+export function toFundedItems(
+  amountByCategory: Record<string, number>,
+  prices: GoalItemPrices,
+): FundedItem[] {
   return GOAL_SEQUENCE.reduce<FundedItem[]>((acc, category) => {
     const amountTnd = amountByCategory[category];
     if (amountTnd === undefined) {
       return acc;
     }
 
-    const price = DEFAULT_CATEGORY_PRICES[category]?.itemPrice;
+    const price = prices[category];
     if (!price || price <= 0) {
       return acc;
     }
 
     acc.push({
       category,
-      count: Math.floor(amountTnd / price),
+      count: itemsAt(amountTnd, price),
       amountTnd: Math.round(amountTnd * 1000) / 1000,
     });
     return acc;
@@ -73,7 +85,10 @@ export interface FundLedgerAggregationRow {
  * pipeline stays in the service; it is declarative and has nothing to branch
  * on.
  */
-export function accumulateFundLedgerRows(rows: FundLedgerAggregationRow[]): FundLedgerResponse {
+export function accumulateFundLedgerRows(
+  rows: FundLedgerAggregationRow[],
+  prices: GoalItemPrices,
+): FundLedgerResponse {
   const amountByCategory: Record<string, number> = {};
   let totalTnd = 0;
   let waitingTnd = 0;
@@ -93,7 +108,7 @@ export function accumulateFundLedgerRows(rows: FundLedgerAggregationRow[]): Fund
     }
   }
 
-  const items = toFundedItems(amountByCategory);
+  const items = toFundedItems(amountByCategory, prices);
 
   return {
     totalTnd: Math.round(totalTnd * 1000) / 1000,
@@ -113,7 +128,30 @@ export class FundLedgerService {
     private readonly userDonationModel: Model<UserDonationDocument>,
     @InjectModel(Establishment.name)
     private readonly establishmentModel: Model<Establishment>,
+    @InjectModel(DonationPoolSnapshot.name)
+    private readonly snapshotModel: Model<DonationPoolSnapshotDocument>,
   ) {}
+
+  /**
+   * Each goal's item price as the admin set it (its category snapshot), the
+   * default for a goal with none: the price `GET /donations/stats` counts the
+   * goal's own items with.
+   */
+  async itemPrices(): Promise<GoalItemPrices> {
+    const stored = await this.snapshotModel
+      .find()
+      .select('category itemPrice')
+      .lean<Array<{ category: DonationGoalCategory; itemPrice?: number | null }>>()
+      .exec();
+    const prices = {} as Record<DonationGoalCategory, number>;
+    for (const category of GOAL_SEQUENCE) {
+      prices[category] = goalItemPrice(
+        category,
+        stored.find(row => row.category === category),
+      );
+    }
+    return prices;
+  }
 
   /**
    * The owning merchant of an establishment, as a string id.
@@ -159,7 +197,7 @@ export class FundLedgerService {
      * waiting for its customer's choice is its own bucket, under no goal. The
      * schema's aggregate hook drops deleted and refunded gifts first.
      */
-    const rows = await this.userDonationModel
+    const rowsRead = this.userDonationModel
       .aggregate<FundLedgerAggregationRow>([
         { $match: match },
         {
@@ -196,7 +234,8 @@ export class FundLedgerService {
         },
       ])
       .exec();
+    const [rows, prices] = await Promise.all([rowsRead, this.itemPrices()]);
 
-    return accumulateFundLedgerRows(rows);
+    return accumulateFundLedgerRows(rows, prices);
   }
 }

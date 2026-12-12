@@ -1,12 +1,21 @@
-import { DonationGoalCategory } from '@foodwaste/shared';
+import { DonationGoalCategory, GOAL_SEQUENCE } from '@foodwaste/shared';
 
+import { DEFAULT_CATEGORY_PRICES } from '../../donations/interfaces/donation.interface';
 import { accumulateFundLedgerRows, toFundedItems } from '../services/fund-ledger.service';
-import type { FundLedgerAggregationRow } from '../services/fund-ledger.service';
+import type { FundLedgerAggregationRow, GoalItemPrices } from '../services/fund-ledger.service';
+
+/** Every goal at its default price, as a database with no admin price reads. */
+const DEFAULT_PRICES: GoalItemPrices = Object.fromEntries(
+  GOAL_SEQUENCE.map(category => [category, DEFAULT_CATEGORY_PRICES[category].itemPrice]),
+);
+const fundedItems = (amounts: Record<string, number>) => toFundedItems(amounts, DEFAULT_PRICES);
+const accumulate = (rows: FundLedgerAggregationRow[]) =>
+  accumulateFundLedgerRows(rows, DEFAULT_PRICES);
 
 describe('toFundedItems', () => {
   it('converts TND per category using that category price', () => {
     // TSHIRTS 10 TND, MEDICINE 5 TND per DEFAULT_CATEGORY_PRICES
-    const items = toFundedItems({
+    const items = fundedItems({
       [DonationGoalCategory.TSHIRTS]: 35,
       [DonationGoalCategory.MEDICINE]: 12,
     });
@@ -20,7 +29,7 @@ describe('toFundedItems', () => {
   it('floors partial items and never rounds up', () => {
     // 9.99 TND does not buy a 10 TND t-shirt. Showing "1" would be the
     // inflation the spec forbids.
-    const items = toFundedItems({ [DonationGoalCategory.TSHIRTS]: 9.99 });
+    const items = fundedItems({ [DonationGoalCategory.TSHIRTS]: 9.99 });
 
     expect(items[0]).toEqual({
       category: DonationGoalCategory.TSHIRTS,
@@ -30,7 +39,7 @@ describe('toFundedItems', () => {
   });
 
   it('returns an empty array for a merchant with no contributions', () => {
-    expect(toFundedItems({})).toEqual([]);
+    expect(fundedItems({})).toEqual([]);
   });
 
   it('ignores a key that is not a goal category at all', () => {
@@ -38,20 +47,14 @@ describe('toFundedItems', () => {
     // return. `toFundedItems` iterates GOAL_SEQUENCE, so a key outside that
     // sequence is never read and simply drops out.
     //
-    // It does NOT reach the `!price || price <= 0` guard below it. That guard
-    // is unreachable by construction: DEFAULT_CATEGORY_PRICES is typed
-    // Record<DonationGoalCategory, ...> with all five categories priced
-    // positive, so every key GOAL_SEQUENCE yields has a price. The guard stays
-    // as a compile-time-unenforceable safety net for a future category added
-    // to the enum and the sequence but not to the price table; nothing here
-    // covers it.
-    const items = toFundedItems({ NOT_A_GOAL: 50 } as Record<string, number>);
+    // It does not reach the price guard; the price tests below do.
+    const items = fundedItems({ NOT_A_GOAL: 50 } as Record<string, number>);
 
     expect(items).toEqual([]);
   });
 
   it('keeps categories in GOAL_SEQUENCE order, not insertion order', () => {
-    const items = toFundedItems({
+    const items = fundedItems({
       [DonationGoalCategory.MEDICINE]: 25,
       [DonationGoalCategory.TSHIRTS]: 25,
     });
@@ -69,13 +72,63 @@ describe('toFundedItems', () => {
     //
     // Same path as the test above: "null" is not in GOAL_SEQUENCE, so this
     // exercises the `amountTnd === undefined` early return, not the
-    // `!price || price <= 0` guard. Kept as a separate case because the cause
+    // price guard. Kept as a separate case because the cause
     // is different - a real production data shape rather than a bad key - and
     // a regression that started emitting an item for it would be a visible
     // bug on the card.
-    const items = toFundedItems({ null: 40 } as Record<string, number>);
+    const items = fundedItems({ null: 40 } as Record<string, number>);
 
     expect(items).toEqual([]);
+  });
+});
+
+describe('toFundedItems at the prices the admin set', () => {
+  it('counts each goal at its own price, not the default', () => {
+    const items = toFundedItems(
+      { [DonationGoalCategory.PANTS]: 30, [DonationGoalCategory.TSHIRTS]: 30 },
+      { ...DEFAULT_PRICES, [DonationGoalCategory.PANTS]: 6 },
+    );
+
+    expect(items).toEqual([
+      { category: DonationGoalCategory.TSHIRTS, count: 3, amountTnd: 30 },
+      { category: DonationGoalCategory.PANTS, count: 5, amountTnd: 30 },
+    ]);
+  });
+
+  it('counts in whole millimes: 0.3 TND at 0.1 is 3 items, not the 2 a float division gives', () => {
+    const items = toFundedItems(
+      { [DonationGoalCategory.TSHIRTS]: 0.3 },
+      { [DonationGoalCategory.TSHIRTS]: 0.1 },
+    );
+
+    expect(items).toEqual([{ category: DonationGoalCategory.TSHIRTS, count: 3, amountTnd: 0.3 }]);
+  });
+
+  it.each([
+    ['no price', {}],
+    ['a zero price', { [DonationGoalCategory.SHOES]: 0 }],
+    ['a negative price', { [DonationGoalCategory.SHOES]: -5 }],
+  ])('leaves out a goal with %s', (_, prices: GoalItemPrices) => {
+    expect(toFundedItems({ [DonationGoalCategory.SHOES]: 40 }, prices)).toEqual([]);
+  });
+
+  it('the ledger counts its items at the prices it is given', () => {
+    const ledger = accumulateFundLedgerRows(
+      [
+        {
+          _id: DonationGoalCategory.MEDICINE,
+          amount: 11,
+          count: 1,
+          first: new Date('2026-01-01T00:00:00.000Z'),
+        },
+      ],
+      { [DonationGoalCategory.MEDICINE]: 2.5 },
+    );
+
+    expect(ledger.items).toEqual([
+      { category: DonationGoalCategory.MEDICINE, count: 4, amountTnd: 11 },
+    ]);
+    expect(ledger.totalItems).toBe(4);
   });
 });
 
@@ -91,7 +144,7 @@ describe('accumulateFundLedgerRows', () => {
   }
 
   it('returns zeros and a null firstContributionAt for an empty row set', () => {
-    const result = accumulateFundLedgerRows([]);
+    const result = accumulate([]);
 
     expect(result).toEqual({
       totalTnd: 0,
@@ -119,7 +172,7 @@ describe('accumulateFundLedgerRows', () => {
       }),
     ];
 
-    const result = accumulateFundLedgerRows(rows);
+    const result = accumulate(rows);
 
     expect(result.totalTnd).toBe(60);
     expect(result.contributionCount).toBe(4);
@@ -137,7 +190,7 @@ describe('accumulateFundLedgerRows', () => {
       row({ _id: null, amount: 25, count: 2, first: new Date('2026-01-03T00:00:00.000Z') }),
     ];
 
-    const result = accumulateFundLedgerRows(rows);
+    const result = accumulate(rows);
 
     expect(result.totalTnd).toBe(40);
     expect(result.contributionCount).toBe(3);
@@ -167,7 +220,7 @@ describe('accumulateFundLedgerRows', () => {
       }),
     ];
 
-    const result = accumulateFundLedgerRows(rows);
+    const result = accumulate(rows);
 
     expect(result.firstContributionAt).toBe(new Date('2026-01-10T00:00:00.000Z').toISOString());
   });
@@ -188,7 +241,7 @@ describe('accumulateFundLedgerRows', () => {
       row({ _id: null, amount: 5, count: 1, first: null }),
     ];
 
-    const result = accumulateFundLedgerRows(rows);
+    const result = accumulate(rows);
 
     expect(result.firstContributionAt).toBe(new Date('2026-02-01T00:00:00.000Z').toISOString());
     // The null-first row's money is still counted - only its date is skipped.
@@ -202,7 +255,7 @@ describe('accumulateFundLedgerRows', () => {
       row({ _id: DonationGoalCategory.MEDICINE, amount: 10, count: 1, first: null }),
     ];
 
-    const result = accumulateFundLedgerRows(rows);
+    const result = accumulate(rows);
 
     expect(result.firstContributionAt).toBeNull();
     expect(result.totalTnd).toBe(15);
@@ -214,7 +267,7 @@ describe('accumulateFundLedgerRows', () => {
       row({ _id: DonationGoalCategory.MEDICINE, amount: 12, count: 7, first: new Date() }),
     ];
 
-    const result = accumulateFundLedgerRows(rows);
+    const result = accumulate(rows);
 
     // 35 TND / 10 = 3 t-shirts, 12 TND / 5 = 2 medicine kits -> 5 items,
     // even though the raw contribution count (rows' `count`) sums to 12.
@@ -231,7 +284,7 @@ describe('accumulateFundLedgerRows', () => {
       row({ _id: DonationGoalCategory.TSHIRTS, amount: 10, count: 1, waiting: false }),
     ];
 
-    const result = accumulateFundLedgerRows(rows);
+    const result = accumulate(rows);
 
     expect(result.totalTnd).toBe(40.4);
     expect(result.waitingTnd).toBe(30.4);

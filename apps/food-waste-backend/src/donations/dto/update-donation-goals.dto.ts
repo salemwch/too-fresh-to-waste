@@ -1,5 +1,5 @@
 import type { CategoryPricingInput, UpdateDonationGoalsInput } from '@foodwaste/shared';
-import { DonationGoalCategory } from '@foodwaste/shared';
+import { DonationGoalCategory, GOAL_SEQUENCE } from '@foodwaste/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import {
   ArrayMaxSize,
@@ -14,8 +14,6 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-
-import { GOAL_SEQUENCE } from '../constants/goal-sequence.constant';
 
 /** One goal's item price and count: its round's target is their product. */
 export class CategoryPricingDto implements CategoryPricingInput {

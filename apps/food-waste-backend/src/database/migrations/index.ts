@@ -16,6 +16,7 @@ import { openVotesCloseAtSeasonEnd } from './20261122-03-open-votes-close-at-sea
 import { donationsCarryTheirMerchant } from './20261123-01-donations-carry-their-merchant';
 import { foundingPartners } from './20261123-02-founding-partners';
 import { donationGoalsOpenTogether } from './20261211-01-donation-goals-open-together';
+import { poolContributorsFromGifts } from './20261212-01-pool-contributors-from-gifts';
 import type { Migration } from './migration';
 
 /**
@@ -49,4 +50,5 @@ export const MIGRATIONS: readonly Migration[] = [
   donationsCarryTheirMerchant,
   foundingPartners,
   donationGoalsOpenTogether,
+  poolContributorsFromGifts,
 ];
