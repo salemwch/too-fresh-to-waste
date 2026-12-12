@@ -164,14 +164,14 @@ UserDonations stay as they are (allocated).
 
 ## Tasks & Acceptance
 
-- [ ] B1 backend: model, credit loop, completion, choice, sweep, refund,
-      deletion, points, stats, admin, other readers, migration; real-MongoDB
-      specs red first; `check:all`
-- [ ] S shared types and `openapi.json` regenerated
-- [ ] M1 (done 2026-12-11, uncommitted) mobile badge, card notice, GoalChoice on
-      DonationImpact and in the post-pickup sheet. No mobile points-donation
-      screen exists: the only `POST /loyalty/donate` caller is the web merchant
-      loyalty page, so the goal picker there is W.
+- [x] B1 (de3b08a2, 2a8c4743) backend: model, credit loop, completion, choice,
+      sweep, refund, deletion, points, stats, admin, other readers, migration;
+      real-MongoDB specs red first; `check:all`
+- [x] S shared types and `openapi.json` regenerated
+- [x] M1 (29a39856) mobile badge, card notice, GoalChoice on DonationImpact and
+      in the post-pickup sheet. No mobile points-donation screen exists: the
+      only `POST /loyalty/donate` caller is the web merchant loyalty page, so
+      the goal picker there is W.
 - [ ] M2 mobile: DonationImpact five equal goals and ImpactBanner from
       `goals[]`; HomeScreen invalidates a shared key, not the literal;
       VotingLiveDot's label is read inside the tab label; knip on
@@ -179,15 +179,23 @@ UserDonations stay as they are (allocated).
       packages/shared client list (registration chain)
 - [ ] M mobile (umbrella): badge, card notice, choice component in three places,
       DonationImpact five goals; en/fr/ar; `test`, `type-check`
-- [ ] W web: humanity page, admin, merchant pages; en/fr/ar; gates
-- [ ] A web audit (2026-12-11; gates were green, 7681 tests): fix the fr/ar 404
-      blog link on how-to-collect, the French title on en/ar parcless-bag, the
-      missing titles on login and merchant-signup, the 404 page without h1 or
-      title, the missing (marketing) error.tsx, the raw hex on ParclessBagClient
-      (humanity page hex goes with its rewrite). Done 2026-12-11 (uncommitted),
-      plus the fr parcless description cut to 145 characters.
-- [x] H (done 2026-12-11, uncommitted: 88 -> 19 allowlisted values in code,
-      ratchet `raw-hex.ratchet.test.ts`) raw hex in web: 88 left in 22 files
+- [ ] B2 backend follow-ups: admin prices in toFundedItems, contributors
+      decremented on refund, stats index-backed and cached, one season map, k6
+      scenario 5, DONATION_NOTHING_PENDING in the shared client list
+- [ ] W1 web humanity page (live goals, letter, thank-you card, partners)
+- [ ] W2 web admin donations per goal (no reset, no active-goal move), merchant
+      community / wins / store fund per goal, the merchant loyalty points
+      donation picks a goal, web tier colours to the owner's set as tokens
+- [ ] W web (umbrella): humanity page, admin, merchant pages; en/fr/ar; gates
+- [x] A (12155946) web audit (2026-12-11; gates were green, 7681 tests): fix the
+      fr/ar 404 blog link on how-to-collect, the French title on en/ar
+      parcless-bag, the missing titles on login and merchant-signup, the 404
+      page without h1 or title, the missing (marketing) error.tsx, the raw hex
+      on ParclessBagClient (humanity page hex goes with its rewrite). Done
+      2026-12-11 (uncommitted), plus the fr parcless description cut to 145
+      characters.
+- [x] H (12155946: 88 -> 19 allowlisted values in code, ratchet
+      `raw-hex.ratchet.test.ts`) raw hex in web: 88 left in 22 files
       (DESIGN.md's "221" is stale). Allowed: `globals.css` token definitions and
       the documented `BRAND_PRIMARY_HEX` places (global-error, not-found,
       silent-refresh, chunk-error-boundary, brand-colors). Move the rest to
