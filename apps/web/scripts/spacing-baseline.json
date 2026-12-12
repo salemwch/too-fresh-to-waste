@@ -2116,51 +2116,70 @@
       "h:40": 1
     }
   },
-  "apps/web/src/app/[locale]/(marketing)/humanity-mission/page.tsx": {
+  "apps/web/src/app/[locale]/(marketing)/humanity-mission/_components/GoalsSection.tsx": {
     "A": {
-      "px:24": 4,
-      "pt:144": 1,
-      "pb:80": 2,
       "gap:8": 2,
-      "mb:24": 3,
-      "mb:32": 2,
-      "mt:96": 1,
-      "pt:64": 2,
-      "mb:16": 2,
-      "p:64": 1,
-      "p:96": 1,
-      "mb:8": 3,
-      "py:80": 2,
-      "mb:48": 1,
-      "gap:32": 1,
-      "p:40": 1,
-      "mb:64": 1,
+      "p:24": 1,
+      "gap:16": 2,
+      "px:24": 1,
+      "py:80": 1,
+      "mt:8": 1,
+      "mt:16": 2,
+      "mt:48": 1,
+      "mt:40": 1
+    },
+    "B": {
+      "size:64": 1
+    },
+    "C": {
+      "h:14": 1
+    }
+  },
+  "apps/web/src/app/[locale]/(marketing)/humanity-mission/_components/LetterSection.tsx": {
+    "A": {
+      "px:24": 1,
+      "pt:144": 1,
+      "pb:80": 1,
+      "mt:16": 2,
+      "mt:48": 1,
+      "p:32": 1,
+      "p:48": 1,
+      "mt:0": 1,
+      "mt:24": 1,
+      "mt:32": 1,
+      "mt:4": 1
+    }
+  },
+  "apps/web/src/app/[locale]/(marketing)/humanity-mission/_components/PartnersSection.tsx": {
+    "A": {
+      "px:24": 1,
+      "py:80": 1,
+      "pt:64": 1,
+      "mt:16": 2,
+      "mt:32": 1,
+      "mt:48": 1,
+      "gap:8": 1,
       "px:40": 1,
       "py:16": 1
     },
     "B": {
-      "square:32": 4,
-      "square:12": 2,
-      "square:56": 1,
       "square:16": 1
     },
     "C": {
-      "w:32": 4,
-      "h:32": 4,
-      "w:12": 2,
-      "h:12": 2,
-      "h:40": 1,
-      "w:56": 1,
-      "h:56": 1,
-      "w:16": 1,
-      "h:16": 1
+      "h:16": 1,
+      "w:16": 1
+    }
+  },
+  "apps/web/src/app/[locale]/(marketing)/humanity-mission/_components/ThanksSection.tsx": {
+    "A": {
+      "px:24": 1,
+      "py:80": 1,
+      "p:32": 1,
+      "p:48": 1,
+      "mt:16": 1
     },
-    "D": {
-      "top:64": 1,
-      "top:96": 2,
-      "bottom:80": 1,
-      "bottom:64": 1,
-      "bottom:96": 1
+    "B": {
+      "size:40": 1
     }
   },
   "apps/web/src/app/[locale]/(marketing)/locations/[city]/page.tsx": {

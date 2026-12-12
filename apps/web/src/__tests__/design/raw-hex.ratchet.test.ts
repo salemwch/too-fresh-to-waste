@@ -75,13 +75,6 @@ const ALLOWED = new Map<string, Allowance>([
       values: ['#cd7f32', '#c0c0c0', '#ffd700', '#e5e4e2'],
     },
   ],
-  [
-    'app/[locale]/(marketing)/humanity-mission/page.tsx',
-    {
-      reason: 'being rewritten (donation-goal-choice task W); drop this entry with it',
-      values: ['#ff7973'],
-    },
-  ],
 ]);
 
 interface Found {

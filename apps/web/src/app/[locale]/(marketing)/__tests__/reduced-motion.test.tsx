@@ -43,6 +43,10 @@ jest.mock('next-intl/server', () => {
   };
 });
 jest.mock('@/components/layout', () => ({ Header: () => null }));
+// /humanity-mission reads its goals from the API; here it renders without them.
+jest.mock('@/lib/public-api', () => ({
+  fetchDonationGoals: jest.fn().mockResolvedValue([]),
+}));
 jest.mock('@/components/i18n/ClientMessages', () => ({
   ClientMessages: ({ children }: { children: React.ReactNode }) => children,
 }));
@@ -93,16 +97,6 @@ describe.each(TICKER_PAGES)('%s ticker', (_route, Page, lines) => {
     // The loop's second copy only fills the seam: hidden when still, and never read out.
     expect(second).toHaveClass('motion-reduce:hidden');
     expect(second).toHaveAttribute('aria-hidden', 'true');
-  });
-});
-
-describe('/humanity-mission', () => {
-  it('stops every floating heart under reduced motion', async () => {
-    const { container } = renderPage(await HumanityMissionPage(params));
-    const floats = Array.from(container.querySelectorAll('[class*="animate-float"]'));
-
-    expect(floats).toHaveLength(6);
-    floats.forEach(heart => expect(heart).toHaveClass('motion-reduce:animate-none'));
   });
 });
 

@@ -5,7 +5,7 @@ interface DonateActionSchemaProps {
 }
 
 export function DonateActionSchema({
-  description = '5% of every order value is automatically donated to active community charity goals.',
+  description = '5% of what Too Fresh To Waste earns on every order goes to the community goal the customer chooses.',
 }: DonateActionSchemaProps) {
   const schema = {
     '@context': 'https://schema.org',

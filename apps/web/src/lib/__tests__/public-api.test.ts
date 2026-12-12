@@ -1,15 +1,18 @@
 /** @jest-environment node */
 import { PUBLIC_STORE_CACHE_SECONDS } from '@foodwaste/shared';
 
+import { donationGoalsFixture, donationStatsFixture } from '@/test-support/donation-goals-fixtures';
 import { storePageFixture } from '@/test-support/public-merchant-fixtures';
 
 import {
+  DONATION_GOALS_REVALIDATE_SECONDS,
   PUBLIC_STORE_LIST_REVALIDATE_SECONDS,
   PUBLIC_STORE_LIST_TAG,
   PUBLIC_STORE_REVALIDATE_SECONDS,
   fetchPublicMerchant,
   publicStoreTag,
   fetchPublicMerchantSlugs,
+  fetchDonationGoals,
 } from '../public-api';
 import { SERVER_API_BASE_URL } from '../server-api-base-url';
 
@@ -108,5 +111,44 @@ describe('fetchPublicMerchantSlugs', () => {
   ])('throws on %s', async (_l, response) => {
     fetchMock.mockResolvedValue(response());
     await expect(fetchPublicMerchantSlugs()).rejects.toThrow();
+  });
+});
+
+describe('fetchDonationGoals', () => {
+  it('returns the five goals from the stats envelope, read every five minutes', async () => {
+    fetchMock.mockResolvedValue(envelope(donationStatsFixture()));
+
+    await expect(fetchDonationGoals()).resolves.toEqual(donationGoalsFixture());
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe(`${SERVER_API_BASE_URL}/donations/stats`);
+    expect((init as { next?: { revalidate?: number } }).next?.revalidate).toBe(
+      DONATION_GOALS_REVALIDATE_SECONDS,
+    );
+    expect(DONATION_GOALS_REVALIDATE_SECONDS).toBe(300);
+    expect(init?.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('no pool yet (data null) is an empty list, not an error', async () => {
+    fetchMock.mockResolvedValue(envelope(null));
+    await expect(fetchDonationGoals()).resolves.toEqual([]);
+  });
+
+  it('leaves out a goal this build cannot read, keeping the others', async () => {
+    const [tshirts, ...rest] = donationGoalsFixture();
+    const unknown = { ...tshirts, category: 'BLANKETS' };
+    const halfRead = { ...rest[0], currentAmount: 'a lot' };
+    fetchMock.mockResolvedValue(envelope(donationStatsFixture([tshirts, unknown, halfRead])));
+
+    await expect(fetchDonationGoals()).resolves.toEqual([tshirts]);
+  });
+
+  it.each([
+    ['a failed request', () => envelope(null, 503)],
+    ['no goals list', () => envelope({ pendingAmount: 0 })],
+    ['goals that are not a list', () => envelope({ goals: 'five' })],
+    ['no data at all', () => new Response(JSON.stringify({ statusCode: 200 }), { status: 200 })],
+  ])('throws on %s, so the page can say the amounts are unknown', async (_l, response) => {
+    fetchMock.mockResolvedValue(response());
+    await expect(fetchDonationGoals()).rejects.toThrow();
   });
 });

@@ -47,6 +47,10 @@ jest.mock('next-intl/server', () => {
   };
 });
 jest.mock('@/components/layout', () => ({ Header: () => null }));
+// /humanity-mission reads its goals from the API; here it renders without them.
+jest.mock('@/lib/public-api', () => ({
+  fetchDonationGoals: jest.fn().mockResolvedValue([]),
+}));
 jest.mock('@/components/HashScrollHandler', () => ({ HashScrollHandler: () => null }));
 jest.mock('@/components/i18n/ClientMessages', () => ({
   ClientMessages: ({ children }: { children: React.ReactNode }) => children,

@@ -417,7 +417,17 @@ test('marks never take a click or a text selection', async ({ visualPage, locale
 // Ink pieces (§13.16) are counted too, so a lost or doubled icon shows up here.
 type Counts = Partial<
   Record<
-    'circle' | 'underline' | 'highlight' | 'note' | 'arrow' | 'icon' | 'tick' | 'strike' | 'print',
+    | 'circle'
+    | 'underline'
+    | 'highlight'
+    | 'note'
+    | 'arrow'
+    | 'icon'
+    | 'tick'
+    | 'strike'
+    | 'print'
+    | 'heart'
+    | 'goal',
     number
   >
 >;
@@ -444,7 +454,10 @@ const PAGES: { path: string | Record<'en' | 'fr' | 'ar', string>; marks: Counts 
   { path: '/marketplace-surprise-bag', marks: { underline: 2, note: 1, arrow: 1, icon: 5 } },
   { path: '/how-to-collect', marks: { circle: 1, underline: 1, strike: 1, tick: 27 } },
   { path: '/food-waste-facts', marks: { circle: 1, underline: 1, highlight: 1 } },
-  { path: '/humanity-mission', marks: { circle: 1, underline: 1 } },
+  // Rebuilt 2026-12-11 (§19-E57): the letter heading, the goals and the
+  // partners each underline one phrase; the heart signs the thank-you, and
+  // each goal card carries its drawing (§13.16).
+  { path: '/humanity-mission', marks: { underline: 3, heart: 1, goal: 5 } },
   { path: '/mission-driven', marks: { circle: 1, underline: 1, highlight: 1 } },
   // The rollout map's note needs live zone data, which this suite does not
   // serve; rollout-map.test.tsx covers it.

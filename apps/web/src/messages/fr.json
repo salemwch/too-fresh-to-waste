@@ -3742,46 +3742,70 @@
   },
   "humanityMission": {
     "meta": {
-      "title": "Mission Humanitaire | Too Fresh To Waste",
-      "description": "5% de notre commission sur chaque commande va à ceux qui en ont le plus besoin : nourriture, médicaments, éducation, chaleur."
+      "title": "Mission humanitaire : cinq objectifs à choisir | Too Fresh To Waste",
+      "description": "Sur chaque commande, 5 % de nos gains vont à l'un de cinq objectifs : t-shirts, pantalons, chaussures, frais scolaires ou médicaments. Vous choisissez."
     },
-    "hero": {
-      "eyebrow": "NOTRE MISSION HUMANITAIRE",
-      "headline": "Nourrir les Corps. Chérir les Vies.",
-      "sub": "Chez Too Fresh To Waste, notre mission va bien au-delà de la table. Nous croyons que chaque repas sauvé devrait aider à sauver une vie dans notre communauté."
+    "breadcrumb": "Mission humanitaire",
+    "letter": {
+      "eyebrow": "Notre mission humanitaire",
+      "title": "Pourquoi nous donnons une part de <underlined>chaque commande</underlined>",
+      "p1": "Au fond de chacun de nous vit cet enfant qui rêve de tendre la main et d'aider les autres sans rien attendre en retour.",
+      "p2": "J'ai toujours souhaité voir la joie briller dans les yeux d'un petit enfant, ou apaiser le visage d'une femme ou d'un homme âgé.",
+      "p3": "Voir quelqu'un heureux, et savoir que l'on en est la raison, nous a toujours réchauffé le cœur et rempli d'un bonheur qu'aucun mot ne décrit.",
+      "p4": "C'est de ce sentiment qu'est née l'idée de réserver une part de ce que nous gagnons sur chaque commande chez <brand>Too Fresh To Waste</brand>, non comme un chiffre ou une ligne en passant, mais comme une petite chose qu'on nous a confiée et que nous portons ensemble.",
+      "p5": "Merci d'avoir été, et d'être encore, directement ou indirectement, une raison pour laquelle l'espoir et le bonheur naissent dans le cœur des gens.",
+      "p6": "Grâce à vous, et à votre amour pour les autres, nous changeons ensemble la vie des enfants, des personnes âgées et des familles.",
+      "last": "Faites partie de notre rêve.",
+      "signature": "Salem",
+      "role": "Fondateur, <brand>Too Fresh To Waste</brand>"
     },
-    "pledge": {
-      "eyebrow": "L'ENGAGEMENT",
-      "percent": "5%",
-      "headline": "Notre Engagement des 5%.",
-      "body": "Le vrai changement ne vous demande pas de payer plus. Sur chaque commande récupérée sur notre marketplace, nous reversons automatiquement 5% de notre commission. Que vous achetiez un repas ou en vendiez un, vous financez activement la dignité humaine - sans dépenser un seul dinar supplémentaire."
-    },
-    "pillars": {
-      "eyebrow": "QUATRE PILIERS D'IMPACT",
-      "headline": "Où Va Chaque <circled>Dinar</circled>",
-      "items": [
-        {
-          "title": "Zéro Nuit Affamée",
-          "body": "Nous transformons les revenus du gaspillage alimentaire en denrées et repas pour les familles en grande pauvreté. Aucune famille ne devrait jamais coucher ses enfants en ayant faim."
+    "goals": {
+      "eyebrow": "Où va votre don",
+      "title": "Cinq objectifs. <underlined>Vous choisissez</underlined> où va le vôtre.",
+      "intro": "Sur chaque commande, nous donnons 5 % de ce que nous gagnons. Cela ne vous coûte rien de plus. Chaque objectif se remplit de son côté, et quand l'un est complet, nous faisons l'achat.",
+      "each": "{price} l'unité",
+      "money": "{amount} DT",
+      "raised": "<b>{current}</b> sur {target}",
+      "funded": "{funded} sur {total}",
+      "unavailable": "Les montants en direct ne peuvent pas s'afficher pour le moment. Revenez dans quelques minutes.",
+      "choose": "Quand vous commandez dans l'application, <b>vous choisissez l'objectif</b> qui reçoit vos 5 %.",
+      "items": {
+        "TSHIRTS": {
+          "title": "{count, plural, one {# t-shirt neuf pour enfant} other {# t-shirts neufs pour enfants}}",
+          "name": "T-shirts neufs pour enfants",
+          "why": "Pour des enfants dont la famille ne peut pas leur acheter de vêtements neufs : quelque chose que personne n'a porté avant eux."
         },
-        {
-          "title": "Dignité pour les Aînés",
-          "body": "Beaucoup de grands-parents ne peuvent pas se permettre de traitements essentiels. Nous finançons directement des pharmacies pour couvrir le coût des médicaments chroniques des personnes âgées sans filet de sécurité."
+        "PANTS": {
+          "title": "{count, plural, one {# pantalon} other {# pantalons}}",
+          "name": "Pantalons",
+          "why": "Pour que ces mêmes enfants aient une tenue complète, pas la moitié d'une."
         },
-        {
-          "title": "Donner du Pouvoir aux Jeunes",
-          "body": "Un esprit brillant ne devrait jamais être tenu à l'écart de la classe par manque de moyens. Nous fournissons des fournitures scolaires et couvrons les frais d'éducation pour que les enfants puissent construire un avenir meilleur."
+        "SHOES": {
+          "title": "{count, plural, one {# paire de chaussures} other {# paires de chaussures}}",
+          "name": "Paires de chaussures",
+          "why": "Des chaussures à leur taille, pour le chemin de l'école, aller et retour."
         },
-        {
-          "title": "Chaleur & Soin",
-          "body": "Chaque saison apporte de nouvelles difficultés. Nous fournissons des vêtements essentiels pour que les personnes vulnérables et leurs familles restent au chaud, protégées et traitées avec respect."
+        "CHILDREN_STUDIES": {
+          "title": "{count, plural, one {Frais scolaires pour # enfant} other {Frais scolaires pour # enfants}}",
+          "name": "Frais scolaires pour des enfants",
+          "why": "Ce qu'une famille ne peut pas payer, pour qu'aucun enfant ne manque l'école à cause de cela."
+        },
+        "MEDICINE": {
+          "title": "{count, plural, one {# médicament} other {# médicaments}}",
+          "name": "Médicaments",
+          "why": "Pour les personnes qui ne peuvent pas payer le traitement dont elles ont besoin."
         }
-      ]
+      }
+    },
+    "thanks": {
+      "title": "Merci",
+      "message": "À chaque achat que vous faites, <brand>Too Fresh To Waste</brand> donne 5 % de ses gains. Grâce à vous, nous avons contribué ensemble à leur offrir une vie meilleure, et vous avez été la raison du bonheur qui est entré dans le cœur des gens. Merci à vous."
     },
     "partner": {
       "eyebrow": "LE MOTEUR DERRIÈRE TOUT ÇA",
       "headline": "Alimenté par les Entreprises <underlined>Tunisiennes.</underlined>",
-      "body": "Cet impact est entièrement rendu possible par les restaurants, boulangeries, hôtels, pâtisseries, épiceries, supermarchés et entreprises utilisant notre application. Chaque fois que votre entreprise utilise Too Fresh To Waste, vous recevez un rapport d'impact mensuel montrant exactement combien de vies vos opérations quotidiennes ont contribué à transformer.",
+      "body": "Tout cela est rendu possible par les restaurants, boulangeries, hôtels, pâtisseries, épiceries, supermarchés et entreprises qui vendent leurs invendus sur notre application.",
+      "dashboard": "Chaque partenaire voit dans son tableau de bord combien de nourriture il a sauvée et comment les objectifs se remplissent, et sa page sur notre site montre les kilos qu'il a gardés hors de la poubelle.",
       "cta": "Devenir Partenaire"
     }
   },

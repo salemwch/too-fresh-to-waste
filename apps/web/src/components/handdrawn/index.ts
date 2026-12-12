@@ -8,6 +8,7 @@ export { HandNote } from './HandNote';
 export { HighlighterMark } from './HighlighterMark';
 export { InkBag } from './InkBag';
 export { InkGlobe } from './InkGlobe';
+export { InkGoal, type InkGoalName } from './InkGoal';
 export { InkJar } from './InkJar';
 export { InkHeart } from './InkHeart';
 export { InkIcon, type InkIconName } from './InkIcon';

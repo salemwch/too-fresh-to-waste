@@ -1804,11 +1804,18 @@ a path locally.
 | `InkTick`    | A pen tick as a list marker; two hands, alternated by index              | draws on, or static |
 | `TapedPrint` | A photo with a white border, tilted 1deg, one strip of Section 4's tape  | static              |
 | `Postmark`   | Round stamp: city, postcode, country round the rim, street at the centre | static              |
+| `InkGoal`    | The thing a donation goal buys, drawn as its card's art (list below)     | static              |
 
 - **Icon set:** envelope, chat, pin, globe, trophy, wallet, store, basket,
   share, megaphone, people, chart, bolt, moneybag, handshake, leaf, bin, news,
   house. A placement that needs another object adds a drawing to `InkIcon`;
   nothing redraws one locally.
+- **Goal set (`InkGoal`, 2026-12-11):** tshirt, pants, shoes, schoolbag,
+  medicine: the five donation goals, one each, drawn in a 120-unit box at pen
+  weight 2-3.5 like `InkBag`, from the owner-approved Humanity Mission preview.
+  They are the art of the goal cards on `/humanity-mission` (`size-16`, `green`
+  on cream), a placement that had no icon before: §19-E57. Static, not mirrored
+  in RTL. A new goal adds its drawing here first.
 - **Not counted** toward §13.14's three marks, and allowed where marks are not:
   sections that list or instruct, and step lists.
 - **Never** on an input, a button, link text, a heading set over a photograph,
@@ -3848,6 +3855,20 @@ the route's error page with a retry. **Enforced**:
 error boundary, cache time), `tests/visual/store-page.spec.ts` (a real store
 renders, then comes from the cache); nothing stops a `loading.tsx` being added.
 
+**E57. The Humanity Mission page writes in the hand face beyond §13.13.**
+`ACCEPTED 2026-12-11` Web only, `/humanity-mission`, built to the owner's
+approved preview. Three placements go past the rules they touch: the founder's
+signature under his letter ("Salem", "سالم") and the thank-you card's message
+are set in `font-annotation` (Caveat, Aref Ruqaa in Arabic), which §3.1 and
+§13.13 keep for annotations; the message signs off with `InkHeart`, as §13.14
+allows for words that say thank you. The five goal cards carry `InkGoal`
+drawings where the old page had no card art, past §13.16's one-for-one rule. The
+letter, the message and the goal copy are the owner's own words, in a white card
+on cream at the Body long role; the signature takes the Annotation role in
+`text-brand-green`. Not a precedent for another page. **Enforced**:
+`humanity-mission/__tests__/page.test.tsx` (the faces, the drawings in goal
+order); `tests/visual/handdrawn.spec.ts` counts the page's marks.
+
 ## 20. Governance Rule
 
 **When a new design decision is introduced and is likely to be reused, it does
@@ -4038,3 +4059,4 @@ deliberate decision from a drift.
 | 2026-12-06 | §13.18 added, §3.1 and §3.4 amended: the automatic offer cover (owner pick, look B "Cream and ink"). An offer with no photo shows the shop's photo, else a cover drawn by the app from the shop's type and name (cream ground, brand-green line icon, Comfortaa name, Caveat type label; Arabic sets the label in the body face). One decision function and one icon set in `packages/shared`. Caveat gains its second role and is bundled on mobile (`Caveat-SemiBold`, subset); the cover name is the one Comfortaa below 20px. Nothing is stored; `via.placeholder.com` leaves the mobile card.                                                                                                         |
 | 2026-12-06 | §13.19, §13.20 and §13.21 added, §13.18 amended: the offer window (owner pick, concept F). The Surprise Bag (New and Edit) and the manual offer are made in one `max-w-6xl` window of three columns that fits 1280 x 650 without scrolling and never scrolls sideways; the offer card is the photo field and shows the full automatic cover on web; one quantity stepper with no spin arrows; one price block with discount chips and the customer price worked out, a stored price no chip gives kept as stored.                                                                                                                                                                                          |
 | 2026-12-11 | §19-E11 and §21-C7 amended: raw hex in web `src` moved to tokens (88 occurrences in 22 files that morning, 221 at the audit); what remains is listed with its reason and values and held by `raw-hex.ratchet.test.ts`. The loyalty tier colours stay open as a §20 decision.                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| 2026-12-11 | §13.16 amended (the `InkGoal` set: tshirt, pants, shoes, schoolbag, medicine) and §19-E57 accepted: the Humanity Mission page rebuilt to the owner's approved preview (letter, five live goals, thank-you card), with the signature and the thank-you message in the hand face and the goal cards drawn.                                                                                                                                                                                                                                                                                                                                                                                                   |

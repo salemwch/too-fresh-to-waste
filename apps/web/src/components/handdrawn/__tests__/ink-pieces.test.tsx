@@ -8,7 +8,16 @@
  */
 import { render } from '@testing-library/react';
 
-import { InkIcon, InkTick, PenStrike, Postmark, TapedPrint, type InkIconName } from '..';
+import {
+  InkGoal,
+  InkIcon,
+  InkTick,
+  PenStrike,
+  Postmark,
+  TapedPrint,
+  type InkGoalName,
+  type InkIconName,
+} from '..';
 import ar from '@/messages/ar.json';
 import en from '@/messages/en.json';
 import fr from '@/messages/fr.json';
@@ -227,5 +236,36 @@ describe.each([
     expect(price.label).toContain(price.was);
     expect(price.label).toContain(price.now);
     expect(price.caption.length).toBeGreaterThan(0);
+  });
+});
+
+describe('InkGoal', () => {
+  const NAMES: InkGoalName[] = ['tshirt', 'pants', 'shoes', 'schoolbag', 'medicine'];
+
+  it.each(NAMES)('%s is a pen drawing of several strokes, named for what it is', name => {
+    const { svg } = svgOf(<InkGoal name={name} tone='green' />);
+
+    expectDecoration(svg);
+    expect(svg).toHaveAttribute('data-mark', 'goal');
+    expect(svg).toHaveAttribute('data-goal', name);
+    expect(svg.querySelectorAll('path').length).toBeGreaterThanOrEqual(3);
+    svg.querySelectorAll('path').forEach(path => {
+      expect(path).toHaveAttribute('stroke', 'currentColor');
+      expect(path).toHaveAttribute('fill', 'none');
+    });
+  });
+
+  it('draws five different things', () => {
+    const drawings = NAMES.map(name => svgOf(<InkGoal name={name} tone='green' />).svg.innerHTML);
+    expect(new Set(drawings).size).toBe(NAMES.length);
+  });
+
+  it('keeps its tone whatever className a caller passes, and never animates or mirrors', () => {
+    const { svg } = svgOf(<InkGoal name='shoes' tone='green' className='size-16 text-secondary' />);
+
+    expect(svg).toHaveClass('text-brand-green', 'size-16');
+    expect(svg).not.toHaveClass('text-secondary');
+    expect(svg.querySelector('.hd-stroke')).toBeNull();
+    expect(svg.getAttribute('class')).not.toMatch(/hd-play|rtl:/);
   });
 });

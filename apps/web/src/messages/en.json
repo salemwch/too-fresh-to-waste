@@ -3742,46 +3742,70 @@
   },
   "humanityMission": {
     "meta": {
-      "title": "Humanity Mission | Too Fresh To Waste",
-      "description": "5% of our commission on every order goes to those who need it most - food, medicine, education and warmth for Tunisia's most vulnerable."
+      "title": "Humanity Mission: five goals you choose | Too Fresh To Waste",
+      "description": "On every order, 5% of what we earn goes to one of five goals: T-shirts, pants, shoes, school costs or medicines. You choose which, at no extra cost."
     },
-    "hero": {
-      "eyebrow": "OUR HUMANITY MISSION",
-      "headline": "Nourishing Bodies. Nurturing Lives.",
-      "sub": "At Too Fresh To Waste, our mission goes beyond the lunch table. We believe that every meal saved should help save a life in our community."
+    "breadcrumb": "Humanity Mission",
+    "letter": {
+      "eyebrow": "Our humanity mission",
+      "title": "Why we give part of <underlined>every order</underlined>",
+      "p1": "Inside every one of us is that child who dreams of reaching out a hand and helping others without expecting anything in return.",
+      "p2": "I have always wished to see joy shining in the eyes of a little child, or bringing calm to the face of an older woman or man.",
+      "p3": "Seeing someone happy, and knowing you were the reason, has always warmed our hearts and filled us with a happiness words cannot describe.",
+      "p4": "From that feeling came the idea of setting aside a part of what we earn on every order at <brand>Too Fresh To Waste</brand>, not as a number or a passing line, but as a small trust we carry together.",
+      "p5": "Thank you for having been, and for still being, directly or indirectly, a reason that hope and happiness are made in people's hearts.",
+      "p6": "Thanks to you, and to your love for others, together we are changing the lives of children, older people and families.",
+      "last": "Be part of our dream.",
+      "signature": "Salem",
+      "role": "Founder, <brand>Too Fresh To Waste</brand>"
     },
-    "pledge": {
-      "eyebrow": "THE COMMITMENT",
-      "percent": "5%",
-      "headline": "Our 5% Pledge.",
-      "body": "True change doesn't ask you to pay extra. On every order collected on our marketplace, we give 5% of our commission, automatically. Whether you are buying a meal or selling one, you are actively funding human dignity - without spending a single extra dinar."
-    },
-    "pillars": {
-      "eyebrow": "FOUR PILLARS OF IMPACT",
-      "headline": "Where Every <circled>Dinar</circled> Goes",
-      "items": [
-        {
-          "title": "Zero Hungry Nights",
-          "body": "We transform food waste revenue into actual groceries and meals for families facing extreme poverty. No family should ever have to put their young children to bed hungry."
+    "goals": {
+      "eyebrow": "Where it goes",
+      "title": "Five goals. <underlined>You choose</underlined> where yours goes.",
+      "intro": "On every order, we give 5% of what we earn. It costs you nothing extra. Each goal fills on its own, and when one is full, we buy it.",
+      "each": "{price} each",
+      "money": "{amount} DT",
+      "raised": "<b>{current}</b> of {target}",
+      "funded": "{funded} of {total}",
+      "unavailable": "The live amounts cannot be shown right now. Please check again in a few minutes.",
+      "choose": "When you order in the app, <b>you pick the goal</b> your 5% goes to.",
+      "items": {
+        "TSHIRTS": {
+          "title": "{count, plural, one {# new T-shirt for children} other {# new T-shirts for children}}",
+          "name": "New T-shirts for children",
+          "why": "For children whose families cannot buy them new clothes: something nobody wore before them."
         },
-        {
-          "title": "Dignity for the Elderly",
-          "body": "Many grandparents cannot afford essential treatments. We directly fund pharmacies to cover the cost of chronic medications for elderly patients without a safety net."
+        "PANTS": {
+          "title": "{count, plural, one {# pair of pants} other {# pairs of pants}}",
+          "name": "Pairs of pants",
+          "why": "So the same children have a whole outfit, not half of one."
         },
-        {
-          "title": "Empowering the Next Generation",
-          "body": "A bright mind should never be kept out of the classroom due to a lack of funds. We provide school supplies and cover education fees so children can build a better future."
+        "SHOES": {
+          "title": "{count, plural, one {# pair of shoes} other {# pairs of shoes}}",
+          "name": "Pairs of shoes",
+          "why": "Shoes that fit, for the walk to school and back."
         },
-        {
-          "title": "Warmth & Care",
-          "body": "Every season brings new hardships. We provide essential clothing to ensure that vulnerable individuals and families stay warm, protected, and treated with respect."
+        "CHILDREN_STUDIES": {
+          "title": "{count, plural, one {School costs for # child} other {School costs for # children}}",
+          "name": "School costs for children",
+          "why": "What a family cannot cover, so a child is not kept out of class for it."
+        },
+        "MEDICINE": {
+          "title": "{count, plural, one {# medicine} other {# medicines}}",
+          "name": "Medicines",
+          "why": "For people who cannot afford the treatment they need."
         }
-      ]
+      }
+    },
+    "thanks": {
+      "title": "Thank you",
+      "message": "With every purchase you make, <brand>Too Fresh To Waste</brand> gives 5% of its earnings. Thanks to you, together we helped make a better life for them, and you were the reason happiness came into people's hearts. Thank you."
     },
     "partner": {
       "eyebrow": "THE ENGINE BEHIND IT ALL",
       "headline": "Fueled by <underlined>Tunisian</underlined> Businesses.",
-      "body": "This impact is entirely made possible by the restaurants, bakeries, hotels, patisseries, grocery stores, supermarkets, and enterprise companies using our app. Every time your company uses Too Fresh To Waste, you receive a monthly impact report showing exactly how many lives your daily operations helped transform.",
+      "body": "This is made possible by the restaurants, bakeries, hotels, patisseries, grocery stores, supermarkets and companies that sell their surplus on our app.",
+      "dashboard": "Every partner sees in its dashboard how much food it saved and how the goals are filling, and its page on our site shows the kilos it kept out of the bin.",
       "cta": "Become a Partner"
     }
   },

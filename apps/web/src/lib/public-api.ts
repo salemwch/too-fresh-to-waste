@@ -3,7 +3,13 @@
  * no session, no axios interceptors, Next's fetch cache. The browser never
  * calls these; `services/public.service.ts` is the client-side counterpart.
  */
-import { PUBLIC_STORE_CACHE_SECONDS, isPublicSlug, type ApiSchemas } from '@foodwaste/shared';
+import {
+  DonationGoalProgressSchema,
+  PUBLIC_STORE_CACHE_SECONDS,
+  isPublicSlug,
+  type ApiSchemas,
+  type DonationGoalProgress,
+} from '@foodwaste/shared';
 
 import { SERVER_API_BASE_URL } from './server-api-base-url';
 
@@ -105,4 +111,39 @@ export async function fetchPublicMerchantSlugs(): Promise<string[]> {
     throw new Error(`GET ${path}: unexpected list shape`);
   }
   return slugs;
+}
+
+/**
+ * The Humanity Mission page reads the goals every five minutes: a gift moves a
+ * bar, and a bar a day late would tell a giver nothing happened. The page's
+ * own `revalidate` matches it (a segment option must be a literal).
+ */
+export const DONATION_GOALS_REVALIDATE_SECONDS = 300;
+
+/**
+ * The five donation goals, each at its current round (`GET /donations/stats`,
+ * public), or an empty list while the API has no pool to show (it answers
+ * `data: null` then). A goal whose shape this build does not know (a category
+ * added on the API first) is left out, never shown half-read. Any other
+ * failure throws, so the caller decides what an unknown amount looks like.
+ */
+export async function fetchDonationGoals(): Promise<DonationGoalProgress[]> {
+  const path = '/donations/stats';
+  const response = await fetch(`${SERVER_API_BASE_URL}${path}`, {
+    headers: { Accept: 'application/json' },
+    next: { revalidate: DONATION_GOALS_REVALIDATE_SECONDS },
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+  if (!response.ok) {
+    throw new Error(`GET ${path}: ${response.status}`);
+  }
+  const data = (await getEnvelopeData(response, path)) as { goals?: unknown } | null;
+  if (data === null) return [];
+  if (!Array.isArray(data.goals)) {
+    throw new Error(`GET ${path}: unexpected stats shape`);
+  }
+  return data.goals.flatMap(goal => {
+    const parsed = DonationGoalProgressSchema.safeParse(goal);
+    return parsed.success ? [parsed.data] : [];
+  });
 }
